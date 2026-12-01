@@ -1,0 +1,13 @@
+  × operator `==` is not promised by the bound `Named`
+    ╭─[bounded_param_equality_interface.sau:9:9]
+  8 │ fn same<T: Named>(a: T, b: T) -> boolean
+  9 │     return a == b
+    ·            ───┬──
+    ·               ╰── not promised here
+ 10 │ end
+    ╰────
+  help: a type parameter can only be operated on through its bound — bound it
+        by the operator's own interface (`OpEq`) if the operator is what you
+        need
+
+checked 1 file: 1 error in 1 file

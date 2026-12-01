@@ -1,0 +1,13 @@
+-- ERROR: a bound only goes one way. A `T: Animal` is an `Animal`, but an
+-- `Animal` is not a `T`: the caller may have picked `Dog`.
+class Animal
+end
+
+fn make<T: Animal>(value: Animal) -> T
+	return value
+end
+
+class Main
+	static fn main()
+	end
+end

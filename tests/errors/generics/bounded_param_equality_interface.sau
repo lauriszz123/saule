@@ -1,0 +1,15 @@
+-- ERROR: an interface bound with no `OpEq` promises nothing about `==`. A
+-- class bound compares by identity (`tests/run/generics/bounded_param_equality.sau`),
+-- but an interface bound has no identity rule to fall back on.
+interface Named
+	fn name() -> string
+end
+
+fn same<T: Named>(a: T, b: T) -> boolean
+	return a == b
+end
+
+class Main
+	static fn main()
+	end
+end

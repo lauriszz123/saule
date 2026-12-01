@@ -1,0 +1,49 @@
+-- Fields and methods of a bounded `T`, on an instance of a subclass.
+--
+-- The compiler reads a `T: Animal` receiver as an `Animal`: a subclass keeps
+-- its parent's field slots and overrides a method in its parent's vtable
+-- slot, so the bound's layout is right for every `T`. The subclass's own
+-- fields and its override must still be the ones reached.
+
+class Animal
+	name: string = "animal"
+	legs: integer = 4
+
+	fn sound() -> string
+		return "..."
+	end
+
+	fn describe() -> string
+		return self.name .. " says " .. self.sound()
+	end
+end
+
+class Bird extends Animal
+	wingspan: float = 0.3
+
+	fn sound() -> string
+		return "tweet"
+	end
+end
+
+fn grow<T: Animal>(a: T) -> T
+	a.legs += 1
+	a.name = a.name .. "+"
+	return a
+end
+
+fn speak<T: Animal>(a: T) -> string
+	return a.describe() .. " on " .. a.legs .. " legs"
+end
+
+class Main
+	static fn main()
+		local b: Bird = Bird()
+		b.name = "robin"
+		b.legs = 2
+		local grown = grow(b)
+		println(speak(grown))
+		println("wingspan " .. grown.wingspan)
+		println(speak(Animal()))
+	end
+end

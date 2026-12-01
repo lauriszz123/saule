@@ -47,12 +47,31 @@ impl Compiler<'_> {
     /// module body, in declaration order. See [`Compiler::class_statics`].
     pub fn class_bodies(&mut self, d: &Spanned<Decl>) -> Result<(), CompileError> {
         let span = &d.span;
-        let Decl::Class { name, members, .. } = &d.value else {
+        let Decl::Class {
+            name,
+            members,
+            type_bounds,
+            ..
+        } = &d.value
+        else {
             unreachable!("class_bodies called with a non-class");
         };
         let Some(idx) = self.layouts.get(name) else {
             return Err(CompileError::unsupported("this class", span.clone()));
         };
+        let depth = self.push_type_bounds(type_bounds);
+        let out = self.class_methods(name, idx, members, span);
+        self.type_bounds.truncate(depth);
+        out
+    }
+
+    fn class_methods(
+        &mut self,
+        name: &str,
+        idx: ClassIdx,
+        members: &[Spanned<ClassMember>],
+        span: &Range<usize>,
+    ) -> Result<(), CompileError> {
 
         // Instance methods, into their vtable slots. The slot map is read
         // out first: compiling a body borrows the compiler mutably.
@@ -231,6 +250,30 @@ impl Compiler<'_> {
 
     /// Compile one method body into a proto.
     fn method_proto(
+        &mut self,
+        class_name: &str,
+        class: ClassIdx,
+        m: &saule_ast::Method,
+        has_self: bool,
+        span: &Range<usize>,
+    ) -> Result<u32, CompileError> {
+        let depth = self.push_type_bounds(&m.type_bounds);
+        let out = self.method_proto_inner(class_name, class, m, has_self, span);
+        self.type_bounds.truncate(depth);
+        out
+    }
+
+    /// Push `bounds` onto [`Compiler::type_bounds`] and answer the depth to
+    /// truncate back to once the body they scope is compiled.
+    pub(crate) fn push_type_bounds(&mut self, bounds: &[saule_ast::TypeBound]) -> usize {
+        let depth = self.type_bounds.len();
+        for b in bounds {
+            self.type_bounds.push((b.param.clone(), b.bound.name.clone()));
+        }
+        depth
+    }
+
+    fn method_proto_inner(
         &mut self,
         class_name: &str,
         class: ClassIdx,
@@ -484,7 +527,16 @@ impl Compiler<'_> {
             // bare `self` answers exactly what it always did.
             return self.f.self_class.or(self.f.current_class);
         }
-        self.ty_name(e.id).and_then(|n| self.layouts.get(n))
+        let name = self.ty_name(e.id)?;
+        // A bounded type parameter is its bound, innermost declaration
+        // first so a method's `T` shadows its class's.
+        let name = self
+            .type_bounds
+            .iter()
+            .rev()
+            .find(|(param, _)| param == name)
+            .map_or(name, |(_, bound)| bound.as_str());
+        self.layouts.get(name)
     }
 
     /// Refuse a class that does not satisfy an interface it declares.

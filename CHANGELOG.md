@@ -102,6 +102,21 @@ history.
   accepted them and the compiler refused them with "cannot compile
   assignment to this target". When the receiver is nil nothing happens and
   the value is not evaluated; the receiver is evaluated once.
+- **A bounded type parameter is a subtype of its bound.** With
+  `<T: Animal>`, a `T` can be returned as, or stored in, an `Animal`, not
+  only passed as one. The other direction stays refused.
+- **`==` on a bounded type parameter uses the bound's `OpEq`.** With
+  `<T: Point>` and `Point implements OpEq<Point>`, `a == b` compared
+  identity instead of calling `equals`. Fields and methods of a `T`
+  bounded by a class are reached through the bound's slots, as on the
+  class itself.
+- **`x == nil` on a bounded `T?` is a nil test.** It was refused as
+  "operator `==` is not promised by the bound", and so was identity
+  comparison on a `T` bounded by a class with no `OpEq`. An interface
+  bound with no `OpEq` is still refused.
+- **Calling a function held in a field has a type.** `self.make()` with
+  `make: fn() -> Thing` is a `Thing`; it was "cannot determine the type of
+  this expression".
 
 ## 26.33
 

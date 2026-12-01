@@ -1,0 +1,12 @@
+  × return value of type `Animal` is incompatible with declared return type
+  │ `T`
+   ╭─[bounded_param_downcast.sau:7:9]
+ 6 │ fn make<T: Animal>(value: Animal) -> T
+ 7 │     return value
+   ·            ──┬──
+   ·              ╰── returned `Animal` here
+ 8 │ end
+   ╰────
+  help: this function must return a `T`
+
+checked 1 file: 1 error in 1 file

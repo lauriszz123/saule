@@ -376,6 +376,19 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                 let sig = substitute_receiver_args(&sig, &type_name, &type_args);
                 return semantic_method_return(&sig, args, scope);
             }
+            // `obj.callback(args)` — a *field* holding a function, called.
+            // Not a method, so neither arm above answers; the field read
+            // itself (the `Member` arm) knows the field's type, receiver
+            // type arguments substituted, and the call returns that
+            // function's declared return. It used to be "no type at all",
+            // so `local t: Thing = self.make()` was refused as unknowable
+            // while `local f = self.make; f()` was fine.
+            if let Expr::Member { .. } = &callee.value
+                && let Some(field_ty) = infer(callee, scope)
+                && let Type::Function { ret, .. } = strip_nullable(field_ty)
+            {
+                return Some(*ret);
+            }
             // `x.method(args)` on an `any` receiver is `any`, as `x.field`
             // already is (see the `Member` arm). The call is dispatched by
             // name at run time and nothing is known about what it returns,
