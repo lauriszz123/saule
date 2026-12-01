@@ -2,7 +2,7 @@
 //!
 //! A member access is only an indexed load when the receiver's class was
 //! proved. Everything else — an unproved receiver, a table key, a static
-//! promoted out of a field default — takes a different opcode, and
+//! reached through an instance — takes a different opcode, and
 //! [`MemberAccess`] is the resolved answer that picks it.
 
 use std::ops::Range;
@@ -16,9 +16,9 @@ use crate::op::{Instruction, Op};
 
 /// What `obj.name` turned out to be, once resolved against a proved class.
 ///
-/// A class-level field with a default and no `init` is promoted to a static
-/// by both engines, so "member read" covers both shapes and the difference
-/// is which opcode loads it.
+/// A `static` field can be reached through an instance as well as through
+/// the class, so "member read" covers both shapes and the difference is
+/// which opcode loads it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum MemberAccess {
     Field(u16),

@@ -19,6 +19,12 @@ history.
 
 ### Changed
 
+- **A private field with a default is one per instance**, in every class.
+  A class with no `init` used to promote `local x: T = v` to a static,
+  shared by all its instances, while the checker typed it as an instance
+  field; a base class keeping per-instance state that way had every
+  instance writing one cell. Only `static` shares a field now: write
+  `static local` for state a class keeps for itself.
 - **`Table.sort` with a comparator that only compares**, `(a, b) => a < b`
   and its like over integers or floats, sorts the numbers without calling
   it: about eight times as fast for 200 000 of them. The order is the same;

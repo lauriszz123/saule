@@ -2036,7 +2036,25 @@ Player.maxHealth = 200
 println(Player.maxHealth)       -- 200
 ```
 
-A class with **no** `fn init` promotes every **private** `local field = expr` to a static, evaluated once at class-declaration time. This makes a class usable as a small module:
+Only the word `static` makes a field shared. Every other field, public or
+`local`, with a default or without, belongs to each instance: its default
+runs at construction, and it is writable like any other field. Whether the
+class has an `init` changes nothing about that.
+
+```luau
+class Counter
+    n: integer = 0                  -- one per instance
+    local built: integer = 0        -- private, and still one per instance
+    static local total: integer = 0 -- one, shared by every Counter
+end
+
+local a: Counter = Counter()
+local b: Counter = Counter()
+a.n = 5                             -- ok; `b.n` is still 0
+```
+
+A class used as a small module keeps its shared state in `static local`
+fields, reachable by bare name from its static methods:
 
 ```luau
 class Person
@@ -2062,24 +2080,8 @@ end
 Main.main()                    -- I am Laurynas
 ```
 
-The word `local` is doing the work there. A **public** defaulted field is an
-ordinary instance field whose default runs at construction, so it is per
-instance and writable like any other:
-
-```luau
-class Counter
-    n: integer = 0              -- one per instance
-    local built: integer = 0    -- one, shared, promoted to a static
-end
-
-local a: Counter = Counter()
-local b: Counter = Counter()
-a.n = 5                         -- ok; `b.n` is still 0
-```
-
-Adding or removing an `init` therefore changes nothing about the public
-fields — only about the private ones, which have nowhere else to be
-initialized.
+Before 26.34, a class with **no** `fn init` promoted its private defaulted
+fields to statics. Code that relied on that sharing needs `static local`.
 
 ### Inheritance
 
