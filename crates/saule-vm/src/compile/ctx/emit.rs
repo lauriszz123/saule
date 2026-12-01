@@ -8,7 +8,7 @@ use std::ops::Range;
 
 use saule_runtime::Value;
 
-use crate::chunk::LineEntry;
+use crate::chunk::{LineEntry, StaticSlot};
 use crate::compile::CompileError;
 use crate::op::{Instruction, Op};
 
@@ -21,6 +21,37 @@ pub struct Label(usize);
 
 impl Compiler<'_> {
     // ---- emission ------------------------------------------------------
+
+    /// `R[a] :=` the static `s`: `GETSTAT`, or where its class or its slot
+    /// is past what an 8-bit operand names, `GETSTATX` and an `EXTRAARG`.
+    pub fn emit_getstat(&mut self, a: u8, s: StaticSlot, span: &Range<usize>) {
+        self.emit_static_access(Op::GETSTAT, Op::GETSTATX, a, s, span);
+    }
+
+    /// The static `s` `:= R[a]`, as [`Compiler::emit_getstat`] reads it.
+    pub fn emit_setstat(&mut self, a: u8, s: StaticSlot, span: &Range<usize>) {
+        self.emit_static_access(Op::SETSTAT, Op::SETSTATX, a, s, span);
+    }
+
+    fn emit_static_access(
+        &mut self,
+        short: Op,
+        wide: Op,
+        a: u8,
+        s: StaticSlot,
+        span: &Range<usize>,
+    ) {
+        match (u8::try_from(s.class), u8::try_from(s.slot)) {
+            (Ok(class), Ok(slot)) => self.emit(Instruction::abc(short, a, class, slot), span),
+            _ => {
+                self.emit(Instruction::abc(wide, a, 0, 0), span);
+                self.emit(
+                    Instruction::ax_of(Op::EXTRAARG, crate::op::pack_static(s.class, s.slot as u32)),
+                    span,
+                );
+            }
+        }
+    }
 
     /// Emit one instruction, recording the span it came from.
     ///

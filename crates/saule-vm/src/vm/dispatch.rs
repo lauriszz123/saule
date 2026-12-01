@@ -1699,7 +1699,7 @@ impl Vm {
                     }
                     Op::TAILCALLS => {
                         let packed = self.extra_arg(code.as_ptr(), &mut pc);
-                        let (cls, slot) = ((packed >> 16) as usize, (packed & 0xffff) as usize);
+                        let (cls, slot) = crate::op::unpack_static(packed);
                         let (tm, target) = match self.shared.chunks[0]
                             .classes
                             .get(cls)
@@ -1966,8 +1966,14 @@ impl Vm {
                         };
                         *self.reg_mut(base + a) = Value::Bool(yes);
                     }
-                    Op::GETSTAT => {
-                        let (cls, slot) = (ins.b() as usize, ins.c() as usize);
+                    Op::GETSTAT | Op::GETSTATX => {
+                        // `GETSTATX`: past the 255th class or slot, the two
+                        // are packed in the `EXTRAARG` that follows.
+                        let (cls, slot) = if op == Op::GETSTATX {
+                            crate::op::unpack_static(self.extra_arg(code.as_ptr(), &mut pc))
+                        } else {
+                            (ins.b() as usize, ins.c() as usize)
+                        };
                         let v = self
                             .shared
                             .statics
@@ -1983,8 +1989,12 @@ impl Vm {
                             }
                         }
                     }
-                    Op::SETSTAT => {
-                        let (cls, slot) = (ins.b() as usize, ins.c() as usize);
+                    Op::SETSTAT | Op::SETSTATX => {
+                        let (cls, slot) = if op == Op::SETSTATX {
+                            crate::op::unpack_static(self.extra_arg(code.as_ptr(), &mut pc))
+                        } else {
+                            (ins.b() as usize, ins.c() as usize)
+                        };
                         let v = (*self.reg(base + a)).clone();
                         match self.shared.statics.get(cls).map(|s| {
                             let mut s = s.borrow_mut();
@@ -2112,7 +2122,7 @@ impl Vm {
                     }
                     Op::CALLSTAT => {
                         let packed = self.extra_arg(code.as_ptr(), &mut pc);
-                        let (cls, slot) = ((packed >> 16) as usize, (packed & 0xffff) as usize);
+                        let (cls, slot) = crate::op::unpack_static(packed);
                         // Resolved against the program-global class table, and
                         // loaded from the module that declared the class.
                         let (tm, target) = match self.shared.chunks[0]

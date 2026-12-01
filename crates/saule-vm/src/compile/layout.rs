@@ -653,6 +653,13 @@ fn build_one(
             span.clone(),
         ));
     }
+    // What a packed class-and-static operand can name (`op::pack_static`).
+    if self_idx >= crate::op::MAX_STATIC_CLASSES {
+        return Err(CompileError::unsupported(
+            "a program with more than 16384 classes",
+            span.clone(),
+        ));
+    }
 
     // Inherited entries keep naming the class that declared them, so a
     // subclass finds a parent's `static fn` in one probe and still loads it
@@ -692,6 +699,15 @@ fn build_one(
             },
         );
         n_statics += 1;
+    }
+
+    if static_slots.len() as u32 > crate::op::MAX_STATIC_SLOTS
+        || n_statics as u32 > crate::op::MAX_STATIC_SLOTS
+    {
+        return Err(CompileError::unsupported(
+            "a class with more than 1024 static fields or static methods",
+            span.clone(),
+        ));
     }
 
     let init = vindex.get("init").copied();

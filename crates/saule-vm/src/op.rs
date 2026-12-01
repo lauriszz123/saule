@@ -38,6 +38,33 @@ pub enum Fmt {
     Ax,
 }
 
+/// How many of a packed class-and-static operand's 24 bits are the
+/// static's slot ([`pack_static`]); the rest are the class.
+pub const STATIC_SLOT_BITS: u32 = 10;
+
+/// How many classes a program can have whose statics are reached by
+/// number: as many as the class part of a packed operand can count.
+pub const MAX_STATIC_CLASSES: u32 = 1 << (24 - STATIC_SLOT_BITS);
+
+/// How many static fields, or static methods, one class can have.
+pub const MAX_STATIC_SLOTS: u32 = 1 << STATIC_SLOT_BITS;
+
+/// A class and one of its statics as one 24-bit operand, for an
+/// `EXTRAARG`: `CALLSTAT`, `TAILCALLS`, `GETSTATX` and `SETSTATX`. The
+/// layout keeps both under their maximums ([`MAX_STATIC_CLASSES`],
+/// [`MAX_STATIC_SLOTS`]), so nothing is cut off.
+pub const fn pack_static(class: u32, slot: u32) -> u32 {
+    (class << STATIC_SLOT_BITS) | slot
+}
+
+/// The class and the slot [`pack_static`] put together.
+pub const fn unpack_static(packed: u32) -> (usize, usize) {
+    (
+        (packed >> STATIC_SLOT_BITS) as usize,
+        (packed & ((1 << STATIC_SLOT_BITS) - 1)) as usize,
+    )
+}
+
 /// Bias applied to `sBx` so a signed displacement survives a `u16` field.
 /// Gives a jump range of `-32768 ..= 32767` instructions.
 pub const SBX_BIAS: i32 = 32768;
@@ -743,6 +770,24 @@ define_ops! {
     /// into a register that nothing but the `SWITCH` on the next line ever
     /// looked at.
     SWITCHTAG: ABx,
+    /// `R[A] := ClassProto[class].statics[slot]`, the class and the slot
+    /// packed in `EXTRAARG` ([`pack_static`]).
+    ///
+    /// `GETSTAT` for a class or a slot past the 255th, which its 8-bit `B`
+    /// and `C` cannot name: a program of the window manager's size has
+    /// more classes than that. `GETSTAT` stays for the rest, one word
+    /// shorter.
+    ///
+    /// Appended after `SWITCHTAG`, never inserted: the numbering is the
+    /// chunk ABI.
+    GETSTATX: Abc,
+    /// `ClassProto[class].statics[slot] := R[A]`, the class and the slot
+    /// packed in `EXTRAARG` ([`pack_static`]): `SETSTAT` past the 255th
+    /// class or slot, as `GETSTATX` is `GETSTAT`.
+    ///
+    /// Appended after `GETSTATX`, never inserted: the numbering is the
+    /// chunk ABI.
+    SETSTATX: Abc,
 }
 
 /// The operator an `ARITHX` / `UNARYX` carries in its `EXTRAARG`.

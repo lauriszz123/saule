@@ -110,6 +110,8 @@ fn verify_proto(chunk: &Chunk, proto: &crate::chunk::Proto) -> Result<(), Verify
                 | Op::TAILCALLK
                 | Op::TAILCALLS
                 | Op::ISREADY
+                | Op::GETSTATX
+                | Op::SETSTATX
         );
 
         // Register operands. `A` is a register for every format that has

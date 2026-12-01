@@ -151,10 +151,7 @@ impl Compiler<'_> {
                 // lives in the cell its declaring class owns, so a sibling
                 // reading the bare name sees the same value
                 // (`declaring_static_field`).
-                self.emit(
-                    Instruction::abc(Op::GETSTAT, a, s.class as u8, s.slot as u8),
-                    span,
-                );
+                self.emit_getstat(a, s, span);
                 Ok(())
             }
             Some(Binding::SelfRef) => Err(CompileError::unsupported("`self`", span.clone())),

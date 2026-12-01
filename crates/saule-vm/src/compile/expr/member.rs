@@ -81,10 +81,7 @@ impl Compiler<'_> {
             && let Some(class) = self.f.current_class
             && let Some(&s) = self.chunk.classes[class as usize].sindex.get(name)
         {
-            self.emit(
-                Instruction::abc(Op::GETSTAT, a, s.class as u8, s.slot as u8),
-                span,
-            );
+            self.emit_getstat(a, s, span);
             return Ok(false);
         }
 
@@ -103,10 +100,7 @@ impl Compiler<'_> {
         if let Some(class) = self.class_named_by(obj)
             && let Some(&s) = self.chunk.classes[class as usize].sindex.get(name)
         {
-            self.emit(
-                Instruction::abc(Op::GETSTAT, a, s.class as u8, s.slot as u8),
-                span,
-            );
+            self.emit_getstat(a, s, span);
             return Ok(false);
         }
 
@@ -213,7 +207,7 @@ impl Compiler<'_> {
                 true
             }
             _ => {
-                self.emit(self.member_load(access, a, b), span);
+                self.emit_member_load(access, a, b, span);
                 false
             }
         };
@@ -351,14 +345,19 @@ impl Compiler<'_> {
         u8::try_from(slot).ok()
     }
 
-    /// The instruction that loads a resolved member into `a` from a
-    /// receiver in `b`.
-    pub(crate) fn member_load(&self, access: MemberAccess, a: u8, b: u8) -> Instruction {
+    /// Load a resolved member into `a` from a receiver in `b`.
+    pub(crate) fn emit_member_load(
+        &mut self,
+        access: MemberAccess,
+        a: u8,
+        b: u8,
+        span: &std::ops::Range<usize>,
+    ) {
         match access {
-            MemberAccess::Field(slot) => Instruction::abc(Op::GETF, a, b, slot as u8),
-            MemberAccess::Static(s) => {
-                Instruction::abc(Op::GETSTAT, a, s.class as u8, s.slot as u8)
+            MemberAccess::Field(slot) => {
+                self.emit(Instruction::abc(Op::GETF, a, b, slot as u8), span)
             }
+            MemberAccess::Static(s) => self.emit_getstat(a, s, span),
         }
     }
 

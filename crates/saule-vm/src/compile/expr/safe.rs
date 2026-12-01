@@ -77,7 +77,7 @@ impl Compiler<'_> {
         let a = self.reg8(dst, span)?;
         self.emit(Instruction::abc(Op::JNIL, a, 0, 0), span);
         match (access, key) {
-            (Some(access), _) => self.emit(self.member_load(access, a, a), span),
+            (Some(access), _) => self.emit_member_load(access, a, a, span),
             (None, Some(kc)) => self.emit(Instruction::abc(Op::GETFX, a, a, kc), span),
             (None, None) => unreachable!("a key is interned whenever the access is unresolved"),
         }

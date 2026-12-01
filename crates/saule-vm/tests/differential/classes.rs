@@ -1084,3 +1084,34 @@ end
 product"#,
     );
 }
+
+#[test]
+fn statics_of_classes_past_the_256th_match() {
+    // A program of the window manager's size: more classes than an 8-bit
+    // operand can number. The last ones' statics are read, written and
+    // called — by name, from inside the class and from outside it — and
+    // must not land on the first classes' cells.
+    let mut src = String::new();
+    for i in 0..300 {
+        src.push_str(&format!(
+            "class C{i}\n\
+             \x20 static count: integer = {i}\n\
+             \x20 static fn get() -> integer\n\
+             \x20   return count\n\
+             \x20 end\n\
+             \x20 static fn bump(by: integer) -> integer\n\
+             \x20   count = count + by\n\
+             \x20   return get()\n\
+             \x20 end\n\
+             end\n"
+        ));
+    }
+    src.push_str(
+        "C299.count = C299.count + 1\n\
+         local a = C299.bump(10)\n\
+         local b = C260.get()\n\
+         local c = C0.get()\n\
+         a * 1000000 + b * 1000 + c + C257.count",
+    );
+    must_agree(&src);
+}

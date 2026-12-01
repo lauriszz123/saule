@@ -75,12 +75,12 @@ impl Compiler<'_> {
             let ClassMember::Method(m) = &members[member_i].value else {
                 continue;
             };
-            self.pending_self_static = Some((idx << 16) | slot as u32);
+            self.pending_self_static = Some(crate::op::pack_static(idx, slot as u32));
             let proto = self.method_proto(name, idx, m, /* has_self */ false, span);
             self.pending_self_static = None;
             if Self::returns_early_only(m) {
                 self.inline_statics
-                    .insert((idx << 16) | slot as u32, std::rc::Rc::new(m.clone()));
+                    .insert(crate::op::pack_static(idx, slot as u32), std::rc::Rc::new(m.clone()));
             }
             self.chunk.classes_mut()[idx as usize].static_methods[slot] = proto?;
         }
@@ -408,10 +408,7 @@ impl Compiler<'_> {
             let m = self.mark();
             let r = self.expr_tmp(&d)?;
             let a = self.reg8(r, span)?;
-            self.emit(
-                Instruction::abc(Op::SETSTAT, a, s.class as u8, s.slot as u8),
-                span,
-            );
+            self.emit_setstat(a, s, span);
             self.free_to(m);
         }
         Ok(())

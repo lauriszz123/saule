@@ -375,10 +375,7 @@ impl Compiler<'_> {
                 // `s.class`, not `class`: `Child.counter = 1` writes the
                 // slot `Parent` declares, so a bare-name read from a
                 // sibling sees it (`declaring_static_field`).
-                self.emit(
-                    Instruction::abc(Op::SETSTAT, a, s.class as u8, s.slot as u8),
-                    span,
-                );
+                self.emit_setstat(a, s, span);
                 self.free_to(m);
                 return Ok(());
             }
@@ -408,10 +405,7 @@ impl Compiler<'_> {
                 let m = self.mark();
                 let r = self.rhs_tmp(value)?;
                 let a = self.reg8(r, span)?;
-                self.emit(
-                    Instruction::abc(Op::SETSTAT, a, s.class as u8, s.slot as u8),
-                    span,
-                );
+                self.emit_setstat(a, s, span);
                 self.free_to(m);
                 return Ok(());
             }
@@ -461,10 +455,9 @@ impl Compiler<'_> {
                 // The receiver is evaluated and then ignored, exactly as the
                 // read side does it: it may have side effects, and the cell
                 // being written does not depend on it.
-                Some(crate::compile::expr::member::MemberAccess::Static(st)) => self.emit(
-                    Instruction::abc(Op::SETSTAT, c, st.class as u8, st.slot as u8),
-                    span,
-                ),
+                Some(crate::compile::expr::member::MemberAccess::Static(st)) => {
+                    self.emit_setstat(c, st, span)
+                }
                 None => {
                     let k = self.constant(
                         saule_runtime::Value::Str(saule_runtime::value::SauleStr::new(
@@ -550,10 +543,7 @@ impl Compiler<'_> {
                 let m = self.mark();
                 let r = self.rhs_tmp(value)?;
                 let a = self.reg8(r, span)?;
-                self.emit(
-                    Instruction::abc(Op::SETSTAT, a, s.class as u8, s.slot as u8),
-                    span,
-                );
+                self.emit_setstat(a, s, span);
                 self.free_to(m);
                 Ok(())
             }
