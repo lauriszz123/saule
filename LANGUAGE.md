@@ -3107,6 +3107,27 @@ grid.rows = {{7, 8}}
 println(grid.rows?[1]?[2] ?? -1)        -- 8
 ```
 
+### Safe Assignment
+
+`?.` and `?[...]` work on the left of `=` too, and with compound assignment.
+When the receiver is nil nothing happens, and the value on the right is not
+evaluated either:
+
+```luau
+class Settings
+    volume: integer = 5
+end
+
+local settings: Settings? = Settings()
+settings?.volume = 8            -- written
+settings?.volume += 1           -- 9
+
+local missing: Settings? = nil
+missing?.volume = loud()        -- does nothing; `loud` is not called
+```
+
+The receiver is evaluated once, so `find()?.volume = 3` calls `find` once.
+
 ### Null Coalescing
 
 Use `??` to provide a fallback when a value is nil:

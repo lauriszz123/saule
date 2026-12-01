@@ -254,6 +254,13 @@ impl Compiler<'_> {
     ) -> Result<(), CompileError> {
         let span = &target.span;
 
+        // `a?.b = v` and `a?[i] = v`: nothing happens when `a` is nil —
+        // the value is not evaluated either, the rule a `?.` read keeps for
+        // everything to its right. Otherwise it is the plain write.
+        if let Some((obj, plain)) = Self::plain_target(target) {
+            return self.guarded_by(obj, span, |c| c.assign(&plain, value));
+        }
+
         // `t[k] = v`. The receiver and key are evaluated once, in source
         // order, before the value — the order the tree-walker uses.
         if let Expr::Index { obj, index } = &target.value {
@@ -567,6 +574,11 @@ impl Compiler<'_> {
         value: &Spanned<Expr>,
         span: &std::ops::Range<usize>,
     ) -> Result<(), CompileError> {
+        // `a?.b += v`: skipped entirely when `a` is nil, as `a?.b = v` is.
+        if let Some((obj, plain)) = Self::plain_target(target) {
+            return self.guarded_by(obj, span, |c| c.compound_assign(&plain, op, value, span));
+        }
+
         // The target appears **twice** in what this builds — once as the
         // read inside `combined`, once as the destination — so every
         // sub-expression of the target is evaluated twice. The AST keeps
@@ -624,6 +636,67 @@ impl Compiler<'_> {
         }
         self.free_to(m);
         out
+    }
+
+    /// The write a `?.` or `?[` target makes when its receiver is there:
+    /// `a?.b` as `a.b`, `a?[i]` as `a[i]`, keeping every node id so the
+    /// type table still answers for them. `None` for any other target.
+    fn plain_target(target: &Spanned<Expr>) -> Option<(&Spanned<Expr>, Spanned<Expr>)> {
+        let (obj, value) = match &target.value {
+            Expr::SafeMember { obj, name } => (
+                obj.as_ref(),
+                Expr::Member {
+                    obj: obj.clone(),
+                    name: name.clone(),
+                },
+            ),
+            Expr::SafeIndex { obj, index } => (
+                obj.as_ref(),
+                Expr::Index {
+                    obj: obj.clone(),
+                    index: index.clone(),
+                },
+            ),
+            _ => return None,
+        };
+        Some((
+            obj,
+            Spanned {
+                value,
+                span: target.span.clone(),
+                id: target.id,
+            },
+        ))
+    }
+
+    /// Run `write` only when `obj` is not nil. The receiver is evaluated
+    /// once, here, and pinned (`Compiler::pinned`) so the write reads the
+    /// register rather than compiling `obj` a second time: `f()?.x = 1`
+    /// calls `f` once.
+    fn guarded_by(
+        &mut self,
+        obj: &Spanned<Expr>,
+        span: &std::ops::Range<usize>,
+        write: impl FnOnce(&mut Self) -> Result<(), CompileError>,
+    ) -> Result<(), CompileError> {
+        if obj.id.is_none() {
+            return Err(CompileError::unsupported(
+                "a `?.` assignment to a receiver with no node id",
+                span.clone(),
+            ));
+        }
+        let m = self.mark();
+        let r = self.expr_tmp(obj)?;
+        let a = self.reg8(r, span)?;
+        self.emit(Instruction::abc(Op::JNOTNIL, a, 0, 0), span);
+        let skip = self.emit_jump(Op::JMP, 0, span);
+        self.pinned.insert(obj.id, r);
+        let out = write(self);
+        self.pinned.remove(&obj.id);
+        out?;
+        self.patch_here(skip)?;
+        self.free_to(m);
+        Ok(())
     }
 
     /// [`compound_assign`](Self::compound_assign) once the target's

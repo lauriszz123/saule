@@ -98,6 +98,10 @@ history.
   only in the module compiled last.
 - **The installer's instructions** put `SAULE_CHANNEL` and `SAULE_VERSION`
   on the `sh` after the pipe, where the script sees them.
+- **`a?.b = v` and `a?[i] = v` compile**, plain and compound. `saule check`
+  accepted them and the compiler refused them with "cannot compile
+  assignment to this target". When the receiver is nil nothing happens and
+  the value is not evaluated; the receiver is evaluated once.
 
 ## 26.33
 
