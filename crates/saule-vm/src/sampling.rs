@@ -20,7 +20,12 @@
 //!
 //! ## How
 //!
-//! A thread ticks every millisecond. The VM looks at the clock only where it
+//! A thread ticks every millisecond, counting the milliseconds that passed.
+//! While a tick goes unrecorded — the program waiting in a native for
+//! input, or looping without a call — it looks less and less often, up to
+//! [`IDLE_INTERVAL`], and the next record wakes it: a program left waiting
+//! costs a wake-up every so often, not a thousand a second. The VM looks at
+//! the clock only where it
 //! already does work, at every call and return (and around natives): if a
 //! tick has passed, it records its stack once, weighted by the number of
 //! ticks since the last record. A loop that makes no calls is charged to the
@@ -32,7 +37,8 @@
 //! ## Cost
 //!
 //! Off: one relaxed atomic load at each call and return, and one around
-//! each native call. On: a stack walk per millisecond.
+//! each native call. On: a stack walk per millisecond of running; while
+//! the program waits, about twenty wake-ups a second.
 //!
 //! A callback a native runs (a `Table.sort` comparator) and a coroutine run
 //! on VMs of their own, so a sample taken in one shows that VM's frames
@@ -42,12 +48,17 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::Mutex;
+use std::thread::Thread;
 use std::time::{Duration, Instant};
 
 use crate::chunk::{Chunk, Proto};
 
 /// How often the sampler ticks.
 const INTERVAL: Duration = Duration::from_millis(1);
+
+/// How seldom it ticks at most while its ticks go unrecorded.
+const IDLE_INTERVAL: Duration = Duration::from_millis(50);
 
 /// While a file is the target, it is rewritten this often, so a program that
 /// never ends cleanly — killed, or `Os.exit` — still leaves a report.
@@ -66,6 +77,10 @@ static TICKS: AtomicU64 = AtomicU64::new(0);
 static NATIVE_NOW: AtomicUsize = AtomicUsize::new(0);
 /// What `NATIVE_NOW` was at the last tick.
 static NATIVE_AT_TICK: AtomicUsize = AtomicUsize::new(0);
+/// The ticker is ticking less often: the next record wakes it.
+static NAPPING: AtomicBool = AtomicBool::new(false);
+/// The ticker's thread, to wake.
+static TICKER: Mutex<Option<Thread>> = Mutex::new(None);
 
 /// A function, as the report counts it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -107,24 +122,49 @@ pub fn start(target: Option<PathBuf>) {
     if ENABLED.swap(true, Relaxed) {
         return;
     }
-    std::thread::Builder::new()
+    let ticker = std::thread::Builder::new()
         .name("saule-profiler".into())
         .spawn(|| {
+            let mut last = Instant::now();
+            let mut nap = INTERVAL;
             while ENABLED.load(Relaxed) {
-                std::thread::sleep(INTERVAL);
+                std::thread::park_timeout(nap);
+                if !NAPPING.load(Relaxed) {
+                    nap = INTERVAL;
+                }
+                let ms = last.elapsed().as_millis() as u64;
+                if ms == 0 {
+                    continue;
+                }
+                last += Duration::from_millis(ms);
                 NATIVE_AT_TICK.store(NATIVE_NOW.load(Relaxed), Relaxed);
-                TICKS.fetch_add(1, Relaxed);
-                PENDING.store(true, Relaxed);
+                TICKS.fetch_add(ms, Relaxed);
+                // The last tick is still unrecorded: nothing has called
+                // since. Look less often until something does.
+                if PENDING.swap(true, Relaxed) {
+                    nap = (nap * 2).min(IDLE_INTERVAL);
+                    NAPPING.store(true, Relaxed);
+                } else {
+                    nap = INTERVAL;
+                }
             }
         })
         .expect("start the profiler thread");
+    if let Ok(mut held) = TICKER.lock() {
+        *held = Some(ticker.thread().clone());
+    }
 }
 
 /// Start profiling if the environment asks for it: `SAULE_PROFILE=1` for
-/// stderr, any other value for that file.
+/// stderr, any other value for that file. `%p` in the file's name is the
+/// process's number, so that the programs one environment starts (a
+/// display server and its apps) each keep their own.
 pub fn start_from_env() {
     if let Some(v) = std::env::var_os("SAULE_PROFILE").filter(|v| !v.is_empty()) {
-        start((v != "1").then(|| PathBuf::from(v)));
+        let path = (v != "1").then(|| {
+            PathBuf::from(v.to_string_lossy().replace("%p", &std::process::id().to_string()))
+        });
+        start(path);
     }
 }
 
@@ -195,6 +235,11 @@ pub(crate) fn leave_native(previous: usize) {
 pub(crate) fn record<'a>(frames: impl DoubleEndedIterator<Item = (&'a Proto, &'a Chunk)>) {
     if !PENDING.swap(false, Relaxed) || !ENABLED.load(Relaxed) {
         return;
+    }
+    if NAPPING.swap(false, Relaxed) {
+        if let Some(ticker) = TICKER.lock().ok().and_then(|t| t.clone()) {
+            ticker.unpark();
+        }
     }
     let weight = TICKS.swap(0, Relaxed);
     let native = NATIVE_AT_TICK.swap(0, Relaxed);
