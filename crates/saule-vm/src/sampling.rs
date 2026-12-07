@@ -75,8 +75,13 @@ static TICKS: AtomicU64 = AtomicU64::new(0);
 /// The native running now, as `index + 1` into this thread's interned
 /// names; 0 for none.
 static NATIVE_NOW: AtomicUsize = AtomicUsize::new(0);
-/// What `NATIVE_NOW` was at the last tick.
+/// The native running at the last tick that found one, since the stack was
+/// last recorded; 0 for none.
 static NATIVE_AT_TICK: AtomicUsize = AtomicUsize::new(0);
+/// Of `TICKS`, the ones that found that native running. Kept apart so a
+/// tick landing between a native's return and the record that follows it
+/// cannot hand the whole wait to the Saule code around it.
+static NATIVE_TICKS: AtomicU64 = AtomicU64::new(0);
 /// The ticker is ticking less often: the next record wakes it.
 static NAPPING: AtomicBool = AtomicBool::new(false);
 /// The ticker's thread, to wake.
@@ -137,7 +142,11 @@ pub fn start(target: Option<PathBuf>) {
                     continue;
                 }
                 last += Duration::from_millis(ms);
-                NATIVE_AT_TICK.store(NATIVE_NOW.load(Relaxed), Relaxed);
+                let native = NATIVE_NOW.load(Relaxed);
+                if native != 0 {
+                    NATIVE_AT_TICK.store(native, Relaxed);
+                    NATIVE_TICKS.fetch_add(ms, Relaxed);
+                }
                 TICKS.fetch_add(ms, Relaxed);
                 // The last tick is still unrecorded: nothing has called
                 // since. Look less often until something does.
@@ -242,6 +251,7 @@ pub(crate) fn record<'a>(frames: impl DoubleEndedIterator<Item = (&'a Proto, &'a
         ticker.unpark();
     }
     let weight = TICKS.swap(0, Relaxed);
+    let in_native = NATIVE_TICKS.swap(0, Relaxed).min(weight);
     let native = NATIVE_AT_TICK.swap(0, Relaxed);
     if weight == 0 {
         return;
@@ -250,29 +260,29 @@ pub(crate) fn record<'a>(frames: impl DoubleEndedIterator<Item = (&'a Proto, &'a
         let mut p = p.borrow_mut();
         p.ticks += weight;
 
-        let mut seen: Vec<Key> = Vec::new();
-        let mut top: Option<Key> = None;
-        if native > 0 {
+        // The ticks that found the native running are its own; the rest
+        // are the Saule code's.
+        if native > 0 && in_native > 0 {
             let key = Key::Native(native - 1);
             let name = p.natives.get(native - 1).copied().unwrap_or("?");
             p.names
                 .entry(key)
                 .or_insert_with(|| format!("{name} (native)"));
-            top = Some(key);
-            seen.push(key);
+            *p.self_ticks.entry(key).or_default() += in_native;
+            *p.total_ticks.entry(key).or_default() += in_native;
         }
+        let own = weight - in_native;
+
+        let mut seen: Vec<Key> = Vec::new();
         for (proto, chunk) in frames.rev() {
             let key = Key::Saule(proto as *const Proto as usize);
             p.names.entry(key).or_insert_with(|| describe(proto, chunk));
-            if top.is_none() {
-                top = Some(key);
+            if seen.is_empty() && own > 0 {
+                *p.self_ticks.entry(key).or_default() += own;
             }
             if !seen.contains(&key) {
                 seen.push(key);
             }
-        }
-        if let Some(top) = top {
-            *p.self_ticks.entry(top).or_default() += weight;
         }
         for key in seen {
             *p.total_ticks.entry(key).or_default() += weight;
