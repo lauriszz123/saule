@@ -4,13 +4,6 @@ Newest first. Releases not listed here had no notes written for them; see
 [GitHub Releases](https://github.com/lauriszz123/saule/releases) and the commit
 history.
 
-## Unreleased
-
-### Fixed
-
-- A top-level function can be assigned to a local with an explicit matching
-  function type.
-
 ## 26.35
 
 ### Added
@@ -36,6 +29,10 @@ history.
   `try` costs nothing more to enter, and an uncaught error prints exactly
   as it did. `try` / `catch` used to see only thrown values, so a program
   that ran other code had no way to survive it.
+- **`saule run -` and `saule check -` read the program from standard
+  input** and treat it as a single file. Its imports resolve against the
+  current directory, and diagnostics name it `<stdin>`:
+  `echo 'println("hi")' | saule run -`.
 
 ### Changed
 
@@ -124,6 +121,10 @@ history.
   reads it, and not as a call with type arguments.
 - **A float with an exponent is one number in the playground.** `1.5e-3`
   was a number, a name, an operator and a number.
+- **A top-level function can be held in a local of a function type.**
+  `local onTick: fn(float) -> nil = advance` was "cannot determine the type
+  of this expression"; it now checks the function's signature against the
+  type. A generic or variadic function still has no plain function type.
 
 ## 26.34
 

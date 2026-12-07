@@ -262,7 +262,6 @@ pub fn compile_source(label: &str, source: String, dir: &Path) -> Result<Program
 }
 
 fn compile_loaded(mut units: Vec<Unit>, entry_idx: usize) -> Result<Program, ProgramError> {
-
     let mut tables = crate::compile::Tables::default();
     let mut exports: Vec<HashMap<String, Export>> = vec![HashMap::new(); units.len()];
     let mut chunks: Vec<Chunk> = Vec::with_capacity(units.len());

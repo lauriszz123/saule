@@ -20,7 +20,7 @@ fn read_from_stdin() -> String {
 }
 
 pub(crate) fn run_file(path: PathBuf, require_main: bool) {
-    // check if the user inputted "-" indicating source should be read from stdin
+    // `-` names standard input: run what it holds as a single file.
     if path == Path::new("-") {
         let source = read_from_stdin();
         let module_dir = std::env::current_dir().ok();
