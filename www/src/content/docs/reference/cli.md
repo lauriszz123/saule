@@ -37,7 +37,7 @@ Whether `TARGET` is a directory is the **only** thing that picks the mode:
 | `saule run`               | The project in the current directory                |
 | `saule run <dir>`         | The project rooted at `<dir>`                       |
 | `saule run <file.sau>`    | That file, on its own                               |
-| `saule run -`             | Read from stdin                                     |
+| `saule run -`             | The contents of stdin                                   |
 | `saule run -- a b`        | The current project, with `Os.args() == ["a", "b"]` |
 | `saule run <file> -- a b` | That file, with `Os.args() == ["a", "b"]`           |
 
