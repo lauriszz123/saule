@@ -250,7 +250,18 @@ fn in_unit(unit: &Unit, diag: &dyn miette::Diagnostic) -> ProgramError {
 /// so a class declared in one module and extended in another has exactly one
 /// layout (§24.2).
 pub fn compile(entry: &Path) -> Result<Program, ProgramError> {
-    let (mut units, entry_idx) = load_units(entry)?;
+    let (units, entry_idx) = load_units(entry)?;
+    compile_loaded(units, entry_idx)
+}
+
+/// Compile an in-memory entry module (such as one read from stdin), resolving
+/// imports relative to `dir`.
+pub fn compile_source(label: &str, source: String, dir: &Path) -> Result<Program, ProgramError> {
+    let (units, entry_idx) = load_units_from_source(label, source, dir)?;
+    compile_loaded(units, entry_idx)
+}
+
+fn compile_loaded(mut units: Vec<Unit>, entry_idx: usize) -> Result<Program, ProgramError> {
 
     let mut tables = crate::compile::Tables::default();
     let mut exports: Vec<HashMap<String, Export>> = vec![HashMap::new(); units.len()];
@@ -732,6 +743,30 @@ fn load_units_inner(entry: &Path) -> Result<(Vec<Unit>, usize), Failure> {
     Ok((units, entry_idx))
 }
 
+fn load_units_from_source(
+    label: &str,
+    source: String,
+    dir: &Path,
+) -> Result<(Vec<Unit>, usize), ProgramError> {
+    let mut units: Vec<Unit> = Vec::new();
+    let mut index: HashMap<PathBuf, usize> = HashMap::new();
+    let mut in_flight: HashSet<PathBuf> = HashSet::new();
+    let base = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    let synthetic = base.join(label);
+    let entry_idx = load_source_unit(
+        synthetic,
+        label.to_string(),
+        source,
+        base,
+        None,
+        &mut units,
+        &mut index,
+        &mut in_flight,
+    )
+    .map_err(Failure::into_error)?;
+    Ok((units, entry_idx))
+}
+
 /// Load the module at `path` and, first, everything it imports.
 ///
 /// `via` is the span of the entry file's `import` this module was reached
@@ -749,11 +784,28 @@ fn load_one(
     if let Some(&i) = index.get(&abs) {
         return Ok(i);
     }
-    in_flight.insert(abs.clone());
-
     let source = std::fs::read_to_string(&abs)
         .map_err(|e| Failure::Unreadable(format!("could not read `{}`: {e}", abs.display())))?;
     let label = saule_runtime::project::pretty_path(&abs);
+    let dir = abs
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    load_source_unit(abs, label, source, dir, via, units, index, in_flight)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn load_source_unit(
+    abs: PathBuf,
+    label: String,
+    source: String,
+    dir: PathBuf,
+    via: Option<Range<usize>>,
+    units: &mut Vec<Unit>,
+    index: &mut HashMap<PathBuf, usize>,
+    in_flight: &mut HashSet<PathBuf>,
+) -> Result<usize, Failure> {
+    in_flight.insert(abs.clone());
     // A problem in this module, reported with its own snippet.
     let here = |e: &dyn miette::Diagnostic| Failure::Local {
         diag: Box::new(ImportedDiagnostic::from_inner(
@@ -781,11 +833,6 @@ fn load_one(
         .tokenize()
         .map_err(|e| here(&e))?;
     let ast = saule_parser::parse(tokens).map_err(|e| here(&e))?;
-
-    let dir = abs
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
 
     // Resolve every import *before* this unit is pushed, so the vector ends
     // up in post-order without a second sorting pass.
