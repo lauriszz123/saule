@@ -21,6 +21,7 @@ mod pkg;
 mod project;
 mod run;
 mod test;
+mod upgrade;
 
 /// Stack reserved for the thread the toolchain actually runs on, on every
 /// platform except macOS (see [`main`] for why macOS stays on the first
@@ -174,6 +175,7 @@ fn real_main(stack_size: usize) {
         Command::Update(args) => pkg::cmd_update(args.package, args.check),
         Command::Remove(args) => pkg::cmd_remove(&args.package, args.purge),
         Command::List(args) => pkg::cmd_list(args.global),
+        Command::Upgrade(args) => upgrade::cmd_upgrade(args),
         Command::Disasm(args) => disasm::cmd_disasm(args.target, args.deps),
         Command::Test(args) => test::cmd_test(args.target, args.filter),
     }
