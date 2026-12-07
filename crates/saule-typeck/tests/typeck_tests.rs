@@ -2953,8 +2953,14 @@ fn an_alias_works_in_a_loop_and_a_catch() {
         "type Id = integer\nfn total(ids: table<string>) -> nil\n  for id: Id in ids do\n  end\n  return\nend\n",
         "integer",
     );
+    // The built-in `Error` belongs to the runtime, which this crate's tests
+    // run without: an interface is the other thing a `catch` can name.
     accepts(
-        "class Oops\nend\ntype Failure = Oops\nfn guarded() -> nil\n  try\n  catch e: Failure\n  end\n  return\nend\n",
+        "interface Oops\n  fn why() -> string\nend\ntype Failure = Oops\nfn guarded() -> nil\n  try\n  catch e: Failure\n  end\n  return\nend\n",
+    );
+    rejects(
+        "type Failure = string\nfn guarded() -> nil\n  try\n  catch e: Failure\n  end\n  return\nend\n",
+        "`catch` takes an `Error`",
     );
 }
 

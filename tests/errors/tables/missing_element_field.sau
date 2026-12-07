@@ -1,0 +1,20 @@
+-- `self.items[i]` on an index the field's table does not have, used as the
+-- element type: the read out of a field (`GETFIDXS`) stops the run, as
+-- the read out of a local does.
+class Stack
+	items: table<integer>
+
+	fn init()
+		self.items = {1, 2}
+	end
+
+	fn at(i: integer) -> integer
+		return self.items[i]
+	end
+end
+
+class Main
+	static fn main()
+		println(Stack().at(5))
+	end
+end

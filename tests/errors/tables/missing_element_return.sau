@@ -1,0 +1,11 @@
+-- A missing element returned from a function that declares the element
+-- type. The caller is promised an `integer`, so the read stops the run.
+class Main
+	static fn at(xs: table<integer>, i: integer) -> integer
+		return xs[i]
+	end
+
+	static fn main()
+		println(Main.at({1, 2, 3}, 9))
+	end
+end

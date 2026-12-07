@@ -4,6 +4,102 @@ Newest first. Releases not listed here had no notes written for them; see
 [GitHub Releases](https://github.com/lauriszz123/saule/releases) and the commit
 history.
 
+## 26.35
+
+### Added
+
+- **`Error`, the class every error extends.** It is in every program with
+  nothing to import: `message: string` and the constructor
+  `Error(message)`. A program's own errors are classes that extend it
+  (`class Refused extends Error`, with fields of their own and
+  `self.super(message)` when there is more to carry), a `catch` for a class
+  takes that class and the ones below it, and `catch e: Error` takes any
+  error. An error prints as its class and its message, `Refused: the
+  account is frozen`, uncaught or through `tostring`. The names `Error` and
+  `RuntimeError` cannot be declared again.
+- **A runtime error can be caught.** A failure the program did not `throw`
+  (an integer divided by zero, a `!` on `nil`, a read of a table element
+  that is not there, a built-in function refusing its argument, `error`, a
+  failed `assert`, a stack overflow) arrives at a `catch` as a
+  `RuntimeError`, which extends `Error` and holds the failure's first line
+  as its `message`. `catch e: RuntimeError` takes it, and so do `catch e:
+  Error` and `catch e: any`; a clause for one of the program's own errors
+  does not. It is found from any depth: the `try` itself, a function it
+  called, a callback run by a built-in function, an operator overload. A
+  `try` costs nothing more to enter, and an uncaught error prints exactly
+  as it did. `try` / `catch` used to see only thrown values, so a program
+  that ran other code had no way to survive it.
+
+### Changed
+
+- **`throw` takes an `Error`, and nothing else** (breaking). `throw "text"`,
+  `throw 42` and a `throw` of a class that does not extend `Error` no
+  longer compile, and neither does a `catch` for a type nothing thrown can
+  be (`catch e: string`). A `catch` names `Error`, a class that extends it,
+  an interface, or `any`. A value typed `any` is asked when it is thrown,
+  and one that is not an `Error` fails there as a runtime error. A failure
+  in a call to another process (`extern interface`), which used to arrive
+  as a string, arrives as a `RuntimeError`, and what the other side threw
+  is named in its message; `gen.error()` on a coroutine that threw answers
+  the error as it prints, `Error: text`.
+  **To migrate**: `throw "text"` becomes `throw Error("text")`, and `catch
+  e: string` becomes `catch e: Error` with `e.message` where the text was
+  used. A class that was thrown gets `extends Error` and a call to
+  `self.super(message)` in its `init`; a field it called `message` is now
+  the one it inherits.
+- **Reading a table element that is not there is an error at the read**
+  (breaking). `t[k]` has the element type, so `local v: integer = t["nope"]`
+  type-checked and left `nil` in an `integer`, to fail somewhere later or
+  not at all; the same for `xs[10]` and `t.name`. A read used as the
+  element type now stops with "the table has no element at `"nope"`". A
+  read still answers `nil` wherever `nil` is an answer: `t[k] ?? d`,
+  `t[k] == nil`, `t[k]!`, `t[k]?.f`, a condition (`if seen[k] then`), a
+  `match` with a `nil` arm, a nullable local, field, parameter or return
+  value (`local v: V? = t[k]`), and an `any` parameter (`println(t[k])`).
+  A table of nullable elements, `table<K, V?>`, reads as before.
+  **To migrate**: `local v = t[k]` followed by `if v == nil` is now a
+  compile error that says to write `local v: V? = t[k]`; other reads that
+  relied on a silent `nil` fail at run time, at the read, naming the key.
+- **A private field with a default is one per instance**, in every class.
+  A class with no `init` used to promote `local x: T = v` to a static,
+  shared by all its instances, while the checker typed it as an instance
+  field; a base class keeping per-instance state that way had every
+  instance writing one cell. Only `static` shares a field now: write
+  `static local` for state a class keeps for itself.
+
+### Fixed
+
+- **`a?.b = v` and `a?[i] = v` compile**, plain and compound. `saule check`
+  accepted them and the compiler refused them with "cannot compile
+  assignment to this target". When the receiver is nil nothing happens and
+  the value is not evaluated; the receiver is evaluated once.
+- **A bounded type parameter is a subtype of its bound.** With
+  `<T: Animal>`, a `T` can be returned as, or stored in, an `Animal`, not
+  only passed as one. The other direction stays refused.
+- **`==` on a bounded type parameter uses the bound's `OpEq`.** With
+  `<T: Point>` and `Point implements OpEq<Point>`, `a == b` compared
+  identity instead of calling `equals`. Fields and methods of a `T`
+  bounded by a class are reached through the bound's slots, as on the
+  class itself.
+- **`x == nil` on a bounded `T?` is a nil test.** It was refused as
+  "operator `==` is not promised by the bound", and so was identity
+  comparison on a `T` bounded by a class with no `OpEq`. An interface
+  bound with no `OpEq` is still refused.
+- **Calling a function held in a field has a type.** `self.make()` with
+  `make: fn() -> Thing` is a `Thing`; it was "cannot determine the type of
+  this expression".
+- **A static field read by its bare name has its declared type.** Inside a
+  method of `Holder`, `local s: integer[] = scales` was refused as "cannot
+  determine the type of this expression", in the method and in any closure
+  or trailing block inside it; `saule run` always resolved the read.
+- **Comparing a missing table element with `==` or `!=` answers.** With
+  `t: table<integer, integer>`, `t[5] == 1` on a key `t` does not have stopped
+  with "internal error: typed opcode ... register held `nil`"; it is `false`,
+  as for any other element type. The same held for floats, and for a `nil`
+  copied out of the table first. Arithmetic and ordering on such an element
+  stop at the read, as any use of a missing element as its type does (see
+  Changed).
+
 ## 26.34
 
 ### Added
@@ -19,12 +115,6 @@ history.
 
 ### Changed
 
-- **A private field with a default is one per instance**, in every class.
-  A class with no `init` used to promote `local x: T = v` to a static,
-  shared by all its instances, while the checker typed it as an instance
-  field; a base class keeping per-instance state that way had every
-  instance writing one cell. Only `static` shares a field now: write
-  `static local` for state a class keeps for itself.
 - **`Table.sort` with a comparator that only compares**, `(a, b) => a < b`
   and its like over integers or floats, sorts the numbers without calling
   it: about eight times as fast for 200 000 of them. The order is the same;
@@ -98,31 +188,12 @@ history.
   only in the module compiled last.
 - **The installer's instructions** put `SAULE_CHANNEL` and `SAULE_VERSION`
   on the `sh` after the pipe, where the script sees them.
-- **`a?.b = v` and `a?[i] = v` compile**, plain and compound. `saule check`
-  accepted them and the compiler refused them with "cannot compile
-  assignment to this target". When the receiver is nil nothing happens and
-  the value is not evaluated; the receiver is evaluated once.
-- **A bounded type parameter is a subtype of its bound.** With
-  `<T: Animal>`, a `T` can be returned as, or stored in, an `Animal`, not
-  only passed as one. The other direction stays refused.
-- **`==` on a bounded type parameter uses the bound's `OpEq`.** With
-  `<T: Point>` and `Point implements OpEq<Point>`, `a == b` compared
-  identity instead of calling `equals`. Fields and methods of a `T`
-  bounded by a class are reached through the bound's slots, as on the
-  class itself.
-- **`x == nil` on a bounded `T?` is a nil test.** It was refused as
-  "operator `==` is not promised by the bound", and so was identity
-  comparison on a `T` bounded by a class with no `OpEq`. An interface
-  bound with no `OpEq` is still refused.
-- **Calling a function held in a field has a type.** `self.make()` with
-  `make: fn() -> Thing` is a `Thing`; it was "cannot determine the type of
-  this expression".
 
 ## 26.33
 
 A faster virtual machine. Nothing in the language changes; on the benchmark
 suite programs take about a tenth less time, and the mean against Lua 5.4
-goes from 1.37x to 1.24x. `PERF_TASKS.md` has each change with what was
+goes from 1.37x to 1.24x. `docs/internal/PERF_TASKS.md` has each change with what was
 measured.
 
 ### Changed
@@ -636,7 +707,7 @@ measured.
   reference-count round trip per link — and is now a single `GETFU`; a
   nil comparison fell past every fused branch form and materialised a
   boolean through `EQV` + `NOT` + `TEST`, and is now `JNIL` / `JNOTNIL`.
-  Both were measured with `--profile-bytecode` first, per `VM_DESIGN.md`
+  Both were measured with `--profile-bytecode` first, per `docs/internal/VM_DESIGN.md`
   §16: `GETF UNWRAPNIL` was the top adjacent pair in
   `benchmarks/sau/nullsafe.sau` at 5.7%, and the `EQV`/`NOT`/`TEST` triple
   about an eighth of the same program. Together they take 18% of its

@@ -716,7 +716,11 @@ const RUNTIME_ONLY: &[&str] = &[
     "exceptions/error_level_zero",
     "exceptions/error_not_catchable",
     "exceptions/error_raised",
+    // A division by zero after the `try` that would have caught it.
+    "exceptions/runtime_error_outside_try",
     "exceptions/stack_overflow_recursion",
+    // An `any` the checker cannot place, asked when it is thrown.
+    "exceptions/throw_any_not_an_error",
     "exceptions/stack_overflow_reentrant",
     "exceptions/throw_uncaught",
     "nullability/force_unwrap_chained_nil",
@@ -740,6 +744,16 @@ const RUNTIME_ONLY: &[&str] = &[
     "stdlib/string_pattern_position_capture",
     "syntax/pow_negative_exponent",
     "tables/table_insert_oob",
+    // A read of the element type on a key the table does not have: only
+    // the run knows what the table holds.
+    "tables/missing_element_argument",
+    "tables/missing_element_arithmetic",
+    "tables/missing_element_dot",
+    "tables/missing_element_field",
+    "tables/missing_element_inferred",
+    "tables/missing_element_local",
+    "tables/missing_element_member",
+    "tables/missing_element_return",
 ];
 
 fn fixtures(tree: &str) -> Vec<PathBuf> {
@@ -1193,4 +1207,107 @@ fn import_completion_sees_modules_made_and_removed_without_file_watching() {
     server.open(&project.path("world.sau"));
     let modules = complete(&mut server, &main, 0, 7);
     assert!(modules.contains(&"world".to_string()), "{modules:?}");
+}
+
+/// A program that throws and catches, as the examples do.
+const ERRORS: &str = "class Refused extends Error\n  code: integer\n\n  fn init(what: string, code: integer)\n    self.super(what)\n    self.code = code\n  end\nend\n\nfn risky()\n  throw Refused(\"no\", 3)\nend\n\ntry\n  risky()\ncatch e: Refused\n  println(e.message)\ncatch e: RuntimeError\n  println(e.message)\ncatch e: Error\n  println(e.message)\nend\n\nlocal plain = Error(\"x\")\nprintln(plain.message)\n";
+
+/// `Error` and `RuntimeError` are declared in no file of the project's, and
+/// the editor knows them all the same: what they are, what is in them, and
+/// what the checker says about a `throw` or a `catch` that names something
+/// else.
+#[test]
+fn the_editor_knows_the_built_in_error_classes() {
+    let project = Project::new(&[("main.sau", ERRORS)]);
+    let main = project.path("main.sau");
+    let mut server = Server::start(Some(&project.0));
+    assert_eq!(server.errors_on_opening(&main), Vec::<String>::new());
+    server.open(&main);
+
+    // The names, wherever they are written: after `extends`, in a `catch`,
+    // as a constructor. Each with what the class is for.
+    for (line, character) in [(0, 24), (19, 10), (23, 15)] {
+        let card = server.hover(&main, line, character);
+        assert!(card.contains("class Error"), "{line}:{character} {card}");
+        assert!(card.contains("message: string"), "{card}");
+        assert!(card.contains("The class of everything that is thrown"), "{card}");
+    }
+    let card = server.hover(&main, 17, 12);
+    assert!(card.contains("class RuntimeError extends Error"), "{card}");
+    assert!(card.contains("A failure the program did not `throw`"), "{card}");
+
+    // What a `catch` binds, and the field every error has.
+    assert!(server.hover(&main, 16, 10).contains("e: Refused"));
+    for (line, character) in [(16, 13), (18, 13), (24, 16)] {
+        let card = server.hover(&main, line, character);
+        assert!(card.contains("message: string"), "{line}:{character} {card}");
+        assert!(card.contains("What went wrong."), "{card}");
+    }
+    assert!(server.hover(&main, 4, 10).contains("fn Error.init(message: string)"));
+    assert!(server.hover(&main, 24, 9).contains("plain: Error"));
+
+    // The constructor's parameter, as it is typed.
+    let help = server.request(
+        "textDocument/signatureHelp",
+        json!({
+            "textDocument": {"uri": uri(&main)},
+            "position": {"line": 23, "character": 20},
+        }),
+    );
+    assert_eq!(help["signatures"][0]["label"], "Error(message: string)");
+
+    // Members: the inherited field beside the class's own.
+    server.change(&main, &format!("{ERRORS}println(plain.\n"));
+    assert_eq!(complete(&mut server, &main, 25, 14), ["message"]);
+    server.change(
+        &main,
+        &format!("{ERRORS}try\n  risky()\ncatch e: Refused\n  println(e.\nend\n"),
+    );
+    assert_eq!(complete(&mut server, &main, 28, 12), ["code", "message"]);
+
+    // The names are offered where a type is written, and as a constructor.
+    server.change(&main, &format!("{ERRORS}try\n  risky()\ncatch e: \nend\n"));
+    let types = complete(&mut server, &main, 27, 9);
+    for name in ["Error", "RuntimeError", "Refused"] {
+        assert!(types.contains(&name.to_string()), "{name} in {types:?}");
+    }
+    server.change(&main, &format!("{ERRORS}class Other extends \nend\n"));
+    let parents = complete(&mut server, &main, 25, 20);
+    for name in ["Error", "RuntimeError", "Refused"] {
+        assert!(parents.contains(&name.to_string()), "{name} in {parents:?}");
+    }
+    server.change(&main, &format!("{ERRORS}local z = Err\n"));
+    assert!(complete(&mut server, &main, 25, 13).contains(&"Error".to_string()));
+    server.change(&main, &format!("{ERRORS}local z = Run\n"));
+    assert!(complete(&mut server, &main, 25, 13).contains(&"RuntimeError".to_string()));
+
+    // What cannot be thrown or caught is said as it is typed.
+    server.change(&main, &format!("{ERRORS}throw \"text\"\n"));
+    assert_eq!(
+        server.errors(&main),
+        ["`throw` takes an `Error`, and this is `string`"]
+    );
+    server.change(
+        &main,
+        &format!("{ERRORS}try\n  risky()\ncatch e: string\n  println(e)\nend\n"),
+    );
+    assert_eq!(
+        server.errors(&main),
+        ["`catch` takes an `Error`, and `string` is not one"]
+    );
+
+    // Declaring the name again is one error, at the declaration. Every
+    // `e.message` in the file still means the built-in class's field.
+    server.change(&main, &format!("{ERRORS}class Error\nend\n"));
+    assert_eq!(
+        server.errors(&main),
+        ["`Error` is a built-in class, and a module cannot declare a type of that name"]
+    );
+    server.change(&main, &format!("{ERRORS}local k = Error\n"));
+    let errors = server.errors(&main);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].contains("cannot be held as a value"), "{errors:?}");
+
+    server.change(&main, ERRORS);
+    assert_eq!(server.errors(&main), Vec::<String>::new());
 }

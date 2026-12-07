@@ -1,0 +1,10 @@
+-- A missing key read into a local of the element type. This is the read
+-- that used to put a `nil` in an `integer`: it type-checked, and `v` held
+-- `nil` at run time. Now the read stops the run, at `t["nope"]`.
+class Main
+	static fn main()
+		local t: table<string, integer> = {a: 1}
+		local v: integer = t["nope"]
+		println(v)
+	end
+end

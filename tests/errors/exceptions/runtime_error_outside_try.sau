@@ -1,0 +1,13 @@
+-- A `try` catches what fails inside it. The division here is after the
+-- `try` has ended, in the same function, and ends the program.
+fn share(total: integer, people: integer) -> integer
+  try
+    println("sharing")
+  catch e: RuntimeError
+    println("caught " .. e.message)
+  end
+  return total / people
+end
+
+println(share(10, 0))
+println("unreachable")

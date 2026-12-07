@@ -32,6 +32,9 @@ pub(super) use saule_semantic::{
 pub(super) struct Scope {
     vars: HashMap<String, Type>,
     declared: HashMap<String, Type>,
+    /// Locals declared with no type from a table read: `local v = t[k]`.
+    /// See [`Scope::note_checked_read`].
+    checked_reads: HashSet<String>,
 }
 
 impl Scope {
@@ -48,6 +51,7 @@ impl Scope {
 
     /// Introduce a binding: both its declared type and its current one.
     pub(super) fn bind(&mut self, name: String, ty: Type) {
+        self.checked_reads.remove(&name);
         self.declared.insert(name.clone(), ty.clone());
         self.vars.insert(name, ty);
     }
@@ -66,7 +70,24 @@ impl Scope {
     /// and the declared type's non-null inner type when it provably is not —
     /// which is what keeps `if s != nil then s = s .. "!" end` readable
     /// after the assignment.
+    /// `name` was just bound by `local name = t[k]`, with no type written.
+    ///
+    /// It gets the element type, so the read has to find an element, and
+    /// the name is never `nil`. Remembered so that a later `name == nil`,
+    /// which used to be how a missing key was detected, is reported and
+    /// not left to be a test that never passes.
+    pub(super) fn note_checked_read(&mut self, name: &str) {
+        self.checked_reads.insert(name.to_string());
+    }
+
+    /// Whether `name` came from a table read that had to find an element,
+    /// and has not been written since.
+    pub(super) fn is_checked_read(&self, name: &str) -> bool {
+        self.checked_reads.contains(name)
+    }
+
     pub(super) fn reassign(&mut self, name: &str, value_may_be_nil: bool) {
+        self.checked_reads.remove(name);
         let Some(decl) = self.declared.get(name).cloned() else {
             return;
         };

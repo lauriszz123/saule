@@ -24,6 +24,13 @@ pub(super) fn check_match(
     errors: &mut Vec<TypeCheckError>,
 ) {
     let _ = is_nullable; // keep import predictable for future use
+    // An arm for `nil` is an arm for the element that is not there.
+    if arms
+        .iter()
+        .any(|arm| matches!(arm.pattern.value, saule_ast::Pattern::Nil))
+    {
+        crate::table::allow_nil(scrutinee);
+    }
     check_expr(scrutinee, scope, errors);
     let scrut_ty = infer(scrutinee, scope);
 

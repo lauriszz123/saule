@@ -31,8 +31,8 @@ println("client: echo " .. Table.concat(display.echo({ "a", "b", "c" }), ","))
 
 try
   display.fail()
-catch e: string
-  println("client: caught: " .. e)
+catch e: RuntimeError
+  println("client: caught: " .. e.message)
 end
 
 for i = 1, 10 do

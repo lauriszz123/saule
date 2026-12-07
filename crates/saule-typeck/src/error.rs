@@ -424,6 +424,20 @@ pub enum TypeCheckError {
         span: miette::SourceSpan,
     },
 
+    /// `local v = t[k]` and then `v == nil`. The read is of the element
+    /// type, so a key `t` does not have is an error at the read and `v` is
+    /// never `nil`: the test is of something that cannot happen, written by
+    /// someone who meant to ask whether the element is there.
+    #[error("`{name}` is never `nil`: `{name} = t[k]` fails when the table has no such element")]
+    #[diagnostic(help(
+        "to ask whether the element is there, keep the `nil` by declaring the type nullable (`local {name}: T? = t[k]`), or test the read itself (`if t[k] == nil then`)"
+    ))]
+    NilTestOfCheckedRead {
+        name: String,
+        #[label("this is never `nil`")]
+        span: miette::SourceSpan,
+    },
+
     #[error("pattern of type `{found}` cannot match scrutinee of type `{expected}`")]
     #[diagnostic(help("change the pattern to match the scrutinee's type"))]
     MatchPatternTypeMismatch {
@@ -466,6 +480,26 @@ pub enum TypeCheckError {
     CallOfConstant {
         name: String,
         #[label("not callable")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("`throw` takes an `Error`, and this is `{ty}`")]
+    #[diagnostic(help(
+        "throw `Error(\"...\")`, or an instance of a class that extends `Error`"
+    ))]
+    ThrowNotAnError {
+        ty: String,
+        #[label("not an `Error`")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("`catch` takes an `Error`, and `{ty}` is not one")]
+    #[diagnostic(help(
+        "only an `Error` is ever thrown: catch `Error`, a class that extends it, or `any`"
+    ))]
+    CatchNotAnError {
+        ty: String,
+        #[label("nothing thrown is a `{ty}`")]
         span: miette::SourceSpan,
     },
 

@@ -2403,20 +2403,20 @@ fn a_catch_variable_hovers_at_its_binding_site() {
     let src = "\
 fn main() -> nil
   try
-    throw \"boom\"
-  catch err: string
+    throw Error(\"boom\")
+  catch err: Error
     print(err)
   end
 end
 ";
     assert_eq!(
         hover_ident(src, "err", 0).as_deref(),
-        Some("```saule\n(error) err: string\n```"),
+        Some("```saule\n(error) err: Error\n```"),
         "at the `catch` clause"
     );
     assert_eq!(
         hover_ident(src, "err", 1).as_deref(),
-        Some("```saule\n(error) err: string\n```"),
+        Some("```saule\n(error) err: Error\n```"),
         "in the catch body"
     );
 }
@@ -2448,8 +2448,8 @@ fn a_catch_variable_does_not_leak_past_the_block() {
     let src = "\
 fn main() -> nil
   try
-    throw \"boom\"
-  catch err: string
+    throw Error(\"boom\")
+  catch err: Error
     print(err)
   end
   print(err)

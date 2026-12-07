@@ -79,6 +79,179 @@ impl Vm {
         })
     }
 
+    /// Offer a failure the program did not throw to a `catch` that takes
+    /// it, as a `RuntimeError` holding its message.
+    ///
+    /// `None` when a handler took it: the frames above the handler's are
+    /// gone and its frame is at the `catch`, ready to be run. Otherwise the
+    /// error comes back untouched, with every frame where it was, so that
+    /// an uncaught failure reads exactly as it did before there was
+    /// anything to catch it.
+    ///
+    /// Only the frames of the run that failed are looked at, from
+    /// `entry_depth` up: the ones below belong to whatever called into
+    /// this run, and get their turn when the error reaches them.
+    ///
+    /// **Not every error.** A `throw` has already looked for its handler
+    /// ([`unwind`](Self::unwind)), an internal error is the engine's own
+    /// and nothing a program can recover from, and a failed import has no
+    /// frame of the program's around it.
+    ///
+    /// **The frame that failed is not placed by its own pc.** The loop
+    /// keeps the pc in a register and writes it to the frame only at a
+    /// call, so on the way out of a failure the frame's pc is whatever the
+    /// last call left. What is left is the instruction whose span the
+    /// failure asked for (`Proto::last_asked`), taken when that span is
+    /// where the error points; and failing that, the error's place in the
+    /// source (`Proto::handler_holds`), which says yes only when it cannot
+    /// be wrong. Every frame below was left at a call, and its pc is the
+    /// one to go by, as for a `throw`.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn catch_fault(
+        &mut self,
+        e: RuntimeError,
+        entry_depth: usize,
+    ) -> Option<RuntimeError> {
+        if matches!(
+            e,
+            RuntimeError::Thrown { .. }
+                | RuntimeError::Yield
+                | RuntimeError::Internal { .. }
+                | RuntimeError::ImportError { .. }
+                | RuntimeError::ImportFailed { .. }
+                | RuntimeError::InModule { .. }
+        ) {
+            return Some(e);
+        }
+        let floor = entry_depth.saturating_sub(1);
+        // A run nested in this one that failed left its frames behind.
+        let live = self
+            .dead_from
+            .take()
+            .map_or(self.frames.len(), |d| d.min(self.frames.len()));
+        if live <= floor {
+            return Some(e);
+        }
+        let top = live - 1;
+        // Where the failure is, in the file of the frame it is in.
+        let offset = match &e {
+            RuntimeError::Raised { origin, .. } => Some(*origin),
+            _ => miette::Diagnostic::labels(&e)
+                .and_then(|mut labels| labels.next())
+                .filter(|label| !label.is_empty())
+                .map(|label| label.offset()),
+        };
+        // What the handler is given: a `RuntimeError` with the failure's
+        // text. A program with no such class (one built before there was
+        // one) has nothing to be handed, and the failure ends it.
+        let Some(value) = self.runtime_error(e.to_string()) else {
+            return Some(e);
+        };
+        // The instruction that failed, when the error is the one it built:
+        // the pc its span was asked for, if that span is where the error
+        // points.
+        let failed_at = {
+            let frame = &self.frames[top];
+            let closure = Closure::from_handle(&frame.func).expect("frame holds a Closure");
+            closure.proto.last_asked().filter(|&pc| {
+                let span = closure.proto.span_of(pc);
+                offset.is_some_and(|o| span.start == o || span.contains(&o))
+            })
+        };
+
+        let mut found = None;
+        for i in (floor..=top).rev() {
+            let frame = &self.frames[i];
+            let closure = Closure::from_handle(&frame.func).expect("frame holds a Closure");
+            let at = frame.pc.saturating_sub(1);
+            let hit = closure
+                .proto
+                .handlers
+                .iter()
+                .find(|h| {
+                    let covers = if i == top {
+                        match failed_at {
+                            Some(pc) => pc >= h.pc_start && pc < h.pc_end,
+                            None => offset.is_some_and(|o| closure.proto.handler_holds(h, o)),
+                        }
+                    } else {
+                        at >= h.pc_start && at < h.pc_end
+                    };
+                    covers && self.value_matches(&closure.chunk, &value, h.catch_ty)
+                })
+                .map(|h| (h.target, h.err_reg));
+            if let Some(hit) = hit {
+                found = Some((i, hit));
+                break;
+            }
+        }
+        let Some((i, (target, err_reg))) = found else {
+            return Some(e);
+        };
+
+        // As `unwind` leaves them: what a closure captured in a frame that
+        // is going, or inside the `try`, is closed before the registers are
+        // used again.
+        while self.frames.len() > i + 1 {
+            let base = self.frames.last().expect("checked").base;
+            self.close_upvalues(base);
+            self.frames.pop();
+        }
+        let base = self.frames[i].base;
+        self.close_upvalues(base + err_reg as u32);
+        self.ensure_stack(base as usize + err_reg as usize + 1);
+        self.stack[base as usize + err_reg as usize] = value;
+        self.frames[i].pc = target;
+        super::trace::clear();
+        None
+    }
+
+    /// Whether `v` is an instance of `Error` or of a class below it.
+    pub(crate) fn is_error(&self, v: &Value) -> bool {
+        match v {
+            Value::Instance(i) => self.is_a(&i.borrow().class, crate::compile::builtin::ERROR),
+            _ => false,
+        }
+    }
+
+    /// The failure of a `throw` whose value is not an `Error`.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn not_an_error(&self, v: &Value, span: std::ops::Range<usize>) -> RuntimeError {
+        let what = match v {
+            Value::Instance(i) => i.borrow().class.name.clone(),
+            other => other.type_name().to_string(),
+        };
+        RuntimeError::fault(
+            format!(
+                "`throw` takes an `Error`, and this is {}",
+                saule_runtime::error::a_type(&what)
+            ),
+            "not an `Error`",
+            span,
+        )
+        .with_help("throw `Error(\"...\")`, or an instance of a class that extends `Error`")
+    }
+
+    /// A `RuntimeError` whose `message` is `message`: an instance of the
+    /// class the compiler put second in every program's class table.
+    pub(crate) fn runtime_error(&self, message: String) -> Option<Value> {
+        use saule_runtime::stdlib::errors;
+        use saule_runtime::value::{InstanceObject, SauleStr};
+
+        let class = self
+            .shared
+            .classes
+            .get(crate::compile::builtin::RUNTIME_ERROR as usize)
+            .filter(|c| c.name == errors::RUNTIME_ERROR)?;
+        let mut inst = InstanceObject::new(Rc::clone(class));
+        if !inst.set_field(errors::MESSAGE, Value::Str(SauleStr::new(message))) {
+            return None;
+        }
+        Some(Value::Instance(Rc::new(std::cell::RefCell::new(inst))))
+    }
+
     pub(crate) fn type_matches(&self, chunk: &Chunk, reg: usize, ty: u32) -> bool {
         let v = &self.stack[reg];
         self.value_matches(chunk, v, ty)

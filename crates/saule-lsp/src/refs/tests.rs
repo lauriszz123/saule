@@ -1099,8 +1099,8 @@ fn resolves_catch_variable() {
     let src = "\
 fn main()
   try
-    throw \"boom\"
-  catch err: string
+    throw Error(\"boom\")
+  catch err: Error
     println(err)
   end
 end
@@ -1124,7 +1124,7 @@ fn main()
   try
     local err: string = \"inner\"
     println(err)
-  catch err: string
+  catch err: Error
     println(err)
   end
 end

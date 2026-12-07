@@ -1,0 +1,7 @@
+-- ERROR: `throw` takes an `Error`. A string is not one.
+
+class Main
+  static fn main()
+    throw "boom"
+  end
+end

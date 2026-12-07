@@ -1,0 +1,12 @@
+-- ERROR: `throw` takes an `Error`, and a class is one only when it extends
+-- `Error`.
+
+class Problem
+  reason: string = "none"
+end
+
+class Main
+  static fn main()
+    throw Problem()
+  end
+end

@@ -272,7 +272,7 @@ fn go() -> string
       return mine + n
     end
     n = 5
-    throw "stop"
+    throw Error("stop")
   end)
   return "unreachable"
 end

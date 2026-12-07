@@ -74,286 +74,6 @@ Saule has 10 primitive types, inherited from Lua's type system but statically de
 
 Parameters and fields must declare their type; on a local or a return type the annotation is optional and inferred from what was written. A variable cannot be `nil` unless its type is marked nullable with `?`.
 
-### `bytes` vs `string`
-
-A `string` is text. It is always valid UTF-8, `String.len` counts codepoints,
-and `String.sub` slices on codepoint boundaries. That is what application code
-wants, and it is why `String.char(0x80)` gives the two-byte UTF-8 encoding
-of U+0080 rather than the single byte `0x80`.
-
-A `bytes` is everything else: an image, a digest, a compressed blob, a frame off
-a socket. It promises no encoding, `#b` counts bytes, and `Bytes.sub` slices on
-byte boundaries.
-
-Lua makes one type do both jobs — a Lua string is a counted byte array, with the
-`utf8` library layered on top. That is why `#s` in Lua is a byte count and
-`s:sub(1, 1)` can cut a character in half. Saule splits them so the typechecker
-can keep them apart:
-
-```luau
-local text: string = "saulė"
-local raw: bytes = Bytes.fromString(text)
-
-println(String.len(text))   -- 5 codepoints
-println(#raw)               -- 6 bytes
-
--- Neither of these compiles, which is the point of keeping them apart:
---   local oops: string = raw    -- ERROR: cannot assign `bytes` to `string`
---   println(String.len(raw))    -- ERROR: expects `string`, got `bytes`
-```
-
-Nothing converts between them implicitly, and `as` is not a way across
-either — there is no `bytes as string`, for the same reason there is no
-`integer as boolean`: the interesting case (a buffer that is not UTF-8) has no
-answer a cast could give. The conversion is a function call, and its type says
-so. `Bytes.fromString` always succeeds, since every Saule string is already
-valid UTF-8; `Bytes.toString` returns `string?`, because not every buffer is
-text and substituting replacement characters would hide that.
-
-`bytes` also stays out of two places a `string` is welcome: `..` does not accept
-one (concatenation builds text, so use `Bytes.concat`, and `print` shows
-`<bytes len=N>`), and it cannot be a table key — key by `Bytes.toHex(b)`
-instead. Equality is by contents, and a `bytes` is never equal to a `string`.
-
-Files follow the same split: `f.read()` hands back a `string` and
-`f.readBytes()` a `bytes`, with `f.write` / `f.writeBytes` to match. See
-[`Bytes`](./DOCS.md#bytes) for the full module.
-
-### The `byte` type
-
-`byte` is an `integer` restricted to `0..=255` — the type of one element of a
-`bytes`. It is the same value at run time; what the type adds is that nothing
-out of range can ever be in one.
-
-The two directions are deliberately not symmetric:
-
-```luau
-local b: byte = 200                  -- a literal in range: no cast needed
-local n: integer = b                 -- widening is free; a byte *is* an integer
-
-fn readLength() -> integer
-    return 300
-end
-
-local computed: integer = readLength()
-local narrowed: byte? = computed as byte   -- checked: nil when out of range
-local oops: byte = computed          -- ERROR: needs `as byte`
-```
-
-Widening costs nothing because a `byte` already is an `integer`. Narrowing is
-the direction that can fail, so it goes through `as byte`, which yields
-`byte?` — `nil` for anything outside the range, rather than a wrap or a clamp
-that would silently corrupt the value. A `float` truncates toward zero first
-and then has to fit.
-
-A literal needs no cast because its range is visible where it is written, so
-`local b: byte = 200` is fine and `local b: byte = 300` is a compile error at
-the literal. A *computed* integer always needs the cast: nothing at the type
-level can know what it holds.
-
-**Arithmetic widens to `integer`.** `200 + 100` is 300, which is not a byte, so
-a result that stayed `byte` would be a lie:
-
-```luau
-local b: byte = 0x7f
-
-local sum: integer = b + 100         -- integer, not byte
-local masked: integer = b & 0x0f     -- bit patterns work; a byte has them
-
-println(sum)                         -- 227
-println(masked)                      -- 15
-```
-
-That makes the overflow visible in the type instead of hidden in a wrap, and
-narrowing back is the `as byte` that checks.
-
-Where it shows up: `Bytes.byte(b, i)` returns `byte?`, so a byte read out of a
-buffer needs no re-checking, and `Bytes.of(...byte)` takes them — so
-`Bytes.of(0x89, 0x50)` is checked where it is written, and `Bytes.of(300)` is
-a compile error rather than a runtime one. `Bytes.toArray` / `Bytes.fromArray` convert
-between a `bytes` and a `byte[]` when a loop over elements is what is wanted —
-two functions rather than an implicit conversion, because the representations
-cost very differently: a `bytes` is one byte per byte, a `byte[]` a boxed
-value per byte. Reach for `bytes` to hold or move bytes, `byte[]` only to work
-through them one at a time.
-
-### Function types
-
-A function value's type is its **signature**: the types it is called with and the type it hands back. There is no bare `function` type — a slot that holds a callable has to say which calls are legal against it.
-
-```luau
-fn advance(dt: float)
-  println("tick " .. dt)
-end
-
-local onTick: fn(float) -> nil = fn(dt: float)
-  advance(dt)
-end
-
-local compare: fn(integer, integer) -> boolean = (a, b) => a < b
-
-onTick(0.5)                  -- tick 0.5
-println(compare(1, 2))       -- true
-```
-
-The parts are the same ones a declaration writes: a parenthesised parameter-type list, then `->` and the return type. `-> nil` is the "returns nothing" spelling. Nullability wraps the whole type, so an optional callback needs parentheses — `(fn(string) -> nil)?`, not `fn(string) -> nil?`, which is a callback returning a nullable `nil`.
-
-```luau
-class TextField
-  -- Optional callbacks: absent until the caller supplies one.
-  onSubmitted: (fn(string) -> nil)?
-  onChanged: (fn(string) -> nil)?
-end
-```
-
-The payoff is that anonymous functions assigned into such a slot are checked against it — arity, parameter types, and return type — instead of being accepted on the grounds that they are *some* function:
-
-```luau
-class TextField
-  onChanged: fn(string) -> nil = text => println(text)
-end
-
-local field: TextField = TextField()
-
--- The slot's type is the contract, so this is rejected:
---   field.onChanged = fn(count: integer)   -- ERROR: expected fn(string) -> nil
---     println(count)
---   end
-```
-
-It also means the parameters of a lambda written into a typed slot don't need annotations. The signature supplies them, and the body is checked with the real types:
-
-```luau
-class TextField
-  onChanged: fn(string) -> nil = text => println(text)
-end
-
-local field: TextField = TextField()
-
--- `text` is a `string`, taken from the slot's own type.
-field.onChanged = text => println(String.upper(text))
-field.onChanged("saule")                        -- SAULE
-```
-
-An earlier version of the language accepted a bare `function` annotation. It carried no arity and no parameter types, so every lambda fit every slot and the mistake surfaced at the call — or, for a callback stored now and invoked later, not at all. Widen deliberately with `any` if a slot really does accept anything.
-
-### Type aliases
-
-`type Name = T` gives a type one more name. It is for the types that are long to write and get written often — a callback's signature, a nested table — so that they are spelled once and read by name everywhere else:
-
-```luau
-type Handler = fn(string) -> nil
-type Scores = table<string, integer>
-type Board = table<table<string?>>
-
-fn each(names: table<string>, handler: Handler)
-  for name in names do
-    handler(name)
-  end
-end
-
-local scores: Scores = {ann: 3, bob: 5}
-each({"ann", "bob"}, fn(name: string) -> nil
-  println(name .. " " .. (scores[name] ?? 0))
-end)
-```
-
-An alias is **transparent**: `Handler` and `fn(string) -> nil` are the same type in both directions, everywhere. Nothing new is declared — no conversion, no cast, and nothing at all when the program runs. Two aliases of one type are that one type:
-
-```luau
-type Metres = float
-type Seconds = float
-
-local distance: Metres = 3.0
-local time: Seconds = distance      -- fine: both are `float`
-local plain: float = time
-```
-
-That is the difference from a class. To make `Metres` and `Seconds` *refuse* each other, wrap the value in a class; an alias only names.
-
-An alias can stand anywhere a type can: an annotation, a parameter, a field, a result, between `<` and `>`, after `as` and `is`, in a `catch`.
-
-**Parameters.** An alias takes type parameters of its own, and each use supplies them:
-
-```luau
-type Pair<A, B> = table<A, B>
-type Maybe<T> = T?
-type Check<T> = fn(T) -> boolean
-
-fn find<T>(items: table<T>, want: Check<T>) -> Maybe<T>
-  for item in items do
-    if want(item) then
-      return item
-    end
-  end
-  return nil
-end
-
-local ages: Pair<string, integer> = {ann: 31}
-local long: Maybe<string> = find({"sun", "moon"}, fn(w: string) -> boolean
-  return #w > 3
-end)
-println(long)                       -- moon
-```
-
-A use gives exactly as many types as the alias declares. The parameters take no bounds: an alias declares nothing an argument could fail to be, so a bound belongs on the function or class the alias is used in.
-
-**Built from each other, in any order.** Like functions and classes, a module's aliases are all in scope from its first line:
-
-```luau
-type Board = table<Row>             -- `Row` is declared below
-type Row = table<Cell>
-type Cell = string?
-```
-
-What an alias cannot do is contain itself. It is replaced by the type on its right wherever it is written, so `type Json = table<string, Json>` would never finish being written out. A type that refers to itself has to be a `class` or an `enum`, which exist at run time and can point at themselves.
-
-**Across files.** `export type` publishes an alias like any other declaration, and it is imported the same way — by name, renamed with `as`, through a wildcard, or passed on by a re-export:
-
-```luau
--- events.sau
-export class Event
-  name: string = ""
-end
-
-type Handler = fn(Event) -> nil     -- private to this file
-export type Listener = Handler
-
-export class Bus
-  fn on(name: string, handler: Handler) -> nil
-  end
-end
-```
-
-```luau
--- main.sau
-from events import Bus, Event, Listener
-
-local greet: Listener = fn(e: Event) -> nil
-  println("got " .. e.name)
-end
-Bus().on("tap", greet)
-```
-
-An alias is written out *in the module that declares it*. `Bus.on` takes a `Handler`, a name only `events.sau` knows; `main.sau` is checked against what it stands for, and may have a `Handler` of its own that means something else.
-
-The rules, briefly:
-
-- Aliases are declared at the **top level** of a module, not inside a function or a block.
-- A module's classes, interfaces, enums and aliases share one set of names; an alias cannot take the name of another of them, nor of a built-in type.
-- An alias is **not a value**. `type Position = Point` lets `Position` annotate, but `Position()` does not construct — `Point()` does.
-- Inside `class Map<Key, Value>`, `Key` is the class's type parameter, whatever alias shares its name.
-- Types and values are different kinds of name: a local or a parameter may be called the same as an alias.
-
-### Reserved: `userdata` and `thread`
-
-Lua has these and Saule keeps the names reserved, but **neither is implemented yet**. The typechecker will accept `local h: userdata` as an annotation and then nothing in the language can produce a value to satisfy it — there is no literal, no constructor, and no standard-library function returning either. Don't reach for them:
-
-- `userdata` — raw memory for native integrations. Native packages currently exchange values through `table` and the native SDK's own types instead.
-- `thread` — in Lua this is the type of a coroutine. Saule's coroutines are typed instead, as `Coroutine<T>` — see [Coroutines](#coroutines). The name stays reserved for operating-system threads, which Saule does not have.
-
-They are listed here so the omission is visible rather than surprising.
-
 ### Integer vs Float
 
 Use `integer` for whole values like counts, indices, and health. Use `float` for precision values like position, speed, and ratios:
@@ -616,6 +336,174 @@ local pending: string? = nil   -- ok — `string?` means "string or nil"
 
 `nil` is still legal as a **value** (`return nil`, `x = nil`, `match v case nil then …`) and as the conventional `-> nil` return type meaning "this function returns nothing".
 
+### Function types
+
+A function value's type is its **signature**: the types it is called with and the type it hands back. There is no bare `function` type — a slot that holds a callable has to say which calls are legal against it.
+
+```luau
+fn advance(dt: float)
+  println("tick " .. dt)
+end
+
+local onTick: fn(float) -> nil = fn(dt: float)
+  advance(dt)
+end
+
+local compare: fn(integer, integer) -> boolean = (a, b) => a < b
+
+onTick(0.5)                  -- tick 0.5
+println(compare(1, 2))       -- true
+```
+
+The parts are the same ones a declaration writes: a parenthesised parameter-type list, then `->` and the return type. `-> nil` is the "returns nothing" spelling. Nullability wraps the whole type, so an optional callback needs parentheses — `(fn(string) -> nil)?`, not `fn(string) -> nil?`, which is a callback returning a nullable `nil`.
+
+```luau
+class TextField
+  -- Optional callbacks: absent until the caller supplies one.
+  onSubmitted: (fn(string) -> nil)?
+  onChanged: (fn(string) -> nil)?
+end
+```
+
+The payoff is that anonymous functions assigned into such a slot are checked against it — arity, parameter types, and return type — instead of being accepted on the grounds that they are *some* function:
+
+```luau
+class TextField
+  onChanged: fn(string) -> nil = text => println(text)
+end
+
+local field: TextField = TextField()
+
+-- The slot's type is the contract, so this is rejected:
+--   field.onChanged = fn(count: integer)   -- ERROR: expected fn(string) -> nil
+--     println(count)
+--   end
+```
+
+It also means the parameters of a lambda written into a typed slot don't need annotations. The signature supplies them, and the body is checked with the real types:
+
+```luau
+class TextField
+  onChanged: fn(string) -> nil = text => println(text)
+end
+
+local field: TextField = TextField()
+
+-- `text` is a `string`, taken from the slot's own type.
+field.onChanged = text => println(String.upper(text))
+field.onChanged("saule")                        -- SAULE
+```
+
+An earlier version of the language accepted a bare `function` annotation. It carried no arity and no parameter types, so every lambda fit every slot and the mistake surfaced at the call — or, for a callback stored now and invoked later, not at all. Widen deliberately with `any` if a slot really does accept anything.
+
+### Type aliases
+
+`type Name = T` gives a type one more name. It is for the types that are long to write and get written often — a callback's signature, a nested table — so that they are spelled once and read by name everywhere else:
+
+```luau
+type Handler = fn(string) -> nil
+type Scores = table<string, integer>
+type Board = table<table<string?>>
+
+fn each(names: table<string>, handler: Handler)
+  for name in names do
+    handler(name)
+  end
+end
+
+local scores: Scores = {ann: 3, bob: 5}
+each({"ann", "bob"}, fn(name: string) -> nil
+  println(name .. " " .. (scores[name] ?? 0))
+end)
+```
+
+An alias is **transparent**: `Handler` and `fn(string) -> nil` are the same type in both directions, everywhere. Nothing new is declared — no conversion, no cast, and nothing at all when the program runs. Two aliases of one type are that one type:
+
+```luau
+type Metres = float
+type Seconds = float
+
+local distance: Metres = 3.0
+local time: Seconds = distance      -- fine: both are `float`
+local plain: float = time
+```
+
+That is the difference from a class. To make `Metres` and `Seconds` *refuse* each other, wrap the value in a class; an alias only names.
+
+An alias can stand anywhere a type can: an annotation, a parameter, a field, a result, between `<` and `>`, after `as` and `is`, in a `catch`.
+
+**Parameters.** An alias takes type parameters of its own, and each use supplies them:
+
+```luau
+type Pair<A, B> = table<A, B>
+type Maybe<T> = T?
+type Check<T> = fn(T) -> boolean
+
+fn find<T>(items: table<T>, want: Check<T>) -> Maybe<T>
+  for item in items do
+    if want(item) then
+      return item
+    end
+  end
+  return nil
+end
+
+local ages: Pair<string, integer> = {ann: 31}
+local long: Maybe<string> = find({"sun", "moon"}, fn(w: string) -> boolean
+  return #w > 3
+end)
+println(long)                       -- moon
+```
+
+A use gives exactly as many types as the alias declares. The parameters take no bounds: an alias declares nothing an argument could fail to be, so a bound belongs on the function or class the alias is used in.
+
+**Built from each other, in any order.** Like functions and classes, a module's aliases are all in scope from its first line:
+
+```luau
+type Board = table<Row>             -- `Row` is declared below
+type Row = table<Cell>
+type Cell = string?
+```
+
+What an alias cannot do is contain itself. It is replaced by the type on its right wherever it is written, so `type Json = table<string, Json>` would never finish being written out. A type that refers to itself has to be a `class` or an `enum`, which exist at run time and can point at themselves.
+
+**Across files.** `export type` publishes an alias like any other declaration, and it is imported the same way — by name, renamed with `as`, through a wildcard, or passed on by a re-export:
+
+```luau
+-- events.sau
+export class Event
+  name: string = ""
+end
+
+type Handler = fn(Event) -> nil     -- private to this file
+export type Listener = Handler
+
+export class Bus
+  fn on(name: string, handler: Handler) -> nil
+  end
+end
+```
+
+```luau
+-- main.sau
+from events import Bus, Event, Listener
+
+local greet: Listener = fn(e: Event) -> nil
+  println("got " .. e.name)
+end
+Bus().on("tap", greet)
+```
+
+An alias is written out *in the module that declares it*. `Bus.on` takes a `Handler`, a name only `events.sau` knows; `main.sau` is checked against what it stands for, and may have a `Handler` of its own that means something else.
+
+The rules, briefly:
+
+- Aliases are declared at the **top level** of a module, not inside a function or a block.
+- A module's classes, interfaces, enums and aliases share one set of names; an alias cannot take the name of another of them, nor of a built-in type.
+- An alias is **not a value**. `type Position = Point` lets `Position` annotate, but `Position()` does not construct — `Point()` does.
+- Inside `class Map<Key, Value>`, `Key` is the class's type parameter, whatever alias shares its name.
+- Types and values are different kinds of name: a local or a parameter may be called the same as an alias.
+
 ### Casting
 
 `as` converts between them, explicitly:
@@ -798,6 +686,118 @@ And what cannot:
 `is` sits with the comparisons: looser than arithmetic, `..` and `??`, tighter than `==`, `and` and `or`. So `a + b is integer` tests the sum, and `v is string and #v > 0` is two conditions — the second already sees `v` as a string.
 
 For the *name* of a value's type as text — in a message, or to ask whether two values are the same kind of thing — there is [`typeof(v)`](./DOCS.md#prelude-always-in-scope).
+
+### `bytes` vs `string`
+
+A `string` is text. It is always valid UTF-8, `String.len` counts codepoints,
+and `String.sub` slices on codepoint boundaries. That is what application code
+wants, and it is why `String.char(0x80)` gives the two-byte UTF-8 encoding
+of U+0080 rather than the single byte `0x80`.
+
+A `bytes` is everything else: an image, a digest, a compressed blob, a frame off
+a socket. It promises no encoding, `#b` counts bytes, and `Bytes.sub` slices on
+byte boundaries.
+
+Lua makes one type do both jobs — a Lua string is a counted byte array, with the
+`utf8` library layered on top. That is why `#s` in Lua is a byte count and
+`s:sub(1, 1)` can cut a character in half. Saule splits them so the typechecker
+can keep them apart:
+
+```luau
+local text: string = "saulė"
+local raw: bytes = Bytes.fromString(text)
+
+println(String.len(text))   -- 5 codepoints
+println(#raw)               -- 6 bytes
+
+-- Neither of these compiles, which is the point of keeping them apart:
+--   local oops: string = raw    -- ERROR: cannot assign `bytes` to `string`
+--   println(String.len(raw))    -- ERROR: expects `string`, got `bytes`
+```
+
+Nothing converts between them implicitly, and `as` is not a way across
+either — there is no `bytes as string`, for the same reason there is no
+`integer as boolean`: the interesting case (a buffer that is not UTF-8) has no
+answer a cast could give. The conversion is a function call, and its type says
+so. `Bytes.fromString` always succeeds, since every Saule string is already
+valid UTF-8; `Bytes.toString` returns `string?`, because not every buffer is
+text and substituting replacement characters would hide that.
+
+`bytes` also stays out of two places a `string` is welcome: `..` does not accept
+one (concatenation builds text, so use `Bytes.concat`, and `print` shows
+`<bytes len=N>`), and it cannot be a table key — key by `Bytes.toHex(b)`
+instead. Equality is by contents, and a `bytes` is never equal to a `string`.
+
+Files follow the same split: `f.read()` hands back a `string` and
+`f.readBytes()` a `bytes`, with `f.write` / `f.writeBytes` to match. See
+[`Bytes`](./DOCS.md#bytes) for the full module.
+
+### The `byte` type
+
+`byte` is an `integer` restricted to `0..=255` — the type of one element of a
+`bytes`. It is the same value at run time; what the type adds is that nothing
+out of range can ever be in one.
+
+The two directions are deliberately not symmetric:
+
+```luau
+local b: byte = 200                  -- a literal in range: no cast needed
+local n: integer = b                 -- widening is free; a byte *is* an integer
+
+fn readLength() -> integer
+    return 300
+end
+
+local computed: integer = readLength()
+local narrowed: byte? = computed as byte   -- checked: nil when out of range
+local oops: byte = computed          -- ERROR: needs `as byte`
+```
+
+Widening costs nothing because a `byte` already is an `integer`. Narrowing is
+the direction that can fail, so it goes through `as byte`, which yields
+`byte?` — `nil` for anything outside the range, rather than a wrap or a clamp
+that would silently corrupt the value. A `float` truncates toward zero first
+and then has to fit.
+
+A literal needs no cast because its range is visible where it is written, so
+`local b: byte = 200` is fine and `local b: byte = 300` is a compile error at
+the literal. A *computed* integer always needs the cast: nothing at the type
+level can know what it holds.
+
+**Arithmetic widens to `integer`.** `200 + 100` is 300, which is not a byte, so
+a result that stayed `byte` would be a lie:
+
+```luau
+local b: byte = 0x7f
+
+local sum: integer = b + 100         -- integer, not byte
+local masked: integer = b & 0x0f     -- bit patterns work; a byte has them
+
+println(sum)                         -- 227
+println(masked)                      -- 15
+```
+
+That makes the overflow visible in the type instead of hidden in a wrap, and
+narrowing back is the `as byte` that checks.
+
+Where it shows up: `Bytes.byte(b, i)` returns `byte?`, so a byte read out of a
+buffer needs no re-checking, and `Bytes.of(...byte)` takes them — so
+`Bytes.of(0x89, 0x50)` is checked where it is written, and `Bytes.of(300)` is
+a compile error rather than a runtime one. `Bytes.toArray` / `Bytes.fromArray` convert
+between a `bytes` and a `byte[]` when a loop over elements is what is wanted —
+two functions rather than an implicit conversion, because the representations
+cost very differently: a `bytes` is one byte per byte, a `byte[]` a boxed
+value per byte. Reach for `bytes` to hold or move bytes, `byte[]` only to work
+through them one at a time.
+
+### Reserved: `userdata` and `thread`
+
+Lua has these and Saule keeps the names reserved, but **neither is implemented yet**. The typechecker will accept `local h: userdata` as an annotation and then nothing in the language can produce a value to satisfy it — there is no literal, no constructor, and no standard-library function returning either. Don't reach for them:
+
+- `userdata` — raw memory for native integrations. Native packages currently exchange values through `table` and the native SDK's own types instead.
+- `thread` — in Lua this is the type of a coroutine. Saule's coroutines are typed instead, as `Coroutine<T>` — see [Coroutines](#coroutines). The name stays reserved for operating-system threads, which Saule does not have.
+
+They are listed here so the omission is visible rather than surprising.
 
 ---
 
@@ -1198,10 +1198,76 @@ cfg["width"] = 1920          -- same as cfg.width = 1920
 
 print(cfg.title)             -- "My Game"
 print(cfg["width"])          -- 1920
-print(cfg.missing)           -- nil (no error — missing keys yield nil)
+print(cfg.missing ?? "none") -- none: a name the table does not have
 ```
 
 This is plain map sugar, so it only applies to **tables**. Class instances and statics keep their strict `obj.field` semantics: writing a previously-undeclared field on an instance is still a compile error.
+
+### Reading an Element That Is Not There
+
+`t[k]` has the table's element type: on a `table<string, integer>` it is an
+`integer`, not an `integer?`. So the read has to find an element. A key the
+table does not have, or an index past the end, stops the program **at the
+read**, naming the key:
+
+```luau
+local ages: table<string, integer> = { alice: 30 }
+local xs: table<integer> = {1, 2, 3}
+
+local a: integer = ages["alice"]     -- 30
+local b: integer = ages["nobody"]    -- ERROR at run time: the table has no element at "nobody"
+println(xs[10] + 1)                  -- ERROR at run time: the table has no element at 10
+```
+
+That is what keeps the promise the type makes. A variable declared `integer`
+never holds `nil`, because the `nil` a missing key would read as is refused
+where it would have come in, not wherever it happened to be used later.
+
+A read answers `nil` instead, with no error, wherever a `nil` is an answer:
+
+| Written | Meaning |
+|---|---|
+| `t[k] ?? d` | The element, or `d` when it is not there |
+| `t[k] == nil`, `t[k] != nil` | Whether it is there |
+| `t[k]!` | The element; a missing one is the force-unwrap error |
+| `t[k]?.name`, `t?[k]` | Safe access through it |
+| `if seen[k] then`, `not seen[k]` | A condition: `nil` counts as `false` |
+| `local v: V? = t[k]` | Kept as a `nil` in a nullable local, field, parameter or return value |
+| `match t[k] case nil then …` | A `match` with an arm for `nil` |
+| `println(t[k])` | Passed to a parameter of type `any`, which takes whatever it is handed |
+
+```luau
+local ages: table<string, integer> = { alice: 30 }
+
+println(ages["nobody"] ?? 0)         -- 0
+println(ages["nobody"] == nil)       -- true
+
+local found: integer? = ages["nobody"]
+if found != nil then
+    println(found + 1)               -- `found` is an `integer` in here
+end
+```
+
+`t.name` reads the same way as `t["name"]`. A table declared with nullable
+elements, `table<string, integer?>`, says in its type that a read may be
+`nil`, so reading one never fails.
+
+One pattern from Lua needs the type written out. A local with no annotation
+takes the element type, so the read is the kind that has to find something,
+and testing the local for `nil` afterwards is a test that can never pass.
+The compiler reports it instead of letting it fail at run time:
+
+```luau
+local cache: table<string, integer> = {}
+
+local hit = cache["k"]
+if hit == nil then end       -- ERROR: `hit` is never `nil`
+
+local kept: integer? = cache["k"]    -- write the `?`, and the `nil` is kept
+if kept == nil then
+    println("miss")                  -- miss
+end
+```
 
 ### Length
 
@@ -1226,6 +1292,12 @@ user["draft"] = nil
 print(user["draft"] ?? "no value")   -- no value
 print(#Table.keys(user))             -- 2: the key is still there
 ```
+
+A cleared entry reads like a missing one: `user["draft"]` used as its type
+fails, and `?? d` or `== nil` answer for it. A `for k, v in t` loop still
+visits the key, though, and hands out the `nil` as `v`. On a table that will
+have entries cleared, declare the elements nullable (`table<string,
+integer?>`) so the loop's `v` says what it may be.
 
 There is no function that drops a single map key. `Table.remove(t, i)` takes
 an **integer position** in the array part and shifts the elements after it
@@ -2740,8 +2812,9 @@ converts at those sites and only those, so relaxing the checker anywhere else
 would typecheck a value that never gets built — leaving a raw `string` inside
 a `table<Text>` for the first `Text` member call to trip over.
 
-See [`wrapper-types`](https://github.com/lauriszz123/saule-examples/tree/main/wrapper-types) for all three
-working together.
+The [`bank`](https://github.com/lauriszz123/saule-examples/tree/main/bank) example is a program built on these: a
+`Money` class that a whole number converts into, and a `Bank` that is indexed
+by an account's name.
 
 ---
 
@@ -3048,6 +3121,12 @@ local name: string? = nil       -- ok, nullable
 local name: string = nil        -- ERROR, string is never nil
 ```
 
+The one `nil` the compiler cannot see coming is a table element that is not
+there. That is settled when the element is read: a read used as the element
+type fails on a missing key, so the `nil` never reaches a variable that was
+not declared to hold one. See
+[Reading an Element That Is Not There](#reading-an-element-that-is-not-there).
+
 ### Safe Access
 
 Use `?.` to access a member that may be nil. Returns nil instead of crashing:
@@ -3178,9 +3257,56 @@ end
 
 ## Error Handling
 
-Saule uses `try / catch` for unexpected runtime errors. For expected, recoverable failures — missing data, invalid input, parse errors — prefer **nullable return types** (`-> T?`) and let null safety carry the failure through the type system. A user-defined `Result<T>` class is trivial to write on top of classes and generics when richer error payloads are wanted.
+Saule uses `try / catch` for failures: an error the program throws on purpose, and a [runtime error](#runtime-errors) it did not plan for. For expected, recoverable failures — missing data, invalid input, parse errors — prefer **nullable return types** (`-> T?`) and let null safety carry the failure through the type system.
+
+### The `Error` Class
+
+What is thrown is an **`Error`**. The class is in every program, with nothing to import:
+
+```
+class Error
+    message: string
+
+    fn init(message: string)
+end
+```
+
+`Error("…")` makes one, and it prints as its class and its message:
+
+```luau
+local e: Error = Error("the disk is full")
+println(e.message)                      -- the disk is full
+println(e)                              -- Error: the disk is full
+```
+
+A program's own errors are classes that **extend** `Error`. One with nothing to add needs no body. One that carries more declares its fields and hands the message up with `self.super(...)`:
+
+```luau
+class NotFound extends Error
+end
+
+class Refused extends Error
+    code: integer
+
+    fn init(reason: string, code: integer)
+        self.super(reason)
+        self.code = code
+    end
+end
+
+local missing: Error = NotFound("no such account")
+local refused: Refused = Refused("the account is frozen", 423)
+
+println(missing)                        -- NotFound: no such account
+println(refused.message, refused.code)  -- the account is frozen  423
+println(refused is Error)               -- true
+```
+
+`Error` and `RuntimeError` are the same two classes in every module, so their names cannot be declared again: a module's own `class Error` is refused.
 
 ### Throwing Errors
+
+`throw` takes an `Error`, or an instance of a class that extends it:
 
 ```luau
 class Player
@@ -3188,7 +3314,7 @@ class Player
 
     fn damage(amount: integer)
         if amount < 0 then
-            throw "Damage cannot be negative"
+            throw Error("Damage cannot be negative")
         end
 
         self.health = self.health - amount
@@ -3199,6 +3325,14 @@ local p: Player = Player()
 p.damage(10)
 println(p.health)                       -- 90
 ```
+
+Anything else is refused when the program is compiled — a string, a number, a class that does not extend `Error`, a value that may be `nil`:
+
+```luau
+throw "Damage cannot be negative"       -- ERROR: `throw` takes an `Error`, and this is `string`
+```
+
+A value typed `any` cannot be placed by the checker, so it is asked when it is thrown: an `any` that turns out not to be an `Error` fails there, as a runtime error.
 
 ### Try / Catch
 
@@ -3212,7 +3346,7 @@ class Player
 
     fn damage(amount: integer)
         if amount < 0 then
-            throw "Damage cannot be negative"
+            throw Error("Damage cannot be negative")
         end
 
         self.health = self.health - amount
@@ -3222,54 +3356,112 @@ end
 try
     local p: Player = Player(100)
     p.damage(-10)
-catch e: string
-    println("Caught: " .. e)    -- Caught: Damage cannot be negative
+catch e: Error
+    println("Caught: " .. e.message)    -- Caught: Damage cannot be negative
 end
 ```
 
-The `catch` clause names the thrown value and its expected type. Inside the catch block, code runs as if the `try` block had returned normally.
+The `catch` clause names the error and the class it takes. A clause for a class takes that class and every class below it, so `catch e: Error` takes any error at all. Inside the catch block, code runs as if the `try` block had returned normally.
 
 ### Several `catch` clauses
 
-A `try` may carry more than one clause. They are tried **in source order**, and the first whose type matches the thrown value handles it; a value no clause accepts carries on to the enclosing `try`:
+A `try` may carry more than one clause. They are tried **in source order**, and the first whose class the error is an instance of handles it; an error no clause accepts carries on to the enclosing `try`:
 
 ```luau
-class ParseError
-    detail: string = ""
+class ParseError extends Error
+    line: integer
 
-    fn init(detail: string)
-        self.detail = detail
+    fn init(detail: string, line: integer)
+        self.super(detail)
+        self.line = line
     end
 end
 
+class NotFound extends Error
+end
+
 fn risky()
-    throw ParseError("unexpected `}` on line 3")
+    throw ParseError("unexpected `}`", 3)
 end
 
 try
     risky()
-catch e: string
-    println("message: " .. e)
-catch e: integer
-    println("code: " .. e)
+catch e: NotFound
+    println("missing: " .. e.message)
 catch e: ParseError
-    println("parse: " .. e.detail)      -- parse: unexpected `}` on line 3
-catch e: any
-    println("something else")
+    println("parse: " .. e.message .. " on line " .. e.line)   -- parse: unexpected `}` on line 3
+catch e: Error
+    println("something else: " .. e.message)
 end
 ```
 
-Each clause's binding is scoped to its own body, so the clauses are free to reuse a name. `catch e: any` matches everything, which is why it belongs last — a clause after it can never run, and the compiler says so:
+Each clause's binding is scoped to its own body, so the clauses are free to reuse a name. The narrow classes go first: `catch e: Error` matches every error, which is why it belongs last — a clause after it can never run, and the compiler says so:
 
 ```luau
 try
-    throw "boom"
-catch e: any
+    throw NotFound("boom")
+catch e: Error
     println("anything")
-catch e: string      -- ERROR: this `catch string` can never run
+catch e: NotFound    -- ERROR: this `catch NotFound` can never run
     println("never")
 end
 ```
+
+A clause can only be for `Error`, a class that extends it, an interface (which an error's class may implement), or `any`. Nothing else is ever thrown, so a `catch e: string` would wait for a value that cannot arrive, and is refused.
+
+### Runtime Errors
+
+A failure the program did not `throw` is a **`RuntimeError`**: an
+integer divided by zero, a `!` on `nil`, a read of a table element that is
+not there, a built-in function refusing its argument, `error(msg)`, a failed
+`assert`, a stack overflow. `RuntimeError` extends `Error`, and its
+`message` is the first line of what would otherwise have been printed as the
+program ended:
+
+```luau
+fn share(total: integer, people: integer) -> integer
+    return total / people
+end
+
+try
+    println(share(10, 0))
+catch e: RuntimeError
+    println("could not share: " .. e.message)   -- could not share: integer division by zero
+end
+
+println("still running")                        -- still running
+```
+
+It does not matter how far down the failure happened: in the `try` itself,
+in a function it called, in a callback a built-in function ran, or in an
+operator overload. The nearest enclosing `try` with a clause that takes a
+`RuntimeError` gets it, and a `finally` on the way out still runs.
+
+Because it is an `Error`, `catch e: Error` takes it too. That is the
+difference between the two clauses: `catch e: RuntimeError` takes only the
+failures the program did not throw, and a clause for one of the program's
+own errors never takes one by accident:
+
+```luau
+class Refused extends Error
+end
+
+try
+    local xs: integer[] = {1, 2, 3}
+    println(xs[10] + 1)
+catch e: Refused
+    println("refused: " .. e.message)
+catch e: RuntimeError
+    println("a runtime error: " .. e.message)   -- a runtime error: the table has no element at 10
+end
+```
+
+This is what lets a program that runs other code keep going when that code
+fails: a request handler, a plugin, one test among many. Wrap the call,
+catch `Error`, report it, carry on.
+
+With no clause that takes it, an error ends the program, with its message,
+the source line and the stack trace.
 
 ### `finally`
 
@@ -3285,7 +3477,7 @@ out.close()
 fn parse(text: string) -> string
     local eq: integer?, _: integer? = String.find(text, "=")
     if eq == nil then
-        throw "no `=` in `" .. text .. "`"
+        throw Error("no `=` in `" .. text .. "`")
     end
     return String.sub(text, eq + 1)
 end
@@ -3298,7 +3490,7 @@ fn readPort() -> string
     local f: File = Io.open(path, IoMode.Read)!
     try
         return parse(f.read("a") ?? "")
-    catch e: string
+    catch e: Error
         return fallback()
     finally
         f.close()            -- runs on all three paths
@@ -3309,7 +3501,7 @@ println(readPort())              -- 8080
 Os.remove(path)
 ```
 
-When nothing handled the throw, the `finally` runs and then the value carries on outward — cleanup does not swallow the failure. A `try` needs at least one of `catch` and `finally`; with neither it protects nothing and runs nothing.
+When nothing handled the throw, the `finally` runs and then the error carries on outward — cleanup does not swallow the failure. A `try` needs at least one of `catch` and `finally`; with neither it protects nothing and runs nothing.
 
 ### Nullable returns for expected failures
 
@@ -3348,7 +3540,7 @@ println(name)                   -- Unknown
 println(repo.findPlayer(1)?.getName() ?? "Unknown")     -- Arthur
 ```
 
-Reserve `try / catch` for truly unexpected runtime errors — bad data from an external source, file I/O failures, contract violations. For everyday "this lookup might miss", `T?` plus `?.` / `??` keeps the failure mode visible in the type signature.
+Reserve `try / catch` for what is not part of the plan — bad data from an external source, a contract another part of the program broke, code the program runs but did not write. For everyday "this lookup might miss", `T?` plus `?.` / `??` keeps the failure mode visible in the type signature.
 
 ---
 
@@ -3627,19 +3819,19 @@ end
 
 A runtime error or an uncaught `throw` inside a coroutine does **not** end the
 program. The coroutine becomes dead, `resume()` answers `nil`, and `error()`
-says what went wrong — the thrown value for a `throw`, the message for anything
-else:
+says what went wrong — the error as it prints for a `throw`, the message for
+anything else:
 
 ```luau
 local job: Coroutine<integer> = Coroutine.create(fn(co)
     co.yield(1)
-    throw "disk full"
+    throw Error("disk full")
 end)
 
 println(job.resume())            -- 1
 println(job.resume())            -- nil
 println(job.status())            -- dead
-println(job.error() ?? "")       -- disk full
+println(job.error() ?? "")       -- Error: disk full
 ```
 
 A `throw` the coroutine catches itself is ordinary control flow and does not
@@ -3686,11 +3878,10 @@ println(gen.resume(10))       -- 10
 println(gen.resume("back"))   -- got back
 ```
 
-A worked tour of all of this — lazy stream combinators that are themselves
-coroutines, a tokenizer that yields from inside the functions it calls, a
-parser that pulls one token at a time, and a cooperative scheduler whose tasks
-interleave on one thread — is in
-[`coroutines`](https://github.com/lauriszz123/saule-examples/tree/main/coroutines).
+A program built on all of this — a cooperative scheduler whose tasks
+interleave on one thread and are stepped by hand, a generator that never
+ends, and a task that fails without taking the others with it — is the
+[`scheduler`](https://github.com/lauriszz123/saule-examples/tree/main/scheduler) example.
 
 See the [`Coroutine` reference](./DOCS.md#coroutine) for every method.
 
@@ -4146,9 +4337,9 @@ of every construct, see the [Grammar](#grammar).
 | `export` | Make a file member publicly importable |
 | `import` | Import from another file |
 | `return` | Return a value from a function |
-| `throw` | Raise an error |
+| `throw` | Raise an `Error`, or an instance of a class that extends it |
 | `try` | Begin an error-handled block |
-| `catch` | Handle a thrown error; several clauses are tried in order |
+| `catch` | Handle an `Error` of the class named; several clauses are tried in order |
 | `finally` | Run on every way out of a `try` |
 | `for` | Begin a loop |
 | `while` | Begin a while loop |

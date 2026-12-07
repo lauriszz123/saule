@@ -43,7 +43,14 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
         // A module variable (`export name: T = ...`) is visible file-wide
         // but lives in no lexical scope, so it is consulted only after the
         // scope misses — a local of the same name shadows it.
-        Expr::Ident(n) => scope.lookup(n).cloned().or_else(|| crate::vars::lookup(n)),
+        // A static field is reachable by its bare name from any method of its
+        // class, closures inside those methods included, so a name nothing
+        // closer declares is tried there last.
+        Expr::Ident(n) => scope
+            .lookup(n)
+            .cloned()
+            .or_else(|| crate::vars::lookup(n))
+            .or_else(|| bare_static_field(n)),
         Expr::Self_ => current_class().map(Type::Named),
         // `x as T` produces `T?` whenever the cast can fail — a type test
         // that finds the wrong type, or a parse that finds no number —
@@ -1220,3 +1227,22 @@ pub(crate) fn first_or_tuple(returns: Vec<Type>) -> Option<Type> {
 // Used by the else-branch: `if x == nil then ... else ... end` narrows `x`
 // in the else.
 // ──────────────────────────────────────────────────────────────────────────────
+
+/// The declared type of the static field `name` of the class whose method is
+/// being checked.
+///
+/// The language reaches every member of a class by its bare name from inside
+/// that class (LANGUAGE.md, "Implicit `self`"), and for a field read that
+/// only means a static one: an instance field is written `self.x`. Members
+/// of an ancestor aren't reachable bare (the resolver reports them as
+/// undefined), so only the class's own statics are looked at.
+fn bare_static_field(name: &str) -> Option<Type> {
+    let class = current_class()?;
+    with_classes(|reg| {
+        let info = reg.get(&class)?;
+        if !info.static_fields.contains(name) {
+            return None;
+        }
+        info.field_types.get(name).cloned()
+    })
+}

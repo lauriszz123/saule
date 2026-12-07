@@ -154,7 +154,8 @@ impl Compiler<'_> {
                 Value::Str(saule_runtime::value::SauleStr::new(name.to_string())),
                 span,
             )?;
-            self.map_key_read(dst, r, key, span)?;
+            let strict = unwrap_at.is_none() && self.read_is_strict(e, obj);
+            self.map_key_read(dst, r, key, span, strict)?;
             self.free_to(m);
             return Ok(false);
         }
@@ -215,6 +216,34 @@ impl Compiler<'_> {
         Ok(fused)
     }
 
+    /// Whether the table read `e` (`obj[k]`, `obj.name`) has to find an
+    /// element: it is read as the element type, and nothing around it takes
+    /// a `nil`.
+    ///
+    /// The typechecker marks the reads that may answer `nil`
+    /// ([`TypeTable::nil_ok`](saule_typeck::TypeTable::nil_ok)): under `??`,
+    /// `!`, `?.`, `== nil`, a condition, or headed for a nullable slot. A
+    /// table declared with nullable elements (`table<K, V?>`) answers `nil`
+    /// by its type. Every other read is of a `V`, and a key the table does
+    /// not have is an error at the read (`GETIDXS`), so that no register
+    /// proved `V` holds the `nil` a missing key reads as.
+    ///
+    /// Only for the read written `e` itself: the read inside `t?[k]` is
+    /// compiled with the `?[` node, which is nullable whatever it finds.
+    pub(crate) fn read_is_strict(&self, e: &Spanned<Expr>, obj: &Spanned<Expr>) -> bool {
+        if !matches!(e.value, Expr::Index { .. } | Expr::Member { .. }) {
+            return false;
+        }
+        if self.types.nil_ok(e.id) {
+            return false;
+        }
+        !matches!(
+            self.types.get(&obj.id),
+            Some(saule_ast::Type::Table { value, .. })
+                if matches!(**value, saule_ast::Type::Nullable(_))
+        )
+    }
+
     /// `R[dst] := R[table][K[key]]` — a table read on a constant key.
     ///
     /// `GETMAPK` carries the constant index in its 8-bit `C`, so a key
@@ -228,17 +257,23 @@ impl Compiler<'_> {
         table: u16,
         key: u16,
         span: &Range<usize>,
+        strict: bool,
     ) -> Result<(), CompileError> {
         let (a, b) = (self.reg8(dst, span)?, self.reg8(table, span)?);
+        let (keyed, indexed) = if strict {
+            (Op::GETMAPKS, Op::GETIDXS)
+        } else {
+            (Op::GETMAPK, Op::GETIDX)
+        };
         if let Ok(c) = u8::try_from(key) {
-            self.emit(Instruction::abc(Op::GETMAPK, a, b, c), span);
+            self.emit(Instruction::abc(keyed, a, b, c), span);
             return Ok(());
         }
         let m = self.mark();
         let k = self.alloc(span)?;
         let kr = self.reg8(k, span)?;
         self.emit(Instruction::abx(Op::LOADK, kr, key), span);
-        self.emit(Instruction::abc(Op::GETIDX, a, b, kr), span);
+        self.emit(Instruction::abc(indexed, a, b, kr), span);
         self.free_to(m);
         Ok(())
     }
@@ -458,6 +493,10 @@ impl Compiler<'_> {
             return Ok(());
         }
 
+        // Past here the receiver is a table, or something only the run
+        // knows. Whether the element has to be there is the checker's call.
+        let strict = self.read_is_strict(e, obj);
+
         // `self.items[i]`: the element read out of the field's table where
         // it lies (`GETFIDX`), not after a `GETF` has copied the table into
         // a register.
@@ -469,6 +508,7 @@ impl Compiler<'_> {
             let (a, c) = (self.reg8(dst, span)?, self.reg8(i, span)?);
             match unwrap_at {
                 Some(bang) => self.emit(Instruction::abc(Op::GETFIDXU, a, slot, c), bang),
+                None if strict => self.emit(Instruction::abc(Op::GETFIDXS, a, slot, c), span),
                 None => self.emit(Instruction::abc(Op::GETFIDX, a, slot, c), span),
             }
             self.free_to(m);
@@ -488,6 +528,7 @@ impl Compiler<'_> {
         );
         match unwrap_at {
             Some(bang) => self.emit(Instruction::abc(Op::GETIDXU, a, b, c), bang),
+            None if strict => self.emit(Instruction::abc(Op::GETIDXS, a, b, c), span),
             None => self.emit(Instruction::abc(Op::GETIDX, a, b, c), span),
         }
         self.free_to(m);

@@ -300,8 +300,8 @@ fn main() -> nil
     if p.health < 10 then break end
   end
   try
-    throw "boom"
-  catch e: string
+    throw Error("boom")
+  catch e: Error
     print(e)
   end
   print(describe(Status.Ok), f(1), g(2))

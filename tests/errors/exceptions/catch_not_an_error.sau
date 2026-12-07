@@ -1,0 +1,12 @@
+-- ERROR: only an `Error` is thrown, so a `catch` for a string waits for a
+-- value that cannot arrive.
+
+class Main
+  static fn main()
+    try
+      throw Error("boom")
+    catch e: string
+      println(e)
+    end
+  end
+end

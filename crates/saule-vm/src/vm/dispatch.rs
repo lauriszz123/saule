@@ -47,7 +47,8 @@ use crate::op::{Instruction, Op};
 use super::call::Site;
 use super::ops::{
     bad_iter_result, cast_holds, convert_to, field_slot_err, float_in_range, index_array,
-    int_in_range, jump, lease_array, not_iterable, operand_err, put, shift, snapshot_pairs,
+    int_in_range, jump, lease_array, missing_element, not_iterable, operand_err, put, shift,
+    snapshot_pairs,
 };
 use super::{ALL_RESULTS, Closure, Upvalue, Vm};
 
@@ -196,6 +197,21 @@ impl Vm {
         let Some(value) = saule_runtime::call::take_native_throw() else {
             return Err(e);
         };
+        // What is thrown is an `Error`, and a native has only text to
+        // offer: it arrives as a `RuntimeError` saying that text, the same
+        // as any other failure the program did not throw itself.
+        let value = if self.is_error(&value) {
+            value
+        } else {
+            let text = match &value {
+                Value::Str(s) => s.to_string(),
+                other => other.to_display_string(),
+            };
+            match self.runtime_error(text) {
+                Some(error) => error,
+                None => return Err(e),
+            }
+        };
         self.frames.last_mut().expect("frame").pc = pc as u32;
         self.unwind(value, proto, here)
     }
@@ -299,12 +315,44 @@ impl Vm {
     /// but what it is running is still its *body*, at depth 1 — and taking
     /// the current depth instead would end the run the moment the function
     /// it yielded from returned.
+    ///
+    /// **A failure the program did not throw is offered to its `catch`
+    /// clauses here**, outside the loop: an integer divided by zero, a `!`
+    /// on `nil`, `error(msg)`, a built-in function refusing an argument.
+    /// The loop leaves with the error as it always did, and
+    /// [`catch_fault`](Self::catch_fault) looks for a handler among the
+    /// frames this run owns; with one, the loop is entered again at the
+    /// `catch`. So a `try` still costs nothing to enter, and the loop has
+    /// no arm for any of it.
     pub(crate) fn execute_from(&mut self, entry_depth: usize) -> Result<(), RuntimeError> {
-        #[cfg(feature = "profile")]
-        if crate::profile::is_enabled() {
-            return self.execute_loop::<true>(entry_depth);
+        // A run starting is no failure on its way out of this file.
+        self.dead_from = None;
+        loop {
+            #[cfg(feature = "profile")]
+            let ran = if crate::profile::is_enabled() {
+                self.execute_loop::<true>(entry_depth)
+            } else {
+                self.execute_loop::<false>(entry_depth)
+            };
+            #[cfg(not(feature = "profile"))]
+            let ran = self.execute_loop::<false>(entry_depth);
+            match ran {
+                Ok(()) => return Ok(()),
+                // A coroutine suspending, not a failure: its frames stay as
+                // they are, and nothing is offered to anyone.
+                Err(RuntimeError::Yield) => return Err(RuntimeError::Yield),
+                Err(e) => match self.catch_fault(e, entry_depth) {
+                    None => continue,
+                    Some(e) => {
+                        // The frames of this run stay, for the trace, and
+                        // are no longer running: whoever looks for a
+                        // handler next has to start below them.
+                        self.dead_from = Some(entry_depth.saturating_sub(1));
+                        return Err(e);
+                    }
+                },
+            }
         }
-        self.execute_loop::<false>(entry_depth)
     }
 
     /// Anchor an error in the module whose code raised it.
@@ -879,13 +927,18 @@ impl Vm {
                     Op::JGEI => jump_int!(|l, r| l >= r),
                     Op::JGTI => jump_int!(|l, r| l > r),
                     Op::JEQI | Op::JNEI => {
-                        let l = self.int_at(base + a, &proto, here)?;
-                        let r = self.int_at(base + ins.b() as usize, &proto, here)?;
-                        let take = match op {
-                            Op::JEQI => l == r,
-                            _ => l != r,
+                        let b = ins.b() as usize;
+                        let eq = match (r!(a), r!(b)) {
+                            (Value::Int(l), Value::Int(r)) => l == r,
+                            _ => self.equal_with_nil(
+                                base + a,
+                                Some(base + b),
+                                "integer",
+                                &proto,
+                                here,
+                            )?,
                         };
-                        if take {
+                        if eq == (op == Op::JEQI) {
                             pc += 1;
                         }
                     }
@@ -897,13 +950,11 @@ impl Vm {
                     Op::JGTII => jump_int_imm!(|l, imm| l > imm),
                     Op::JGEII => jump_int_imm!(|l, imm| l >= imm),
                     Op::JEQII | Op::JNEII => {
-                        let l = self.int_at(base + a, &proto, here)?;
-                        let imm = ins.sc();
-                        let take = match op {
-                            Op::JEQII => l == imm,
-                            _ => l != imm,
+                        let eq = match r!(a) {
+                            Value::Int(l) => *l == ins.sc(),
+                            _ => self.equal_with_nil(base + a, None, "integer", &proto, here)?,
                         };
-                        if take {
+                        if eq == (op == Op::JEQII) {
                             pc += 1;
                         }
                     }
@@ -955,27 +1006,27 @@ impl Vm {
                     // is bound by the native→VM crossing per comparison, not by
                     // dispatch — an extra target buys nothing there and the code
                     // it displaces still costs. Grouped.
-                    Op::LTI | Op::LEI | Op::EQI => {
+                    Op::LTI | Op::LEI => {
                         let (l, r) = self.int_pair(base, ins, &proto, here)?;
-                        self.set_reg(
-                            base + a,
-                            Value::Bool(match op {
-                                Op::LTI => l < r,
-                                Op::LEI => l <= r,
-                                _ => l == r,
-                            }),
-                        );
+                        let holds = if op == Op::LTI { l < r } else { l <= r };
+                        self.set_reg(base + a, Value::Bool(holds));
                     }
-                    Op::LTF | Op::LEF | Op::EQF => {
+                    Op::LTF | Op::LEF => {
                         let (l, r) = self.float_pair(base, ins, &proto, here)?;
-                        self.set_reg(
-                            base + a,
-                            Value::Bool(match op {
-                                Op::LTF => l < r,
-                                Op::LEF => l <= r,
-                                _ => l == r,
-                            }),
-                        );
+                        let holds = if op == Op::LTF { l < r } else { l <= r };
+                        self.set_reg(base + a, Value::Bool(holds));
+                    }
+                    Op::EQI | Op::EQF => {
+                        let (b, c) = (ins.b() as usize, ins.c() as usize);
+                        let eq = match (r!(b), r!(c)) {
+                            (Value::Int(l), Value::Int(r)) if op == Op::EQI => l == r,
+                            (Value::Float(l), Value::Float(r)) if op == Op::EQF => l == r,
+                            _ => {
+                                let want = if op == Op::EQI { "integer" } else { "float" };
+                                self.equal_with_nil(base + b, Some(base + c), want, &proto, here)?
+                            }
+                        };
+                        self.set_reg(base + a, Value::Bool(eq));
                     }
                     Op::EQV => {
                         let l = self.reg(base + ins.b() as usize);
@@ -1326,14 +1377,14 @@ impl Vm {
                     // the key cost a refcount pair and a discriminant branch
                     // per index operation — three per iteration of a matrix
                     // inner loop — to produce two operands that are only read.
-                    Op::GETMAP | Op::GETMAPK | Op::GETIDX => {
+                    Op::GETMAP | Op::GETMAPK | Op::GETIDX | Op::GETMAPKS => {
                         let tr = base + ins.b() as usize;
                         let v = {
                             let Value::Table(t) = self.reg(tr) else {
                                 return Err(operand_err(self.reg(tr), "table", &proto, here));
                             };
                             let t = t.borrow();
-                            if op == Op::GETMAPK {
+                            if matches!(op, Op::GETMAPK | Op::GETMAPKS) {
                                 t.get(&chunk.constants[ins.c() as usize])
                             } else {
                                 let key = self.reg(base + ins.c() as usize);
@@ -1348,11 +1399,19 @@ impl Vm {
                                 }
                             }
                         };
+                        // `t.name` read as the element type: the name has
+                        // to be there.
+                        if op == Op::GETMAPKS && matches!(v, Value::Nil) {
+                            let key = &chunk.constants[ins.c() as usize];
+                            return Err(missing_element(key, &proto, here));
+                        }
                         self.set_reg(base + a, v);
                     }
                     // `t[i]!` — the index and the force-unwrap in one word.
                     // See the opcode's doc for the profile that justifies it.
-                    Op::GETIDXU => {
+                    // `GETIDXS` is `t[i]` read as the element type: the
+                    // same read, and a `nil` is the other error.
+                    Op::GETIDXU | Op::GETIDXS => {
                         let tr = base + ins.b() as usize;
                         let v = {
                             let Value::Table(t) = self.reg(tr) else {
@@ -1407,6 +1466,10 @@ impl Vm {
                             }
                         };
                         if matches!(v, Value::Nil) {
+                            if op == Op::GETIDXS {
+                                let key = self.reg(base + ins.c() as usize);
+                                return Err(missing_element(key, &proto, here));
+                            }
                             return Err(RuntimeError::ForceUnwrapNil {
                                 span: proto.span_at(here),
                             });
@@ -1577,7 +1640,7 @@ impl Vm {
                         let class = self.extra_arg(code.as_ptr(), &mut pc);
                         self.is_ready(base + a, base + ins.b() as usize, ins.c(), class);
                     }
-                    Op::GETFIDX | Op::GETFIDXU | Op::SETFIDX | Op::ISNILP => {
+                    Op::GETFIDX | Op::GETFIDXU | Op::GETFIDXS | Op::SETFIDX | Op::ISNILP => {
                         if !self.outlined(op, base, ins, &proto, here) {
                             return Err(self.take_fault());
                         }
@@ -2268,6 +2331,12 @@ impl Vm {
                     // ---- §15.15 errors -----------------------------------
                     Op::THROW => {
                         let v = (*self.reg(base + a)).clone();
+                        // What is thrown is an `Error`. The checker has
+                        // said so wherever it could tell; this is for the
+                        // value it could not place, an `any`.
+                        if !self.is_error(&v) {
+                            return Err(self.not_an_error(&v, proto.span_at(here)));
+                        }
                         self.frames.last_mut().expect("frame").pc = pc as u32;
                         // Returning at all means a handler took it — an
                         // unhandled throw leaves through the `?`. Re-enter with

@@ -331,7 +331,14 @@ impl Value {
                 None => "<lambda>".into(),
             },
             Value::Class(c) => format!("<class {}>", c.name),
-            Value::Instance(i) => format!("<instance of {}>", i.borrow().class.name),
+            Value::Instance(i) => {
+                let i = i.borrow();
+                // An error prints as what went wrong.
+                match crate::stdlib::errors::message_of(&i) {
+                    Some(text) => text,
+                    None => format!("<instance of {}>", i.class.name),
+                }
+            }
             Value::Foreign(o) => format!("<instance of {}>", o.class.name),
             Value::File(h) => format!("{:?}", h.borrow()),
             Value::Process(h) => format!("{:?}", h.borrow()),

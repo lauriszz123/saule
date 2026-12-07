@@ -1,0 +1,9 @@
+-- `t.name` is `t["name"]`, and reads the same way: a name the table does
+-- not have, used as the element type, stops the run.
+class Main
+	static fn main()
+		local cfg: table<string, string> = {host: "localhost"}
+		local port: string = cfg.port
+		println(port)
+	end
+end

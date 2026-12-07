@@ -187,9 +187,10 @@ fn a_guard_that_does_not_fire_raises_nothing() {
 }
 
 #[test]
-fn error_cannot_be_caught() {
-    // Documented in DOCS.md: `throw` is the catchable one.
-    let src = "try\n  error(\"boom\")\ncatch e: string\n  println(e)\nend\n";
+fn error_is_not_one_of_the_programs_own_errors() {
+    // Documented in DOCS.md: `error` raises a `RuntimeError`, which a clause
+    // for another class of error does not take.
+    let src = "class Mine extends Error\nend\ntry\n  error(\"boom\")\ncatch e: Mine\n  println(e)\nend\n";
     let (e, _) = fail(src);
     assert_eq!(raised(src, &e).0, "boom");
 }

@@ -145,6 +145,16 @@ pub enum SemanticError {
         span: miette::SourceSpan,
     },
 
+    #[error("`{name}` is a built-in class, and a module cannot declare a type of that name")]
+    #[diagnostic(help(
+        "`Error` is the class every error extends, and `RuntimeError` is the failure a program did not throw; give this one a name of its own, and write `extends Error` if it is an error"
+    ))]
+    BuiltinTypeRedeclared {
+        name: String,
+        #[label("this name is taken")]
+        span: miette::SourceSpan,
+    },
+
     #[error("the type `{name}` is declared more than once in this module")]
     #[diagnostic(help(
         "a module's classes, interfaces, enums and `type` aliases share one set of names; rename one of them"

@@ -28,12 +28,53 @@
 //! incomplete.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use saule_ast::{NodeId, Type};
+use saule_ast::{Expr, NodeId, Spanned, Type};
 
-/// Inferred type per AST node, keyed by [`NodeId`].
-pub type TypeTable = HashMap<NodeId, Type>;
+/// Inferred type per AST node, keyed by [`NodeId`], and the table reads
+/// that may answer `nil`.
+///
+/// It reads as the map it was (`get`, `len`, `iter`), with one set beside
+/// it. See [`TypeTable::nil_ok`].
+#[derive(Debug, Default, Clone)]
+pub struct TypeTable {
+    types: HashMap<NodeId, Type>,
+    nil_ok: HashSet<NodeId>,
+}
+
+impl TypeTable {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Whether the table read `id` (`t[k]`, `t.name`) is somewhere a `nil`
+    /// is an answer: under `??`, `!`, `?.`, `== nil`, a condition, or in a
+    /// slot whose type is nullable.
+    ///
+    /// **The other way round from the types.** A missing type is an opcode
+    /// that degrades to its dynamic form; a missing mark is a read that
+    /// fails on a key the table does not have, which is the sound reading:
+    /// the checker gave that read the element type, and the element type
+    /// has no `nil` in it.
+    pub fn nil_ok(&self, id: NodeId) -> bool {
+        self.nil_ok.contains(&id)
+    }
+}
+
+impl std::ops::Deref for TypeTable {
+    type Target = HashMap<NodeId, Type>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.types
+    }
+}
+
+impl std::ops::DerefMut for TypeTable {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.types
+    }
+}
 
 thread_local! {
     /// `Some` only while `check_with_types` is running.
@@ -58,6 +99,37 @@ pub(crate) fn record(id: NodeId, ty: &Type) {
             table.insert(id, ty.clone());
         }
     });
+}
+
+/// Say that the table read `e` may answer `nil`: what is around it takes one.
+///
+/// Looks through the operators that hand one of their operands on as their
+/// own value, so `(a[k] or b[k]) ?? d` marks both reads. Anything that is
+/// not a read is left alone, and a read of something other than a table
+/// has no use for the mark.
+pub(crate) fn allow_nil(e: &Spanned<Expr>) {
+    use saule_ast::BinOp;
+    match &e.value {
+        Expr::Index { .. } | Expr::Member { .. } => {
+            if e.id.is_none() {
+                return;
+            }
+            SINK.with(|s| {
+                if let Some(table) = s.borrow_mut().as_mut() {
+                    table.nil_ok.insert(e.id);
+                }
+            });
+        }
+        Expr::Binary {
+            op: BinOp::Or | BinOp::And | BinOp::Coalesce,
+            lhs,
+            rhs,
+        } => {
+            allow_nil(lhs);
+            allow_nil(rhs);
+        }
+        _ => {}
+    }
 }
 
 /// Install an empty sink for the duration of a check, returning whatever was

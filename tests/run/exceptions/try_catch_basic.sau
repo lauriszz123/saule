@@ -1,10 +1,10 @@
--- Basic throw/catch happy path: throw a string, catch it as string.
+-- Basic throw/catch happy path: throw an `Error`, catch it as one.
 class Main
 	static fn main()
 		try
-			throw "boom"
-		catch e: string
-			println("caught: " .. e)
+			throw Error("boom")
+		catch e: Error
+			println("caught: " .. e.message)
 		end
 		println("after")
 	end

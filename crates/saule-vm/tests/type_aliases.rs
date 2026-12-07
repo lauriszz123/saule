@@ -343,9 +343,10 @@ fn an_alias_of_a_class_works_without_importing_the_class() {
         &[
             (
                 "geo.sau",
-                "export class Point\n\
+                "export class Point extends Error\n\
                  \x20 x: integer = 0\n\
                  \x20 fn init(x: integer)\n\
+                 \x20   self.super(\"at \" .. x)\n\
                  \x20   self.x = x\n\
                  \x20 end\n\
                  end\n\

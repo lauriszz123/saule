@@ -56,6 +56,10 @@ fn check_assignment_compat_inner(
     errors: &mut Vec<TypeCheckError>,
     coercing: bool,
 ) {
+    // A slot that holds `nil` holds a missing element.
+    if is_nullable(decl_ty) {
+        crate::table::allow_nil(value);
+    }
     // When the value is `lhs ?? rhs`, the declared type tells us what the
     // whole expression is supposed to produce — use its stripped base as
     // the expected type for the fallback. This catches mismatches even
@@ -299,6 +303,9 @@ pub(crate) fn check_element_compat(
     scope: &Scope,
     errors: &mut Vec<TypeCheckError>,
 ) {
+    if is_nullable(expected) {
+        crate::table::allow_nil(value);
+    }
     // `infer_arg` rather than `infer`: an element fills a declared slot the
     // same way an argument does, so `local bs: byte[] = {1, 2, 3}` reads its
     // literals against `byte` instead of against their own widest type.
@@ -536,6 +543,8 @@ pub(crate) fn check_boolean_cond(
     scope: &Scope,
     errors: &mut Vec<TypeCheckError>,
 ) {
+    // `if seen[k] then`: a condition asks, and `nil` answers no.
+    crate::table::allow_nil(cond);
     let Some(ty) = infer(cond, scope) else {
         return;
     };

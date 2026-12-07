@@ -788,6 +788,27 @@ define_ops! {
     /// Appended after `GETSTATX`, never inserted: the numbering is the
     /// chunk ABI.
     SETSTATX: Abc,
+    /// [`GETIDX`](Op::GETIDX) where the element has to be there: `t[k]` read
+    /// as the element type, with nothing around it that takes a `nil`.
+    ///
+    /// A key the table does not have is an error at the read
+    /// ([`RuntimeError::MissingElement`](saule_runtime::RuntimeError)), so a
+    /// register proved `V` never holds the `nil` a missing key reads as.
+    /// The typechecker says which reads may answer `nil` instead (`t[k] ??
+    /// d`, `t[k] == nil`, a `V?` slot), and those stay `GETIDX`.
+    ///
+    /// The same arm as [`GETIDXU`](Op::GETIDXU), which differs only in the
+    /// error a `nil` is.
+    ///
+    /// Appended after `SETSTATX`, never inserted: the numbering is the chunk
+    /// ABI.
+    GETIDXS: Abc,
+    /// [`GETMAPK`](Op::GETMAPK) where the element has to be there, as
+    /// [`GETIDXS`](Op::GETIDXS) is `GETIDX`'s: `t.name` and `t["name"]`.
+    GETMAPKS: Abc,
+    /// [`GETFIDX`](Op::GETFIDX) where the element has to be there, as
+    /// [`GETIDXS`](Op::GETIDXS) is `GETIDX`'s: `self.items[i]`.
+    GETFIDXS: Abc,
 }
 
 /// The operator an `ARITHX` / `UNARYX` carries in its `EXTRAARG`.

@@ -34,6 +34,7 @@
 //! crash: a construct nobody has taught the compiler yet runs under the
 //! other engine and prints a note, rather than miscompiling.
 
+pub mod builtin;
 pub mod class;
 pub mod ctx;
 pub mod expr;
@@ -351,6 +352,9 @@ pub struct Tables {
     /// mapping. Only names a module actually imports are seeded, under the
     /// alias that module used.
     pub fn_params_by_slot: std::collections::HashMap<u16, Vec<saule_ast::Param>>,
+    /// Whether `Error` and `RuntimeError` are in `classes` yet. The first
+    /// module compiled puts them there; see [`builtin::seed`].
+    pub builtins_seeded: bool,
 }
 
 /// Compile one module of a program, appending its types to `tables`.
@@ -428,6 +432,11 @@ pub(crate) fn compile_into(
     // The class table arrives holding every module compiled before this one,
     // so the indices this pass assigns continue theirs — which is what makes
     // `ClassIdx` mean the same thing in every chunk of the program.
+    //
+    // `Error` and `RuntimeError` go in first, ahead of the first module's
+    // own classes, and every module can name them.
+    builtin::seed(&mut c.chunk, tables, c_module_index)?;
+    let imported = &builtin::in_scope(imported);
     let first_new_class = tables.classes.len();
     let mut layouts = layout::build(
         module,

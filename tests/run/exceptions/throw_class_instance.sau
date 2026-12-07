@@ -1,18 +1,20 @@
--- Throwing a class instance and catching it by class name.
-class AppError
-	msg: string
+-- Throwing an instance of a class that extends `Error`, and catching it by
+-- its own name.
+class AppError extends Error
+	code: integer
 
-	fn init(msg: string)
-		self.msg = msg
+	fn init(message: string, code: integer)
+		self.super(message)
+		self.code = code
 	end
 end
 
 class Main
 	static fn main()
 		try
-			throw AppError("disk full")
+			throw AppError("disk full", 28)
 		catch e: AppError
-			println("caught: " .. e.msg)
+			println("caught: " .. e.message .. " (" .. e.code .. ")")
 		end
 	end
 end

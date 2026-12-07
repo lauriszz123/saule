@@ -26,10 +26,12 @@ belongs to rather than the one its error message mentions — a bad argument to
 `Table.insert` is a `stdlib` fixture, not a `functions` one.
 
 Most are compile-time errors — parser, `saule-semantic`, `saule-typeck` — but
-not all. `throw_uncaught`, `catch_wrong_type`, `io_use_after_close`,
+not all. `throw_uncaught`, `catch_wrong_type`, `throw_any_not_an_error`,
+`io_use_after_close`,
 `force_unwrap_*`, `table_insert_oob`, `pow_negative_exponent`, the two
-`stack_overflow_*` fixtures and the two `coroutines/yield_*` fixtures about a
-yielder that escaped its coroutine are **runtime** errors, and are here for
+`stack_overflow_*` fixtures, the `tables/missing_element_*` fixtures (a read
+of an element that is not there) and the two `coroutines/yield_*` fixtures
+about a yielder that escaped its coroutine are **runtime** errors, and are here for
 the same reason: the message and its span are the behaviour being pinned.
 
 `crates/saule-lsp/tests/live_server.rs` holds that list too: every other
@@ -84,4 +86,4 @@ span" is — and with nothing recorded, the person changing it is the only thing
 A fixture whose message is the generic `cannot determine the type of this
 expression` is a signal, not a pass — it usually means the precise check the
 fixture is named for does not exist yet. `match_variant_arity_mismatch.sau`
-is the current example, and it is recorded as a gap in `VM_TASKS.md`.
+is the current example, and it is recorded as a gap in `docs/internal/VM_TASKS.md`.

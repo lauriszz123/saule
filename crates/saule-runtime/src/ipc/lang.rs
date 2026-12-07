@@ -242,7 +242,8 @@ fn remote_call(iface: &IfaceDesc, method: &str, args: &[Value]) -> Result<Vec<Va
     from_wire_results(results, m, conn)
 }
 
-/// A failure the calling Saule code can `catch` as a `string`.
+/// A failure the calling Saule code can `catch`: it arrives there as a
+/// `RuntimeError` whose `message` is this text.
 fn thrown(message: String) -> String {
     crate::call::throw_from_native(Value::Str(SauleStr::new(message.clone())));
     message

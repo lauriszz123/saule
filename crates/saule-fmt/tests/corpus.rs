@@ -1046,9 +1046,9 @@ fn formatting_preserves_what_the_author_wrote() {
             "repeat  -- at least once\n  println(1)\nuntil true\n",
         ),
         (
-            "try  -- guarded\n  throw \"x\"\ncatch e: string  -- only kind\n  println(e)\n\
+            "try  -- guarded\n  throw Error(\"x\")\ncatch e: Error  -- only kind\n  println(e)\n\
              finally  -- always\n  println(1)\nend\n",
-            "try  -- guarded\n  throw \"x\"\ncatch e: string  -- only kind\n  println(e)\n\
+            "try  -- guarded\n  throw Error(\"x\")\ncatch e: Error  -- only kind\n  println(e)\n\
              finally  -- always\n  println(1)\nend\n",
         ),
     ];

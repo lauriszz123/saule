@@ -44,7 +44,7 @@ class Server implements Display
   end
 
   fn fail()
-    throw "the server refused"
+    throw Error("the server refused")
   end
 
   fn ping(n: integer)

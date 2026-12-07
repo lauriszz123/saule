@@ -1,0 +1,9 @@
+-- Arithmetic on a key the table does not have. The read is of the element
+-- type, so it has to find an element: the run stops at `t[5]`, naming the
+-- key, and no `nil` reaches the `+`.
+class Main
+	static fn main()
+		local t: table<integer, integer> = {}
+		println(t[5] + 1)
+	end
+end

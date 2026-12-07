@@ -1,0 +1,12 @@
+-- ERROR: the checker cannot place an `any`, so the question is asked when
+-- the value is thrown: this one is a string.
+
+class Main
+  static fn raise(v: any)
+    throw v
+  end
+
+  static fn main()
+    Main.raise("boom")
+  end
+end

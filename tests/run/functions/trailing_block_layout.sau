@@ -104,7 +104,7 @@ class Main
 			println(out)
 			println("want:")
 			println(want)
-			throw "layout mismatch"
+			throw Error("layout mismatch")
 		end
 		println("layout ok")
 	end

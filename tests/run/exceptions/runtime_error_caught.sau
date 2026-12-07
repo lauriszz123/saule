@@ -1,0 +1,282 @@
+-- A failure the program did not throw is caught as a `RuntimeError`: an
+-- integer divided by zero, a `!` on `nil`, a read of an element that is not
+-- there, `error`, a failed `assert`, a built-in function refusing its
+-- argument, a stack overflow. `catch e: RuntimeError`, `catch e: Error` and
+-- `catch e: any` take it; a clause for another class of error does not.
+-- Every place a failure can start from is here: the frame of the `try`, a frame below it, a callback run
+-- by a built-in function, an operator overload, a method, a coroutine.
+
+-- One of the program's own errors, to tell apart from a `RuntimeError`.
+class Mine extends Error
+end
+
+class Vec implements OpAdd<Vec, Vec>
+	x: integer
+
+	fn init(x: integer)
+		self.x = x
+	end
+
+	-- an operator that fails, run by the `+` of the frame above
+	fn add(other: Vec) -> Vec
+		return Vec(self.x / other.x)
+	end
+end
+
+class Stack
+	items: table<integer>
+
+	fn init()
+		self.items = {}
+	end
+
+	fn top() -> integer
+		return self.items[#self.items]
+	end
+end
+
+class Main
+	static fn divide(a: integer, b: integer) -> integer
+		return a / b
+	end
+
+	static fn deep(n: integer) -> integer
+		if n == 0 then
+			return Main.divide(1, 0)
+		end
+		return Main.deep(n - 1)
+	end
+
+	static fn forever(n: integer) -> integer
+		return Main.forever(n + 1) + 1
+	end
+
+	-- the `try` of a callee is not the caller's: this one catches nothing
+	-- of what happens after it
+	static fn triesFirst() -> integer
+		try
+			local ok: integer = 1
+		catch e: RuntimeError
+			return -1
+		end
+		return Main.divide(1, 0)
+	end
+
+	-- a failure on the line before a `try`, reached on the second turn of
+	-- the loop, after the `try` has been through once
+	static fn beforeTry(d: integer) -> string
+		local out: string = ""
+		for i: integer = 1, 2 do
+			if i == 2 then
+				out = out .. tostring(10 / d)
+			end
+			try
+				out = out .. "t"
+			catch e: RuntimeError
+				out = out .. "caught"
+			end
+		end
+		return out
+	end
+
+	static fn message(body: fn() -> nil) -> string
+		try
+			body()
+		catch e: RuntimeError
+			return e.message
+		end
+		return "no failure"
+	end
+
+	static fn main()
+		-- in the frame of the `try`, and frames below it
+		assert(Main.message(fn() local n: integer = Main.divide(1, 0) end) == "integer division by zero")
+		assert(Main.message(fn() local n: integer = Main.deep(20) end) == "integer division by zero")
+
+		-- `!` on `nil`
+		local none: integer? = nil
+		local said: string = ""
+		try
+			said = tostring(none! + 1)
+		catch e: RuntimeError
+			said = e.message
+		end
+		assert(said == "force-unwrapped a `nil` value", said)
+
+		-- a missing element, out of a local and out of a field
+		local xs: table<integer> = {1, 2, 3}
+		try
+			said = tostring(xs[10] + 1)
+		catch e: RuntimeError
+			said = e.message
+		end
+		assert(said == "the table has no element at 10", said)
+		assert(Main.message(fn() local n: integer = Stack().top() end) == "the table has no element at 0")
+
+		-- `error` and `assert`
+		assert(Main.message(fn() error("boom") end) == "boom")
+		assert(Main.message(fn() assert(1 == 2, "one is not two") end) == "assertion failed: one is not two")
+
+		-- a built-in function refusing an argument
+		try
+			Table.insert(xs, 99, 5)
+			said = "inserted"
+		catch e: RuntimeError
+			said = "refused"
+		end
+		assert(said == "refused")
+
+		-- a callback run by a built-in function
+		try
+			local out: table<integer> = Iter.map(xs, x => 10 / (x - x))
+			said = "mapped"
+		catch e: RuntimeError
+			said = "callback failed"
+		end
+		assert(said == "callback failed")
+
+		-- an operator overload
+		try
+			local v: Vec = Vec(1) + Vec(0)
+			said = "added"
+		catch e: RuntimeError
+			said = "operator failed"
+		end
+		assert(said == "operator failed")
+
+		-- a stack overflow
+		try
+			said = tostring(Main.forever(1))
+		catch e: RuntimeError
+			said = "overflow"
+		end
+		assert(said == "overflow")
+
+		-- `catch e: any` takes it, and so does `catch e: Error`; a clause
+		-- for one of the program's own errors does not
+		local order: string = ""
+		try
+			local n: integer = Main.divide(1, 0)
+		catch e: Mine
+			order = order .. "mine "
+		catch e: any
+			order = order .. "any"
+		end
+		assert(order == "any", order)
+		try
+			local n: integer = Main.divide(1, 0)
+		catch e: Mine
+			order = "mine"
+		catch e: Error
+			order = "error: " .. e.message
+		end
+		assert(order == "error: integer division by zero", order)
+
+		-- a `throw` is still its own value, past a `RuntimeError` clause
+		try
+			throw Mine("thrown")
+		catch e: RuntimeError
+			order = "wrong"
+		catch e: Mine
+			order = e.message
+		end
+		assert(order == "thrown")
+
+		-- the nearest `try` that takes it, and `finally` on the way
+		local trail: string = ""
+		try
+			try
+				local n: integer = Main.divide(1, 0)
+			catch e: Mine
+				trail = trail .. "inner "
+			finally
+				trail = trail .. "finally "
+			end
+		catch e: RuntimeError
+			trail = trail .. "outer"
+		end
+		assert(trail == "finally outer", trail)
+
+		-- a failure in a `catch` body goes outward, not back to its `try`
+		trail = ""
+		try
+			try
+				error("first")
+			catch e: RuntimeError
+				trail = trail .. e.message .. " "
+				error("second")
+			end
+		catch e: RuntimeError
+			trail = trail .. e.message
+		end
+		assert(trail == "first second", trail)
+
+		-- a `try` that is over catches nothing of what follows it
+		assert(Main.message(fn() local n: integer = Main.triesFirst() end) == "integer division by zero")
+
+		-- nor of what came before it, the second time round a loop
+		assert(Main.message(fn() local s: string = Main.beforeTry(0) end) == "integer division by zero")
+
+		-- a failure in a `finally` is not its own `try`'s to catch
+		trail = ""
+		try
+			try
+				trail = trail .. "body "
+			catch e: RuntimeError
+				trail = trail .. "inner "
+			finally
+				local n: integer = Main.divide(1, 0)
+			end
+		catch e: RuntimeError
+			trail = trail .. "outer"
+		end
+		assert(trail == "body outer", trail)
+
+		-- a loop carries on after each one
+		local caught: integer = 0
+		for i: integer = -2, 2 do
+			try
+				local n: integer = 10 / i
+			catch e: RuntimeError
+				caught = caught + 1
+			end
+		end
+		assert(caught == 1)
+
+		-- inside a coroutine, by a `try` inside it
+		local gen = Coroutine.create(fn(co: Yielder<string>)
+			try
+				local n: integer = Main.divide(1, 0)
+				co.yield("not reached")
+			catch e: RuntimeError
+				co.yield("caught inside")
+			end
+		end)
+		assert(gen.resume() == "caught inside")
+
+		-- a `yield` inside a `try` is no failure: nothing catches it
+		local counted = Coroutine.create(fn(co: Yielder<integer>)
+			try
+				co.yield(1)
+				co.yield(2)
+			catch e: any
+				co.yield(-1)
+			end
+		end)
+		local total: integer = 0
+		for v in counted do
+			total = total + v
+		end
+		assert(total == 3, tostring(total))
+
+		-- it prints as what went wrong
+		try
+			error("shown")
+		catch e: RuntimeError
+			assert(tostring(e) == "RuntimeError: shown", tostring(e))
+			assert(e is RuntimeError)
+		end
+
+		println("runtime error caught: ok")
+	end
+end

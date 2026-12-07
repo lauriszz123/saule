@@ -1,6 +1,7 @@
 -- What can go wrong with a call to another process is something a program
 -- can `catch`: a service that does not exist, a name that cannot be one, a
--- name already taken, and a `throw` in the service's method.
+-- name already taken, and a `throw` in the service's method. Each arrives
+-- as a `RuntimeError`; what the other side threw is named in its message.
 
 export extern interface Svc
 	fn work(n: integer) -> integer
@@ -9,7 +10,7 @@ end
 class Worker implements Svc
 	fn work(n: integer) -> integer
 		if n < 0 then
-			throw "negative work: " .. tostring(n)
+			throw Error("negative work: " .. tostring(n))
 		end
 		return n * 2
 	end
@@ -19,15 +20,15 @@ local caught = 0
 
 try
 	local s = Svc.connect("fixture.nobody.home")
-catch e: string
-	assert(String.find(e, "no service `fixture.nobody.home` is published") != nil, e)
+catch e: RuntimeError
+	assert(String.find(e.message, "no service `fixture.nobody.home` is published") != nil, e.message)
 	caught = caught + 1
 end
 
 try
 	local s = Svc.connect("Not A Name")
-catch e: string
-	assert(String.find(e, "is not a service name") != nil, e)
+catch e: RuntimeError
+	assert(String.find(e.message, "is not a service name") != nil, e.message)
 	caught = caught + 1
 end
 
@@ -36,8 +37,8 @@ Svc.publish(name, Worker())
 
 try
 	Svc.publish(name, Worker())
-catch e: string
-	assert(String.find(e, "already published") != nil, e)
+catch e: RuntimeError
+	assert(String.find(e.message, "already published") != nil, e.message)
 	caught = caught + 1
 end
 
@@ -45,8 +46,8 @@ local svc = Svc.connect(name)
 assert(svc.work(21) == 42)
 try
 	svc.work(-1)
-catch e: string
-	assert(e == "negative work: -1", e)
+catch e: RuntimeError
+	assert(e.message == "Error: negative work: -1", e.message)
 	caught = caught + 1
 end
 -- The connection is still good after a failed call.

@@ -103,6 +103,19 @@ impl Compiler<'_> {
                         self.emit(Instruction::abx(Op::LOADK, a, k), span);
                         Ok(())
                     }
+                    // `Error` and `RuntimeError` are in the class table, not
+                    // in the prelude: there is no object to load for one.
+                    None if self.layouts.get(name).is_some() => Err(CompileError::Rejected(
+                        saule_runtime::RuntimeError::native(
+                            format!(
+                                "`{name}` is a built-in class, and cannot be held as a value; \
+                                 construct one with `{name}(\"...\")`, or name it as a type"
+                            ),
+                            None,
+                            span.clone(),
+                        )
+                        .relabel(format!("`{name}` used as a value")),
+                    )),
                     None => Err(CompileError::unsupported(
                         "a prelude name outside a call",
                         span.clone(),

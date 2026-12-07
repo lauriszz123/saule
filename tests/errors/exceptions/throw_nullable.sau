@@ -1,0 +1,14 @@
+-- ERROR: an `Error?` may be `nil`, and `nil` is not an `Error`.
+
+class Main
+  static fn find(n: integer) -> Error?
+    if n > 0 then
+      return Error("positive")
+    end
+    return nil
+  end
+
+  static fn main()
+    throw Main.find(1)
+  end
+end

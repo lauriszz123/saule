@@ -728,7 +728,7 @@ fn the_peephole_relocates_a_handler_range() {
          \x20 try\n\
          \x20   local m: integer = n + 1\n\
          \x20   if m > 2 then\n\
-         \x20     throw \"too big\"\n\
+         \x20     throw Error(\"too big\")\n\
          \x20   end\n\
          \x20   out = \"ok\"\n\
          \x20 catch e: any\n\

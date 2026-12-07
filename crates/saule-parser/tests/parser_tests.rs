@@ -572,7 +572,7 @@ fn semicolon_before_block_terminators() {
         "while c do\n x = 1;\nend",
         "repeat\n x = 1;\nuntil c",
         "fn f()\n x = 1;\nend",
-        "try\n x = 1;\ncatch e: string\n y = 2;\nend",
+        "try\n x = 1;\ncatch e: Error\n y = 2;\nend",
     ] {
         let m = parse_src(src);
         assert_eq!(m.stmts.len(), 1, "expected one statement from: {src}");

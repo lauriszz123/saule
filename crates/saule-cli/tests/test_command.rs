@@ -84,7 +84,7 @@ fn a_failure_is_reported_and_the_rest_still_run() {
         &root,
         "tests/mixed.sau",
         "fn test_fails()\n  assert(1 == 2, \"one is not two\")\nend\n\n\
-         fn test_throws()\n  throw \"boom\"\nend\n\n\
+         fn test_throws()\n  throw Error(\"boom\")\nend\n\n\
          fn test_faults()\n  local z: integer = 0\n  println(1 / z)\nend\n\n\
          fn test_passes()\n  assert(true)\nend\n",
     );
@@ -162,8 +162,8 @@ fn an_uncaught_throw_shows_its_trace_and_a_caught_one_leaves_none() {
     let file = write(
         &root,
         "t.sau",
-        "fn inner()\n  throw \"caught\"\nend\n\nfn safe()\n  try\n    inner()\n  catch e: string\n    println(e)\n  end\nend\n\n\
-         fn thrower()\n  throw \"boom\"\nend\n\nfn outer()\n  safe()\n  thrower()\n  println(\"unreachable\")\nend\n\nouter()\n",
+        "fn inner()\n  throw Error(\"caught\")\nend\n\nfn safe()\n  try\n    inner()\n  catch e: Error\n    println(e.message)\n  end\nend\n\n\
+         fn thrower()\n  throw Error(\"boom\")\nend\n\nfn outer()\n  safe()\n  thrower()\n  println(\"unreachable\")\nend\n\nouter()\n",
     );
     let out = saule(&root, &["run", file.to_str().unwrap()]);
     let shown = text(&out);

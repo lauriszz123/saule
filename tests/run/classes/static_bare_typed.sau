@@ -1,0 +1,59 @@
+-- A static field read by its bare name has the field's declared type.
+--
+-- The language reaches every member of a class by its bare name from inside
+-- that class, and `saule run` always resolved these reads. The checker gave
+-- them no type, though, so a bare static in a typed position (an annotated
+-- `local`, an index, a field write) was refused as "cannot determine the
+-- type of this expression". That held in the method body and in closures
+-- and trailing blocks inside it, public or `local` alike.
+
+class Box
+	n: integer = 0
+end
+
+class Runner
+	static fn with(f: fn(Box) -> nil) -> integer
+		local b: Box = Box()
+		f(b)
+		return b.n
+	end
+end
+
+class Holder
+	static local scales: integer[] = {10, 20, 30}
+	static shown: integer[] = {1, 2}
+	static local count: integer = 4
+
+	fn direct() -> integer
+		local a: integer[] = scales
+		local b: integer = scales[1]
+		local c: integer[] = shown
+		local d: integer = count
+		return a[1] + b + c[1] + d
+	end
+
+	fn closure() -> integer
+		local f = fn() -> integer
+			return shown[1] + count
+		end
+		return f()
+	end
+
+	fn trailing() -> integer
+		return Runner.with() do (b: Box)
+			b.n = scales[2] + count
+		end
+	end
+
+	static fn fromStatic() -> integer
+		return count + scales[3]
+	end
+end
+
+local h: Holder = Holder()
+assert(h.direct() == 25)
+assert(h.closure() == 5)
+assert(h.trailing() == 24)
+assert(Holder.fromStatic() == 34)
+
+println("bare static typed: ok")

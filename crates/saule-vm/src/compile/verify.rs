@@ -195,7 +195,9 @@ fn verify_proto(chunk: &Chunk, proto: &crate::chunk::Proto) -> Result<(), Verify
         // doc comments.
         let table: Option<(usize, usize, &str)> = match op {
             // `R[A] := R[B].map[K[C]]`
-            Op::GETMAPK => Some((ins.c() as usize, chunk.constants.len(), "constant")),
+            Op::GETMAPK | Op::GETMAPKS => {
+                Some((ins.c() as usize, chunk.constants.len(), "constant"))
+            }
             // `R[A].map[K[B]] := R[C]`
             Op::SETMAPK => Some((ins.b() as usize, chunk.constants.len(), "constant")),
             // `R[A] == K[C]`
