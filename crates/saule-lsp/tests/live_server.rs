@@ -309,8 +309,8 @@ impl Drop for Project {
     }
 }
 
-const LIB_INT: &str = "class Lib\n  static fn value() -> integer\n    return 1\n  end\nend\n";
-const LIB_STR: &str = "class Lib\n  static fn value() -> string\n    return \"x\"\n  end\nend\n";
+const LIB_INT: &str = "export class Lib\n  static fn value() -> integer\n    return 1\n  end\nend\n";
+const LIB_STR: &str = "export class Lib\n  static fn value() -> string\n    return \"x\"\n  end\nend\n";
 const MAIN: &str = "from \"lib\" import Lib\nlocal n: integer = Lib.value()\nprintln(n)\n";
 
 #[test]
@@ -363,6 +363,62 @@ fn a_change_on_disk_reaches_importers_open_or_closed() {
     project.write("lib.sau", LIB_INT);
     server.disk_event(&lib, CHANGED);
     assert!(server.errors(&main).is_empty(), "open importer");
+}
+
+/// A name asked of a file that does not export it is an error at the
+/// `import`, as it is to `saule run`. Before this was checked the editor
+/// showed nothing when a function was renamed in the file it lived in, and
+/// the first to say so was the program, when it was started.
+#[test]
+fn an_import_of_a_name_the_module_does_not_export_is_an_error() {
+    const TOOLS: &str = "export fn twice(n: integer) -> integer\n  return n * 2\nend\n";
+    const USES: &str = "from \"tools\" import twice\nprintln(twice(21))\n";
+    let project = Project::new(&[("tools.sau", TOOLS), ("main.sau", USES)]);
+    let (tools, main) = (project.path("tools.sau"), project.path("main.sau"));
+    let mut server = Server::start(Some(&project.0));
+    server.open(&main);
+    assert_eq!(server.errors(&main), Vec::<String>::new());
+
+    let missing = format!(
+        "import error: `twice` is not exported from `{}`",
+        tools.canonicalize().unwrap().display()
+    );
+
+    // Renamed on disk, by another program or a `git checkout`.
+    project.write("tools.sau", &TOOLS.replace("twice", "thrice"));
+    server.disk_event(&tools, CHANGED);
+    assert_eq!(server.errors(&main), [missing.clone()]);
+    project.write("tools.sau", TOOLS);
+    server.disk_event(&tools, CHANGED);
+    assert_eq!(server.errors(&main), Vec::<String>::new());
+
+    // Still there, and no longer exported: an edit not yet saved.
+    server.open(&tools);
+    server.change(&tools, &TOOLS.replace("export fn", "fn"));
+    assert_eq!(server.errors(&main), [missing.clone()]);
+    server.change(&tools, TOOLS);
+    assert_eq!(server.errors(&main), Vec::<String>::new());
+
+    // The error is on the line of the `import`, all of it.
+    server.change(&tools, &TOOLS.replace("twice", "thrice"));
+    let range = &server.diagnostics[&uri(&main)][0]["range"];
+    assert_eq!(range["start"], json!({"line": 0, "character": 0}));
+    assert_eq!(range["end"]["line"], 0);
+
+    // One name of several: only the missing one is reported, and what the
+    // others bind still checks.
+    server.change(
+        &tools,
+        &format!("{TOOLS}export fn half(n: integer) -> integer\n  return n / 2\nend\n"),
+    );
+    server.change(
+        &main,
+        "from \"tools\" import twice, half, quarter\nlocal s: string = half(2)\n",
+    );
+    let errors = server.errors(&main);
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    assert!(errors[0].contains("`quarter` is not exported"), "{errors:?}");
+    assert!(errors[1].contains("integer"), "{errors:?}");
 }
 
 #[test]
@@ -426,13 +482,13 @@ fn a_saule_config_change_rechecks_open_files() {
 #[test]
 fn a_change_reaches_files_that_only_import_it_indirectly() {
     let base = |ret: &str, value: &str| {
-        format!("class Base\n  fn value() -> {ret}\n    return {value}\n  end\nend\n")
+        format!("export class Base\n  fn value() -> {ret}\n    return {value}\n  end\nend\n")
     };
     let project = Project::new(&[
         ("base.sau", &base("integer", "1")),
         (
             "mid.sau",
-            "from \"base\" import Base\nclass Mid\n  static fn make() -> Base\n    return Base()\n  end\nend\n",
+            "from \"base\" import Base\nexport class Mid\n  static fn make() -> Base\n    return Base()\n  end\nend\n",
         ),
         (
             "top.sau",

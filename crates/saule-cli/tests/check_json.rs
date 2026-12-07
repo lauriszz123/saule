@@ -182,6 +182,38 @@ fn an_unresolved_import_is_phase_import() {
 /// A missing file still produces a parseable document. Without this, a harness
 /// reading stdout gets nothing to parse and cannot tell a crash from a clean
 /// run.
+/// A file that is there and does not export the name. `saule run` refuses
+/// the program over it; `check` used to pass it.
+#[test]
+fn an_import_of_a_name_the_module_does_not_export_is_phase_import() {
+    let s = Scratch::new("unexported_import");
+    s.write(
+        "tools.sau",
+        "export fn twice(n: integer) -> integer\n  return n * 2\nend\n\
+         fn hidden() -> integer\n  return 1\nend\n",
+    );
+    let clean = s.write("clean.sau", "from \"tools\" import twice\nprintln(twice(2))\n");
+    assert_eq!(check_json(&clean).json()["ok"], true);
+
+    for name in ["hidden", "thrice"] {
+        let f = s.write(
+            "bad.sau",
+            &format!("from \"tools\" import twice, {name}\nprintln(twice(2))\n"),
+        );
+        let run = check_json(&f);
+        assert_eq!(run.status, Some(1));
+        let diags = run.diagnostics();
+        assert_eq!(diags.len(), 1, "{diags:?}");
+        assert_eq!(diags[0]["phase"], "import");
+        let message = diags[0]["message"].as_str().unwrap();
+        assert!(
+            message.contains(&format!("`{name}` is not exported from")),
+            "{message}"
+        );
+        assert!(message.contains("tools.sau"), "{message}");
+    }
+}
+
 #[test]
 fn a_missing_file_still_yields_json_on_stdout() {
     let s = Scratch::new("missing");

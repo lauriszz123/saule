@@ -336,6 +336,24 @@ fn check_file(
 
     let seed = (*db.seed(&abs)).clone();
 
+    // A name asked of a file that does not export it. `run` refuses the
+    // program over this when it links the two files; here it is one more
+    // error at the `import`, and the passes below go on, since every other
+    // name the statement binds is still good.
+    for missing in &seed.unexported {
+        file.record(
+            saule_runtime::RuntimeError::ImportError {
+                message: format!(
+                    "`{}` is not exported from `{}`",
+                    missing.name, missing.from
+                ),
+                span: missing.span.clone(),
+            },
+            Phase::Import,
+            make_src(),
+        );
+    }
+
     // Semantic first — typeck reads the registries it installs. Unlike `run`,
     // both passes report their full error list, and typeck runs even when
     // semantic found something: the two families rarely mask each other and a
