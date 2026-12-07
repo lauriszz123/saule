@@ -99,6 +99,24 @@ history.
   copied out of the table first. Arithmetic and ordering on such an element
   stop at the read, as any use of a missing element as its type does (see
   Changed).
+- **An import of a name the file does not export is an error under `saule
+  check` and in the editor.** `from "shapes" import twice`, once `twice` has
+  been renamed, deleted or lost its `export`, said nothing until the program
+  was run, which is where `saule run` refuses it. It is now reported at the
+  `import`, in the same words, and the editor shows it the moment the other
+  file changes, saved or not.
+- **Completion answers with the caret inside a word.** With the caret in
+  `e.|message` or `pri|ntln` nothing was offered: the rest of the word was
+  taken for part of what had been typed. The word under the caret is now
+  what is being completed.
+- **A keyword after a dot is highlighted as the member it is.**
+  `String.match(s, p)` and `range.end` were coloured as a `match` and an
+  `end`, in the editors' grammar and in the playground. `self.super(...)`
+  keeps its colour.
+- **`a < b and c > (d)` is highlighted as two comparisons**, as the parser
+  reads it, and not as a call with type arguments.
+- **A float with an exponent is one number in the playground.** `1.5e-3`
+  was a number, a name, an operator and a number.
 
 ## 26.34
 

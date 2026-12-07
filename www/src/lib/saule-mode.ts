@@ -51,10 +51,13 @@ const PRIMITIVES = new Set([
  * `filter<integer>(nums)` from `a < b`; one level of nesting covers
  * `filter<table<integer>>(xs)`. The genuinely ambiguous `a < b, c > (d)`
  * matches here too — the real parser settles that with a speculative parse
- * (`Parser::try_eat_generic_call_args`), which a regex cannot do.
+ * (`Parser::try_eat_generic_call_args`), which a regex cannot do. What it can
+ * do is refuse a window with `and`, `or` or `not` in it: those are an
+ * expression's words and never a type's, so `a < b and c > (d)` stays two
+ * comparisons, as it is to the parser.
  */
 const TYPE_ARG_CALL =
-	/^[ \t]*<(?:[A-Za-z0-9_,?()\t ]|->)*(?:<(?:[A-Za-z0-9_,?()\t ]|->)*>(?:[A-Za-z0-9_,?()\t ]|->)*)*>[ \t]*\(/;
+	/^[ \t]*<(?![^>\n]*\b(?:and|or|not)\b)(?:[A-Za-z0-9_,?()\t ]|->)*(?:<(?:[A-Za-z0-9_,?()\t ]|->)*>(?:[A-Za-z0-9_,?()\t ]|->)*)*>[ \t]*\(/;
 
 interface State {
 	/** True while inside a `--[[ … ]]` block comment. */
@@ -73,6 +76,14 @@ interface State {
 	 * follows is defining a function rather than calling one.
 	 */
 	afterFn: boolean;
+	/**
+	 * True when the token just read was a `.` or a `?.` and nothing, not even
+	 * a space, has come since. The word that follows is then a member's name
+	 * whatever it spells: `String.match(s, p)` calls a function and starts no
+	 * `match`, and `range.end` closes nothing. The parser reads it the same
+	 * way (`Parser::member_name`).
+	 */
+	afterDot: boolean;
 }
 
 const sauleStream = StreamLanguage.define<State>({
@@ -83,6 +94,7 @@ const sauleStream = StreamLanguage.define<State>({
 		angleDepth: 0,
 		expectTypeArgs: false,
 		afterFn: false,
+		afterDot: false,
 	}),
 
 	token(stream: StringStream, state: State): string | null {
@@ -91,6 +103,7 @@ const sauleStream = StreamLanguage.define<State>({
 		if (stream.sol()) {
 			state.angleDepth = 0;
 			state.expectTypeArgs = false;
+			state.afterDot = false;
 		}
 
 		// Block comments span lines, so they're the first thing to resolve.
@@ -100,7 +113,12 @@ const sauleStream = StreamLanguage.define<State>({
 			return 'comment';
 		}
 
-		if (stream.eatSpace()) return null;
+		if (stream.eatSpace()) {
+			state.afterDot = false;
+			return null;
+		}
+		const afterDot = state.afterDot;
+		state.afterDot = false;
 
 		// Read and clear in one go: only the token immediately after `fn` is a
 		// declaration name, and every branch below counts as that next token.
@@ -142,8 +160,8 @@ const sauleStream = StreamLanguage.define<State>({
 		//
 		// Hex and binary first: their digits include `f`, so `0xFF_80f` has to
 		// be claimed here before the float suffix below can take the `f`.
-		// There is no octal form and no exponent notation, and `_` separates
-		// digits only inside these two prefixes — in decimal, `1_000` is `1`
+		// There is no octal form, and `_` separates digits only inside these
+		// two prefixes — in decimal, `1_000` is `1`
 		// followed by the identifier `_000`.
 		if (stream.match(/^0[xX][0-9a-fA-F_]+/) || stream.match(/^0[bB][01_]+/)) {
 			return 'number';
@@ -156,16 +174,32 @@ const sauleStream = StreamLanguage.define<State>({
 		// The `f`/`F` suffix forces a float, and only counts as a suffix when
 		// no identifier character follows it, so `2f` is `2.0` but `2foo` is
 		// `2` then `foo`.
-		if (stream.match(/^(?:\d+\.\d+|\.\d+)(?:[fF](?![A-Za-z0-9_]))?/)) {
+		//
+		// An exponent makes a float as well, with or without a fraction:
+		// `1e9`, `1.5e-3`, `6E+23`. It needs a digit after the `e` and its
+		// sign, or the `e` is the start of a name.
+		if (stream.match(/^(?:\d+\.\d+|\.\d+)(?:[eE][+-]?\d+)?(?:[fF](?![A-Za-z0-9_]))?/)) {
 			return 'number';
 		}
-		if (stream.match(/^\d+(?:[fF](?![A-Za-z0-9_]))?/)) {
+		if (stream.match(/^\d+(?:[eE][+-]?\d+)?(?:[fF](?![A-Za-z0-9_]))?/)) {
 			return 'number';
 		}
 
 		// Identifiers and keywords.
 		if (stream.match(/^[A-Za-z_][A-Za-z0-9_]*/)) {
 			const word = stream.current();
+
+			// A member's name, whatever it spells. `super` is the exception:
+			// `self.super(...)` is the parent's constructor, not a field.
+			if (afterDot && word !== 'super') {
+				if (/^[A-Z]/.test(word)) return 'typeName';
+				if (stream.match(/^\s*\(/, false)) return 'variableName.function';
+				if (stream.match(TYPE_ARG_CALL, false)) {
+					state.expectTypeArgs = true;
+					return 'variableName.function';
+				}
+				return 'variableName';
+			}
 
 			if (CONTROL.has(word)) return 'keyword';
 			if (DECLARATION.has(word)) {
@@ -236,11 +270,16 @@ const sauleStream = StreamLanguage.define<State>({
 			stream.match(
 				/^(\.\.\.|\.\.=|<<=|>>=|==|!=|<=|>=|=>|->|\?\?|\?\.|\.\.|<<|>>|[+\-*/%^&|]=)/,
 			)
-		)
+		) {
+			state.afterDot = stream.current() === '?.';
 			return 'operator';
+		}
 		if (stream.match(/^[+\-*/%^=<>#!?&|~]/)) return 'operator';
 		if (stream.match(/^[(){}[\]]/)) return 'bracket';
-		if (stream.match(/^[,;:.]/)) return 'punctuation';
+		if (stream.match(/^[,;:.]/)) {
+			state.afterDot = stream.current() === '.';
+			return 'punctuation';
+		}
 
 		stream.next();
 		return null;

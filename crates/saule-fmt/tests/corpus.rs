@@ -1350,3 +1350,41 @@ fn a_type_test_keeps_the_grouping_its_precedence_requires() {
         assert_eq!(format_with_source(&once), once, "second pass of {src:?}");
     }
 }
+
+/// `grammar/conformance/indent.sau` is the program the three editor plugins
+/// check their indentation against: each computes where every line of it
+/// should start and compares with where the line is written. That is only a
+/// test of anything if the file is laid out the way this formatter lays it
+/// out, so it has to come back from the formatter unchanged.
+///
+/// The plugins carry copies (saule-vscode `test/fixtures/`, saule-intellij
+/// `src/test/resources/`, saule-nvim `tests/fixtures/`). After changing this
+/// file, or the formatter in a way that moves a line of it, copy it there.
+#[test]
+fn the_editors_indent_fixture_is_laid_out_by_this_formatter() {
+    let path = workspace_root().join("grammar/conformance/indent.sau");
+    let source = fs::read_to_string(&path).expect("grammar/conformance/indent.sau is there");
+    assert!(!source.contains('\r'), "indent.sau is kept with LF line endings");
+    let formatted = format_with_comments(&source).expect("the fixture parses");
+    assert!(
+        formatted == source,
+        "grammar/conformance/indent.sau is not what the formatter prints for it.\n\
+         The editor plugins indent by this file: reformat it with `saule fmt -w`,\n\
+         read the result, and copy it into their test fixtures.\n\n{}",
+        first_difference(&source, &formatted)
+    );
+}
+
+/// The first line two texts disagree on, for a failure a person can read.
+fn first_difference(written: &str, formatted: &str) -> String {
+    for (i, (a, b)) in written.lines().zip(formatted.lines()).enumerate() {
+        if a != b {
+            return format!("line {}:\n  written:   {a}\n  formatted: {b}", i + 1);
+        }
+    }
+    format!(
+        "{} lines written, {} formatted",
+        written.lines().count(),
+        formatted.lines().count()
+    )
+}
