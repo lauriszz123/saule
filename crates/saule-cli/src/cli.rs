@@ -216,6 +216,7 @@ pub(crate) struct DisasmArgs {
 Type-check a project or a source file without running it.
 
   saule check                the project in the current directory
+  saule run -                the contents of stdin
   saule check <dir>          the project rooted at <dir>
   saule check <file.sau>     that file, on its own
 
@@ -270,6 +271,7 @@ Run a project or a single source file.
   saule run <dir>            the project rooted at <dir>
   saule run <file.sau>       that file, on its own
   saule run <file> a b       that file, with Os.args() = [\"a\", \"b\"]
+  saule run -                the contents of stdin
   saule run -- a b           the current project, with Os.args() = [\"a\", \"b\"]
   saule run <file> -- -v     that file, with a script argument starting `-`
   saule run <built> a -v     a program `saule build` made: all that follows is its own
