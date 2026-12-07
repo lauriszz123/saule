@@ -4,6 +4,13 @@ Newest first. Releases not listed here had no notes written for them; see
 [GitHub Releases](https://github.com/lauriszz123/saule/releases) and the commit
 history.
 
+## Unreleased
+
+### Fixed
+
+- A top-level function can be assigned to a local with an explicit matching
+  function type.
+
 ## 26.35
 
 ### Added

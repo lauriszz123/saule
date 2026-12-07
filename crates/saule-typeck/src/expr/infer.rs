@@ -45,12 +45,23 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
         // scope misses — a local of the same name shadows it.
         // A static field is reachable by its bare name from any method of its
         // class, closures inside those methods included, so a name nothing
-        // closer declares is tried there last.
+        // closer declares is tried there before looking up a top-level function.
         Expr::Ident(n) => scope
             .lookup(n)
             .cloned()
             .or_else(|| crate::vars::lookup(n))
-            .or_else(|| bare_static_field(n)),
+            .or_else(|| bare_static_field(n))
+            .or_else(|| {
+                let info = funcs::lookup(n)?;
+                // A plain function type cannot express generic or variadic parameters.
+                if !info.type_params.is_empty() || info.variadic {
+                    return None;
+                }
+                Some(Type::Function {
+                    params: info.params.into_iter().map(|p| p.ty).collect(),
+                    ret: Box::new(info.return_ty?),
+                })
+            }),
         Expr::Self_ => current_class().map(Type::Named),
         // `x as T` produces `T?` whenever the cast can fail — a type test
         // that finds the wrong type, or a parse that finds no number —

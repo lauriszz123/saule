@@ -341,13 +341,11 @@ local pending: string? = nil   -- ok — `string?` means "string or nil"
 A function value's type is its **signature**: the types it is called with and the type it hands back. There is no bare `function` type — a slot that holds a callable has to say which calls are legal against it.
 
 ```luau
-fn advance(dt: float)
+fn advance(dt: float) -> nil
   println("tick " .. dt)
 end
 
-local onTick: fn(float) -> nil = fn(dt: float)
-  advance(dt)
-end
+local onTick: fn(float) -> nil = advance
 
 local compare: fn(integer, integer) -> boolean = (a, b) => a < b
 
