@@ -119,6 +119,36 @@ impl Vm {
 
     // ---- typed operand reads -------------------------------------------
 
+    /// Whether `R[l]` equals `R[r]` (`None`: an immediate), for a typed
+    /// equality one of whose operands is not a `want`.
+    ///
+    /// A missing table element is `nil` under a proved element type (see
+    /// [`nil_operand`]), and `nil` equals only `nil`: what `EQV` answers.
+    /// Anything else that is not a `want` is an error.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn equal_with_nil(
+        &self,
+        l: usize,
+        r: Option<usize>,
+        want: &str,
+        proto: &Proto,
+        here: u32,
+    ) -> Result<bool, RuntimeError> {
+        let fits = |v: &Value| match want {
+            "integer" => matches!(v, Value::Int(_) | Value::Nil),
+            _ => matches!(v, Value::Float(_) | Value::Nil),
+        };
+        for i in std::iter::once(l).chain(r) {
+            if !fits(self.reg(i)) {
+                return Err(operand_err(self.reg(i), want, proto, here));
+            }
+        }
+        // Reached with a `nil` on one side at least, so against an
+        // immediate the answer is no.
+        Ok(r.is_some_and(|r| *self.reg(l) == *self.reg(r)))
+    }
+
     /// Marked `#[inline]` so the error half never materialises on the hot
     /// path. `RuntimeError` is 64 bytes, so out of line these return ~72-byte
     /// `Result`s by value for what is, on the path that actually runs, one
@@ -291,6 +321,9 @@ impl Vm {
 /// [`operand_err`] for one link of a field path, at that link's span.
 #[cold]
 fn path_operand_err(got: &Value, link: &PathLink, proto: &Proto) -> RuntimeError {
+    if matches!(got, Value::Nil) {
+        return nil_operand("instance", link.span());
+    }
     RuntimeError::Internal {
         message: format!(
             "internal: typed opcode in `{}` expected `instance` but the register held `{}` — \
@@ -302,7 +335,48 @@ fn path_operand_err(got: &Value, link: &PathLink, proto: &Proto) -> RuntimeError
     }
 }
 
+/// A `nil` where an operand of type `want` belongs.
+///
+/// The checker gives `t[k]` the element type, not its nullable form, and a
+/// key the table does not have reads as `nil` (LANGUAGE.md, "Tables"). So a
+/// register proved `integer` can hold `nil` in a correct chunk, here or
+/// after any number of copies, and using it is a mistake in the program.
+#[cold]
+#[inline(never)]
+fn nil_operand(want: &str, span: std::ops::Range<usize>) -> RuntimeError {
+    let article = if want.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
+    RuntimeError::fault(
+        format!("expected {article} `{want}`, found `nil`"),
+        "a value used here is `nil`",
+        span,
+    )
+    .with_help(
+        "a key or index a table does not have reads as `nil`; test for it with `== nil`, or give a default with `??`",
+    )
+}
+
 // ---- free helpers ------------------------------------------------------
+
+/// `t[key]` read as the element type, and `t` has nothing there.
+///
+/// The key is shown as it would be written, so the message reads as the
+/// expression does: `no element at 10`, `no element at "name"`.
+#[cold]
+#[inline(never)]
+pub(crate) fn missing_element(key: &Value, proto: &Proto, here: u32) -> RuntimeError {
+    let key = match key {
+        Value::Str(s) => format!("{:?}", s.to_string()),
+        other => other.to_display_string(),
+    };
+    RuntimeError::MissingElement {
+        key,
+        span: proto.span_at(here),
+    }
+}
 
 pub(crate) fn field_slot_err(slot: usize, have: usize, proto: &Proto, here: u32) -> RuntimeError {
     RuntimeError::Internal {
@@ -333,7 +407,14 @@ pub(crate) unsafe fn put(at: *mut Value, v: Value) {
     }
 }
 
+/// A typed opcode found `got` where it reads a `want`.
+///
+/// For `nil` that is the program's doing, see [`nil_operand`]; for any
+/// other value the compiler and the checker disagree.
 pub(crate) fn operand_err(got: &Value, want: &str, proto: &Proto, here: u32) -> RuntimeError {
+    if matches!(got, Value::Nil) {
+        return nil_operand(want, proto.span_at(here));
+    }
     RuntimeError::Internal {
         message: format!(
             "internal: typed opcode in `{}` expected `{want}` but the register held `{}` — \
@@ -585,11 +666,12 @@ impl Vm {
                 }
             }
             Op::SETFIDX => self.field_index_set(base, ins, proto, here),
-            _ => self.field_index_get(base, ins, proto, here, op == Op::GETFIDXU),
+            _ => self.field_index_get(base, ins, proto, here, op),
         }
     }
 
-    /// `GETFIDX` and, with `unwrap`, `GETFIDXU`: `R[A] := R[0].field[B][R[C]]`.
+    /// `GETFIDX`, and `GETFIDXU` and `GETFIDXS`, which a `nil` element fails:
+    /// `R[A] := R[0].field[B][R[C]]`.
     ///
     /// What `GETF` and `GETIDX` (or `GETIDXU`) do one after the other, with
     /// each one's own failure, and the table read where it lies in the
@@ -601,8 +683,9 @@ impl Vm {
         ins: Instruction,
         proto: &Proto,
         here: u32,
-        unwrap: bool,
+        op: crate::op::Op,
     ) -> bool {
+        use crate::op::Op;
         let read = || -> Result<Value, RuntimeError> {
             let Value::Instance(inst) = self.reg(base) else {
                 return Err(operand_err(self.reg(base), "instance", proto, here));
@@ -624,10 +707,16 @@ impl Vm {
                 },
                 _ => t.get(key),
             };
-            if unwrap && matches!(v, Value::Nil) {
-                return Err(RuntimeError::ForceUnwrapNil {
-                    span: proto.span_at(here),
-                });
+            if matches!(v, Value::Nil) {
+                match op {
+                    Op::GETFIDXU => {
+                        return Err(RuntimeError::ForceUnwrapNil {
+                            span: proto.span_at(here),
+                        });
+                    }
+                    Op::GETFIDXS => return Err(missing_element(key, proto, here)),
+                    _ => {}
+                }
             }
             Ok(v)
         };

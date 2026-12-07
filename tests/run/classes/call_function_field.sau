@@ -1,0 +1,49 @@
+-- Calling a function stored in a field: `self.make()`, `holder.make()`.
+--
+-- The call has the field's declared return type, with a generic receiver's
+-- type arguments filled in. It used to infer as no type at all, so
+-- `local t: Thing = self.make()` was refused as "cannot determine the type
+-- of this expression" while `local f = self.make; f()` was fine.
+
+class Thing
+	x: float = 1.0
+end
+
+class Plain
+	make: fn() -> Thing
+
+	fn init(make: fn() -> Thing)
+		self.make = make
+	end
+
+	fn stored() -> Thing
+		local t: Thing = self.make()
+		return t
+	end
+end
+
+class Holder<T>
+	make: fn() -> T
+
+	fn init(make: fn() -> T)
+		self.make = make
+	end
+
+	fn stored() -> T
+		local t: T = self.make()
+		return t
+	end
+end
+
+class Main
+	static fn main()
+		local plain: Plain = Plain(() => Thing())
+		local direct: Thing = plain.make()
+		println(direct.x)
+		println(plain.stored().x)
+
+		local holder: Holder<Thing> = Holder(() => Thing())
+		local outside: Thing = holder.make()
+		println(outside.x .. " " .. holder.stored().x)
+	end
+end

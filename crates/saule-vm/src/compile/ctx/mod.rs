@@ -234,6 +234,13 @@ pub struct Compiler<'a> {
     /// sub-expression up front, pins it here by `NodeId` (unique within a
     /// module), and unpins it once the statement is compiled.
     pub pinned: HashMap<saule_ast::NodeId, u16>,
+    /// The type parameters in scope for the body being compiled, each with
+    /// the class or interface it is bounded by: `(param, bound)`, innermost
+    /// last. A `T: Point` receiver is a `Point` for every choice of `T`,
+    /// since a subclass keeps its parent's field and vtable slots, so
+    /// [`Compiler::class_of_expr`] reads it as one. That is what lets `==`
+    /// on a `T: Point` reach `Point`'s `OpEq` instead of comparing identity.
+    pub type_bounds: Vec<(String, String)>,
     /// The prelude, consulted at *compile* time to turn `print` into the
     /// actual `NativeFn` value a `CALLNAT` constant points at.
     prelude: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<saule_runtime::Prelude>>>>,
@@ -269,6 +276,7 @@ impl<'a> Compiler<'a> {
             native_imports: HashMap::new(),
             callee_params: HashMap::new(),
             pinned: HashMap::new(),
+            type_bounds: Vec::new(),
             prelude: std::cell::RefCell::new(None),
         }
     }

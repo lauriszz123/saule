@@ -505,6 +505,11 @@ pub(crate) fn check_native_args(
         };
         // Substitute any already-bound type params before checking.
         let expected = substitute(&expected_raw, &subst, type_params);
+        // A parameter that takes `nil` takes a missing element, and an
+        // `any` one takes whatever it is handed: `println(t[k])`.
+        if is_nullable(&expected) || is_any(&expected) {
+            crate::table::allow_nil(value_expr);
+        }
         let Some(found_ty) = infer_arg(value_expr, &expected, scope) else {
             // Even without an inferred type, try to refine the substitution
             // from sibling args downstream — but we have nothing to do here.
@@ -676,6 +681,10 @@ pub(crate) fn check_user_method_args(
             continue;
         }
         let expected = substitute(&fresh.rename(&p.ty), &subst, type_params);
+        // As for a native: `nil` goes where the parameter takes it.
+        if is_nullable(&expected) || is_any(&expected) {
+            crate::table::allow_nil(value_expr);
+        }
         if is_any(&expected) {
             continue;
         }
@@ -1244,6 +1253,10 @@ pub(crate) fn report_if_user_function_arity(
             continue;
         };
         let expected = substitute(&fresh.rename(&p.ty), &subst, type_params);
+        // As for a native: `nil` goes where the parameter takes it.
+        if is_nullable(&expected) || is_any(&expected) {
+            crate::table::allow_nil(value_expr);
+        }
         if is_any(&expected) {
             continue;
         }

@@ -751,16 +751,42 @@ mod tables {
         assert_int("#{1,2,3,4,5}", 5);
     }
     #[test]
-    fn out_of_bounds_index_returns_nil() {
-        assert_nil("local t = {1,2,3}\nt[99]");
+    fn out_of_bounds_index_is_an_error_at_the_read() {
+        // The read has the element type, so it has to find an element.
+        for index in ["99", "0", "-1"] {
+            let src = format!("local t = {{1,2,3}}\nt[{index}]");
+            let err = eval(&src).expect_err("a read of a missing element");
+            let said = format!("{err:?}");
+            assert!(said.contains("MissingElement"), "{src}: {said}");
+        }
     }
     #[test]
-    fn zero_index_returns_nil() {
-        assert_nil("local t = {1,2,3}\nt[0]");
+    fn out_of_bounds_index_is_nil_where_nil_is_an_answer() {
+        assert_int("local t = {1,2,3}\nt[99] ?? -1", -1);
+        assert_int("local t = {1,2,3}\nt[0] ?? -1", -1);
+        assert_int("local t = {1,2,3}\nt[-1] ?? -1", -1);
+        assert_nil("local t = {1,2,3}\nlocal v: integer? = t[99]\nv");
     }
     #[test]
-    fn negative_index_returns_nil() {
-        assert_nil("local t = {1,2,3}\nt[-1]");
+    fn a_runtime_error_is_caught_as_a_runtime_error() {
+        let src = r#"
+            local t = {1, 2, 3}
+            local said: string = "none"
+            class Mine extends Error
+            end
+            try
+                local n: integer = t[99]
+            catch e: Mine
+                said = "mine"
+            catch e: RuntimeError
+                said = e.message
+            end
+            said
+        "#;
+        match eval(src).expect("caught") {
+            Value::Str(s) => assert_eq!(s.to_string(), "the table has no element at 99"),
+            other => panic!("expected a string, got {other:?}"),
+        }
     }
     #[test]
     fn index_assignment_updates_element() {
@@ -1422,13 +1448,13 @@ mod error_handling {
     use super::*;
 
     #[test]
-    fn try_catches_thrown_string() {
+    fn try_catches_a_thrown_error() {
         let src = r#"
             local caught: string = ""
             try
-                throw "boom"
-            catch e: string
-                caught = e
+                throw Error("boom")
+            catch e: Error
+                caught = e.message
             end
             caught
         "#;
@@ -1440,7 +1466,7 @@ mod error_handling {
             local x: integer = 0
             try
                 x = 42
-            catch e: string
+            catch e: Error
                 x = -1
             end
             x
@@ -1453,12 +1479,12 @@ mod error_handling {
             local outer: string = "none"
             try
                 try
-                    throw "inner"
-                catch e: string
-                    throw "wrapped: " .. e
+                    throw Error("inner")
+                catch e: Error
+                    throw Error("wrapped: " .. e.message)
                 end
-            catch e: string
-                outer = e
+            catch e: Error
+                outer = e.message
             end
             outer
         "#;
@@ -1466,19 +1492,19 @@ mod error_handling {
     }
     #[test]
     fn uncaught_throw_bubbles_as_error() {
-        assert_errs(r#"throw "kaboom""#);
+        assert_errs(r#"throw Error("kaboom")"#);
     }
     #[test]
     fn throw_from_inside_function_caught_outside() {
         let src = r#"
             fn bad()
-                throw "no good"
+                throw Error("no good")
             end
             local msg: string = ""
             try
                 bad()
-            catch e: string
-                msg = e
+            catch e: Error
+                msg = e.message
             end
             msg
         "#;

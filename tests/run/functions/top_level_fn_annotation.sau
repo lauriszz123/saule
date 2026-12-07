@@ -1,0 +1,19 @@
+-- A top-level function fits a matching function annotation, and a local
+-- of the same name still takes precedence.
+
+fn identity_integer(value: integer) -> integer
+    return value
+end
+
+local inferred = identity_integer
+local annotated: fn(integer) -> integer = identity_integer
+assert(inferred(1) == 1)
+assert(annotated(2) == 2)
+
+fn check_shadowing()
+    local identity_integer = "local"
+    local shadow: string = identity_integer
+    assert(shadow == "local")
+end
+
+check_shadowing()

@@ -4,7 +4,7 @@
 # This is how the site is published. There is no CI path: the repository has no
 # GitHub Actions workflows, and CircleCI checks the site (samples compile,
 # generated docs are in sync, Astro builds) without publishing it — see
-# CIRCLECI.md. The local machine does the building, and `gh-pages` is the result.
+# docs/internal/CIRCLECI.md. The local machine does the building, and `gh-pages` is the result.
 #
 # Usage:
 #   www/scripts/deploy-gh-pages.sh            # build, commit, and push

@@ -152,18 +152,19 @@ println(gen.status())          -- dead
 
 
 Why the coroutine failed, or `nil` if it has not. For an uncaught `throw` it
-is the thrown value; for any other failure, the runtime error's message.
+is the error as it prints, its class and its message; for any other failure,
+the runtime error's message.
 
 ```saule
 local gen: Coroutine<integer> = Coroutine.create(fn(co)
     co.yield(1)
-    throw "out of data"
+    throw Error("out of data")
 end)
 
 gen.resume()                   -- 1
 println(gen.resume() == nil)   -- true: it failed
 println(gen.status())          -- dead
-println(gen.error() ?? "")     -- out of data
+println(gen.error() ?? "")     -- Error: out of data
 ```
 
 

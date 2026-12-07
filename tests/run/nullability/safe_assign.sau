@@ -1,0 +1,64 @@
+-- `a?.b = v` and `a?[i] = v`, plain and compound.
+--
+-- Nothing happens when the receiver is nil, and the value is not evaluated
+-- either: the rule a `?.` read keeps for everything to its right. The
+-- receiver itself is evaluated once. `saule check` accepted all of these
+-- while the compiler refused them with "cannot compile assignment to this
+-- target".
+
+class Inner
+	n: integer = 0
+end
+
+class Point
+	n: integer = 0
+	inner: Inner? = nil
+end
+
+class Counter
+	static calls: integer = 0
+	static values: integer = 0
+
+	static fn point(p: Point?) -> Point?
+		Counter.calls += 1
+		return p
+	end
+
+	static fn value(v: integer) -> integer
+		Counter.values += 1
+		return v
+	end
+end
+
+class Main
+	static fn main()
+		local p: Point? = Point()
+		local none: Point? = nil
+		local t: integer[]? = {10, 20}
+		local noTable: integer[]? = nil
+
+		p?.n = 5
+		none?.n = Counter.value(9)
+		println("member: " .. p!.n .. " values evaluated " .. Counter.values)
+
+		p?.n += 2
+		none?.n += Counter.value(1)
+		println("compound member: " .. p!.n .. " values evaluated " .. Counter.values)
+
+		t?[1] = 11
+		t?[2] += 5
+		noTable?[1] = Counter.value(3)
+		noTable?[1] += Counter.value(3)
+		println("index: " .. t![1] .. " " .. t![2] .. " values evaluated " .. Counter.values)
+
+		p!.inner = Inner()
+		p?.inner?.n = 7
+		none?.inner?.n = 8
+		println("chain: " .. p!.inner!.n)
+
+		Counter.point(p)?.n = 40
+		Counter.point(p)?.n += 2
+		Counter.point(none)?.n = Counter.value(1)
+		println("calls: receiver " .. Counter.calls .. " values " .. Counter.values .. " n=" .. p!.n)
+	end
+end

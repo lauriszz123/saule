@@ -52,8 +52,20 @@ pub(crate) fn parse_tolerant(src: &str, prior: Option<&PriorShape>) -> Option<Mo
     Some(crate::syntax::tolerant_with_prior(src, prior))
 }
 
-/// Replace the partial identifier under the caret with [`SENTINEL`],
-/// returning the patched source and the text the user had typed.
+/// Replace the identifier under the caret with [`SENTINEL`], returning the
+/// patched source and the text the user had typed.
+///
+/// The whole identifier goes, the part after the caret too. With the caret
+/// in `e.|message`, or in `pri|ntln`, what is being completed is that word,
+/// and an editor that accepts an item writes it over the word. Leaving the
+/// rest in place glued it to the sentinel, which made a name that is not the
+/// sentinel: the walk found nothing to answer, and a completion asked for
+/// anywhere but the end of a word came back empty.
+///
+/// A keyword with the caret before its first letter is not under the caret,
+/// it is what comes next (`|end`, with a name about to be typed on that
+/// line), and removing it would take a block's close with it. It stays, a
+/// space apart from the sentinel.
 pub(crate) fn splice_sentinel(source: &str, offset: usize) -> Option<(String, String)> {
     let before = source.get(..offset)?;
     let start = before
@@ -67,7 +79,16 @@ pub(crate) fn splice_sentinel(source: &str, offset: usize) -> Option<(String, St
     let mut patched = String::with_capacity(source.len() + SENTINEL.len());
     patched.push_str(&source[..start]);
     patched.push_str(SENTINEL);
-    patched.push_str(&source[offset..]);
+    let after = &source[offset..];
+    let rest = after
+        .find(|c: char| !(c == '_' || c.is_alphanumeric()))
+        .unwrap_or(after.len());
+    if prefix.is_empty() && saule_lexer::KEYWORDS.contains(&&after[..rest]) {
+        patched.push(' ');
+        patched.push_str(after);
+    } else {
+        patched.push_str(&after[rest..]);
+    }
     Some((patched, prefix))
 }
 

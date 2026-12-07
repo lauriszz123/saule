@@ -213,10 +213,17 @@ fn opcode_numbering_is_stable() {
     assert_eq!(Op::ISNILP as u8, 139);
     assert_eq!(Op::ISREADY as u8, 140);
     assert_eq!(Op::SWITCHTAG as u8, 141);
+    // The statics past an 8-bit class or slot, as one block.
+    assert_eq!(Op::GETSTATX as u8, 142);
+    assert_eq!(Op::SETSTATX as u8, 143);
+    // The reads that fail on an element that is not there, as one block.
+    assert_eq!(Op::GETIDXS as u8, 144);
+    assert_eq!(Op::GETMAPKS as u8, 145);
+    assert_eq!(Op::GETFIDXS as u8, 146);
     assert_eq!(
         Op::ALL.last().copied(),
-        Some(Op::SWITCHTAG),
-        "a new opcode was appended after SWITCHTAG — extend this assertion rather than \
+        Some(Op::GETFIDXS),
+        "a new opcode was appended after GETFIDXS — extend this assertion rather than \
          inserting one in the middle"
     );
 }

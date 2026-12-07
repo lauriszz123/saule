@@ -71,6 +71,19 @@ pub(crate) fn render_stdlib_entry(entry: &StdlibEntry) -> String {
     s
 }
 
+/// The `---` blocks of the classes the language has built in, `Error` and
+/// `RuntimeError`, by qualified name: `Error`, `Error.message`, `Error.init`.
+///
+/// They are declared in Saule source inside the runtime, and that source is
+/// the one place they are documented for a hover: there is no file to open.
+pub(crate) fn builtin_class_docs() -> &'static saule_docs::DocIndex {
+    static DOCS: std::sync::OnceLock<saule_docs::DocIndex> = std::sync::OnceLock::new();
+    DOCS.get_or_init(|| {
+        let module = saule_runtime::stdlib::errors::module();
+        saule_docs::collect(&module, saule_runtime::stdlib::errors::SOURCE)
+    })
+}
+
 /// The card for a stdlib module name — hovering the `String` in
 /// `String.match`.
 ///

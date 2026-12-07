@@ -1,0 +1,63 @@
+-- A bounded `T` is a subtype of its bound, so a `T` value fits wherever the
+-- bound fits: passed, returned, stored, or returned from a closure.
+--
+-- Passing one already worked; returning or storing one was refused with
+-- "return value of type `T` is incompatible with declared return type", so
+-- `<T: Instance>` code could hand a `T` to an `Instance` parameter but not
+-- give one back.
+
+class Instance
+	x: float = 0.0
+end
+
+class Thing extends Instance
+end
+
+fn takes(i: Instance) -> float
+	return i.x
+end
+
+fn asInstance<T: Instance>(value: T) -> Instance
+	return value
+end
+
+class Holder<T: Instance>
+	make: fn() -> T
+
+	fn init(make: fn() -> T)
+		self.make = make
+	end
+
+	fn passed() -> float
+		return takes(self.make())
+	end
+
+	fn returned() -> Instance
+		return self.make()
+	end
+
+	fn stored() -> Instance
+		local i: Instance = self.make()
+		return i
+	end
+
+	fn wrapped() -> fn() -> Instance
+		local make = self.make
+		return fn() -> Instance
+			return make()
+		end
+	end
+end
+
+class Main
+	static fn main()
+		local made: Thing = Thing()
+		made.x = 2.5
+		local h: Holder<Thing> = Holder(() => made)
+		println(h.passed())
+		println(h.returned().x)
+		println(h.stored().x)
+		println(h.wrapped()().x)
+		println(asInstance(made).x)
+	end
+end

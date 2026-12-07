@@ -1,0 +1,22 @@
+-- What is thrown is an `Error`, and an error carries whatever its class
+-- declares: the `catch` reads the fields back off `e`.
+class ExitCode extends Error
+	code: integer
+
+	fn init(code: integer)
+		self.super("exit " .. code)
+		self.code = code
+	end
+end
+
+class Main
+	static fn main()
+		try
+			throw ExitCode(42)
+		catch e: ExitCode
+			assert(e.code == 42)
+			assert(e.message == "exit 42")
+			println("caught code " .. e.code)
+		end
+	end
+end

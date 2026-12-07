@@ -49,3 +49,6 @@ www/src/lib/saule_wasm/
 # snapshot/restore only covers the example dir, so these are left behind on
 # every run; `todo.json` was committed that way once already.
 /todo.json
+
+# macOS Finder metadata
+.DS_Store

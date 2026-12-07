@@ -27,6 +27,7 @@ use crate::value::{NativeFn, Value};
 pub mod bytes;
 pub mod core;
 pub mod coroutine;
+pub mod errors;
 pub mod io;
 #[cfg(any(unix, windows))]
 pub mod ipc;
@@ -73,6 +74,7 @@ pub fn register_builtin_packages() {
     register(&project::PROJECT_PACKAGE);
     register(&version::VERSION_PACKAGE);
     register(&coroutine::COROUTINE_PACKAGE);
+    register(&errors::ERRORS_PACKAGE);
     #[cfg(any(unix, windows))]
     register(&ipc::IPC_PACKAGE);
     #[cfg(any(unix, windows))]

@@ -1,0 +1,155 @@
+-- A table read answers `nil` for a key the table does not have wherever a
+-- `nil` is an answer: under `??`, `!=` and `==`, `?.` and `?[`, `not`, a
+-- condition, `is`, a `match` with an arm for `nil`, a nullable slot (a
+-- local, a field, a parameter, a return type, an element), and a parameter
+-- of type `any`. None of these may stop the program. The reads that must
+-- find an element are in `tests/errors/tables/missing_element_*.sau`.
+
+class Point
+	x: integer
+
+	fn init(x: integer)
+		self.x = x
+	end
+end
+
+class Holder
+	items: table<integer>
+	last: integer?
+
+	fn init()
+		self.items = {10, 20}
+		self.last = nil
+	end
+
+	-- `self.items[i]`, the read out of a field where it lies
+	fn at(i: integer) -> integer?
+		return self.items[i]
+	end
+
+	fn orZero(i: integer) -> integer
+		return self.items[i] ?? 0
+	end
+
+	fn has(i: integer) -> boolean
+		return self.items[i] != nil
+	end
+
+	fn keep(i: integer)
+		self.last = self.items[i]
+	end
+end
+
+class Main
+	static fn maybe(t: table<string, integer>, k: string) -> integer?
+		return t[k]
+	end
+
+	static fn pair(t: table<string, integer>) -> (integer?, integer?)
+		return t["a"], t["zz"]
+	end
+
+	static fn takes(n: integer?) -> string
+		return tostring(n ?? -1)
+	end
+
+	static fn main()
+		local ages: table<string, integer> = {a: 1}
+		local xs: table<integer> = {1, 2, 3}
+		local points: table<string, Point> = {origin: Point(0)}
+		local seen: table<string, boolean> = {yes: true}
+		local cfg: table<string, string> = {host: "localhost"}
+
+		-- `??`
+		assert((ages["zz"] ?? -1) == -1)
+		assert((xs[10] ?? 0) == 0)
+		assert((cfg.port ?? "80") == "80")
+
+		-- `==` and `!=`
+		assert(ages["zz"] == nil)
+		assert(xs[10] == nil)
+		assert(xs[2] != nil)
+		assert(cfg.port == nil)
+
+		-- `?.` and `?[`
+		assert((points["nowhere"]?.x ?? 7) == 7)
+		assert((points["origin"]?.x ?? 7) == 0)
+		assert((xs?[10] ?? 5) == 5)
+
+		-- a condition, `not`, `and`, `or`
+		local took: string = ""
+		if seen["no"] then
+			took = took .. "a"
+		end
+		if not seen["no"] then
+			took = took .. "b"
+		end
+		if seen["yes"] and not seen["no"] then
+			took = took .. "c"
+		end
+		if seen["no"] or seen["yes"] then
+			took = took .. "d"
+		end
+		local n: integer = 0
+		while seen["no"] do
+			n = n + 1
+		end
+		assert(took == "bcd", took)
+
+		-- `is`
+		assert((ages["zz"] is integer) == false)
+		assert(ages["a"] is integer)
+
+		-- `match` with an arm for `nil`
+		local said: string = match ages["zz"]
+			case nil then "none"
+			case _ then "some"
+		end
+		assert(said == "none")
+
+		-- a nullable local, and narrowing from there
+		local m: integer? = ages["zz"]
+		assert(m == nil)
+		local got: integer? = ages["a"]
+		if got != nil then
+			assert(got + 1 == 2)
+		end
+
+		-- a nullable return, alone and in a tuple
+		assert(Main.maybe(ages, "zz") == nil)
+		assert(Main.maybe(ages, "a") == 1)
+		local a: integer?, b: integer? = Main.pair(ages)
+		assert(a == 1 and b == nil)
+
+		-- a nullable parameter, and one of type `any`
+		assert(Main.takes(ages["zz"]) == "-1")
+		assert(tostring(xs[10]) == "nil")
+
+		-- a nullable field, and the read out of a field
+		local h: Holder = Holder()
+		assert(h.at(9) == nil)
+		assert(h.at(2) == 20)
+		assert(h.orZero(9) == 0)
+		assert(h.has(9) == false)
+		h.keep(9)
+		assert(h.last == nil)
+		h.keep(1)
+		assert(h.last == 10)
+
+		-- a table whose elements are nullable by declaration
+		local sparse: table<integer, integer?> = {}
+		sparse[1] = 5
+		local hole: integer? = sparse[2]
+		assert(hole == nil)
+
+		-- an element that is there reads as before, with nothing around it
+		assert(xs[2] + 1 == 3)
+		assert(ages["a"] * 2 == 2)
+		assert(points["origin"].x == 0)
+		assert(cfg.host == "localhost")
+		local first: integer = xs[1]
+		assert(first == 1)
+
+		println("missing element allowed: ok")
+	end
+end

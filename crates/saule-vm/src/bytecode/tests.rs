@@ -61,9 +61,9 @@ class Main
         println(tostring(Mode.Fast.value) .. " " .. tostring(IoMode.Read == IoMode.Read))
         local ok = ""
         try
-            throw "boom"
-        catch e: string
-            ok = "caught " .. e
+            throw Error("boom")
+        catch e: Error
+            ok = "caught " .. e.message
         end
         println(ok)
     end

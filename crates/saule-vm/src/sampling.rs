@@ -20,7 +20,12 @@
 //!
 //! ## How
 //!
-//! A thread ticks every millisecond. The VM looks at the clock only where it
+//! A thread ticks every millisecond, counting the milliseconds that passed.
+//! While a tick goes unrecorded — the program waiting in a native for
+//! input, or looping without a call — it looks less and less often, up to
+//! [`IDLE_INTERVAL`], and the next record wakes it: a program left waiting
+//! costs a wake-up every so often, not a thousand a second. The VM looks at
+//! the clock only where it
 //! already does work, at every call and return (and around natives): if a
 //! tick has passed, it records its stack once, weighted by the number of
 //! ticks since the last record. A loop that makes no calls is charged to the
@@ -32,7 +37,8 @@
 //! ## Cost
 //!
 //! Off: one relaxed atomic load at each call and return, and one around
-//! each native call. On: a stack walk per millisecond.
+//! each native call. On: a stack walk per millisecond of running; while
+//! the program waits, about twenty wake-ups a second.
 //!
 //! A callback a native runs (a `Table.sort` comparator) and a coroutine run
 //! on VMs of their own, so a sample taken in one shows that VM's frames
@@ -42,12 +48,17 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::Mutex;
+use std::thread::Thread;
 use std::time::{Duration, Instant};
 
 use crate::chunk::{Chunk, Proto};
 
 /// How often the sampler ticks.
 const INTERVAL: Duration = Duration::from_millis(1);
+
+/// How seldom it ticks at most while its ticks go unrecorded.
+const IDLE_INTERVAL: Duration = Duration::from_millis(50);
 
 /// While a file is the target, it is rewritten this often, so a program that
 /// never ends cleanly — killed, or `Os.exit` — still leaves a report.
@@ -64,8 +75,17 @@ static TICKS: AtomicU64 = AtomicU64::new(0);
 /// The native running now, as `index + 1` into this thread's interned
 /// names; 0 for none.
 static NATIVE_NOW: AtomicUsize = AtomicUsize::new(0);
-/// What `NATIVE_NOW` was at the last tick.
+/// The native running at the last tick that found one, since the stack was
+/// last recorded; 0 for none.
 static NATIVE_AT_TICK: AtomicUsize = AtomicUsize::new(0);
+/// Of `TICKS`, the ones that found that native running. Kept apart so a
+/// tick landing between a native's return and the record that follows it
+/// cannot hand the whole wait to the Saule code around it.
+static NATIVE_TICKS: AtomicU64 = AtomicU64::new(0);
+/// The ticker is ticking less often: the next record wakes it.
+static NAPPING: AtomicBool = AtomicBool::new(false);
+/// The ticker's thread, to wake.
+static TICKER: Mutex<Option<Thread>> = Mutex::new(None);
 
 /// A function, as the report counts it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -107,24 +127,53 @@ pub fn start(target: Option<PathBuf>) {
     if ENABLED.swap(true, Relaxed) {
         return;
     }
-    std::thread::Builder::new()
+    let ticker = std::thread::Builder::new()
         .name("saule-profiler".into())
         .spawn(|| {
+            let mut last = Instant::now();
+            let mut nap = INTERVAL;
             while ENABLED.load(Relaxed) {
-                std::thread::sleep(INTERVAL);
-                NATIVE_AT_TICK.store(NATIVE_NOW.load(Relaxed), Relaxed);
-                TICKS.fetch_add(1, Relaxed);
-                PENDING.store(true, Relaxed);
+                std::thread::park_timeout(nap);
+                if !NAPPING.load(Relaxed) {
+                    nap = INTERVAL;
+                }
+                let ms = last.elapsed().as_millis() as u64;
+                if ms == 0 {
+                    continue;
+                }
+                last += Duration::from_millis(ms);
+                let native = NATIVE_NOW.load(Relaxed);
+                if native != 0 {
+                    NATIVE_AT_TICK.store(native, Relaxed);
+                    NATIVE_TICKS.fetch_add(ms, Relaxed);
+                }
+                TICKS.fetch_add(ms, Relaxed);
+                // The last tick is still unrecorded: nothing has called
+                // since. Look less often until something does.
+                if PENDING.swap(true, Relaxed) {
+                    nap = (nap * 2).min(IDLE_INTERVAL);
+                    NAPPING.store(true, Relaxed);
+                } else {
+                    nap = INTERVAL;
+                }
             }
         })
         .expect("start the profiler thread");
+    if let Ok(mut held) = TICKER.lock() {
+        *held = Some(ticker.thread().clone());
+    }
 }
 
 /// Start profiling if the environment asks for it: `SAULE_PROFILE=1` for
-/// stderr, any other value for that file.
+/// stderr, any other value for that file. `%p` in the file's name is the
+/// process's number, so that the programs one environment starts (a
+/// display server and its apps) each keep their own.
 pub fn start_from_env() {
     if let Some(v) = std::env::var_os("SAULE_PROFILE").filter(|v| !v.is_empty()) {
-        start((v != "1").then(|| PathBuf::from(v)));
+        let path = (v != "1").then(|| {
+            PathBuf::from(v.to_string_lossy().replace("%p", &std::process::id().to_string()))
+        });
+        start(path);
     }
 }
 
@@ -196,7 +245,13 @@ pub(crate) fn record<'a>(frames: impl DoubleEndedIterator<Item = (&'a Proto, &'a
     if !PENDING.swap(false, Relaxed) || !ENABLED.load(Relaxed) {
         return;
     }
+    if NAPPING.swap(false, Relaxed)
+        && let Some(ticker) = TICKER.lock().ok().and_then(|t| t.clone())
+    {
+        ticker.unpark();
+    }
     let weight = TICKS.swap(0, Relaxed);
+    let in_native = NATIVE_TICKS.swap(0, Relaxed).min(weight);
     let native = NATIVE_AT_TICK.swap(0, Relaxed);
     if weight == 0 {
         return;
@@ -205,29 +260,29 @@ pub(crate) fn record<'a>(frames: impl DoubleEndedIterator<Item = (&'a Proto, &'a
         let mut p = p.borrow_mut();
         p.ticks += weight;
 
-        let mut seen: Vec<Key> = Vec::new();
-        let mut top: Option<Key> = None;
-        if native > 0 {
+        // The ticks that found the native running are its own; the rest
+        // are the Saule code's.
+        if native > 0 && in_native > 0 {
             let key = Key::Native(native - 1);
             let name = p.natives.get(native - 1).copied().unwrap_or("?");
             p.names
                 .entry(key)
                 .or_insert_with(|| format!("{name} (native)"));
-            top = Some(key);
-            seen.push(key);
+            *p.self_ticks.entry(key).or_default() += in_native;
+            *p.total_ticks.entry(key).or_default() += in_native;
         }
+        let own = weight - in_native;
+
+        let mut seen: Vec<Key> = Vec::new();
         for (proto, chunk) in frames.rev() {
             let key = Key::Saule(proto as *const Proto as usize);
             p.names.entry(key).or_insert_with(|| describe(proto, chunk));
-            if top.is_none() {
-                top = Some(key);
+            if seen.is_empty() && own > 0 {
+                *p.self_ticks.entry(key).or_default() += own;
             }
             if !seen.contains(&key) {
                 seen.push(key);
             }
-        }
-        if let Some(top) = top {
-            *p.self_ticks.entry(top).or_default() += weight;
         }
         for key in seen {
             *p.total_ticks.entry(key).or_default() += weight;

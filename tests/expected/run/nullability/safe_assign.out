@@ -1,0 +1,5 @@
+member: 5 values evaluated 0
+compound member: 7 values evaluated 0
+index: 11 25 values evaluated 0
+chain: 7
+calls: receiver 3 values 0 n=42

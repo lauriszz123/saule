@@ -1,0 +1,16 @@
+-- A member of an element that is not there. `players["nobody"]` is read as
+-- a `Player`, so the read stops the run, and not the `.name` after it.
+class Player
+	name: string
+
+	fn init(name: string)
+		self.name = name
+	end
+end
+
+class Main
+	static fn main()
+		local players: table<string, Player> = {ada: Player("Ada")}
+		println(players["nobody"].name)
+	end
+end

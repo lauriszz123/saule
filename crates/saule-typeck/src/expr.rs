@@ -75,7 +75,13 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
             let hint = call_hint(expr.id);
             let expected = expected_arg_types(&callee.value, args, scope, hint.as_ref());
             for (i, a) in args.iter().enumerate() {
-                check_arg_expecting(a, expected.get(i).and_then(|t| t.as_ref()), scope, errors);
+                let want = expected.get(i).and_then(|t| t.as_ref());
+                // A parameter that takes `nil` takes a missing element.
+                if want.is_some_and(|t| is_nullable(t) || is_any(t)) {
+                    let (CallArg::Positional(e) | CallArg::Named { value: e, .. }) = a;
+                    crate::table::allow_nil(e);
+                }
+                check_arg_expecting(a, want, scope, errors);
             }
             // Constructor call: `ClassName(args)` dispatches to `init`.
             // Validate args against the class's `init` signature so that
@@ -208,7 +214,17 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
                 );
             }
         }
-        Expr::SafeMember { obj, .. } => check_expr(obj, scope, errors),
+        // `t[k]?.name`: the `?.` is there for the `nil`.
+        Expr::SafeMember { obj, .. } => {
+            crate::table::allow_nil(obj);
+            report_nil_test_of_checked_read(obj, scope, errors);
+            check_expr(obj, scope, errors)
+        }
+        Expr::SafeIndex { obj, index } => {
+            crate::table::allow_nil(obj);
+            check_expr(obj, scope, errors);
+            check_expr(index, scope, errors);
+        }
         Expr::Index { obj, index } => {
             check_expr(obj, scope, errors);
             check_expr(index, scope, errors);
@@ -216,6 +232,10 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
             crate::receivers::check_index(obj, scope, errors);
         }
         Expr::Unary { op, rhs } => {
+            // `not seen[k]` asks whether it is there.
+            if *op == saule_ast::UnaryOp::Not {
+                crate::table::allow_nil(rhs);
+            }
             check_expr(rhs, scope, errors);
             if *op == saule_ast::UnaryOp::Len {
                 crate::receivers::check_length(rhs, scope, errors);
@@ -225,11 +245,34 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
             super::ops::check_unary(*op, rhs, scope, errors);
         }
         Expr::Binary { op, lhs, rhs } => {
+            // Where a missing element is an answer and not a failure: the
+            // left of `??` and of `or`, which hand on the right when it is
+            // `nil`, and either side of `==` and `!=`, which compare it.
+            match op {
+                saule_ast::BinOp::Coalesce => {
+                    crate::table::allow_nil(lhs);
+                    report_nil_test_of_checked_read(lhs, scope, errors);
+                }
+                saule_ast::BinOp::Or => crate::table::allow_nil(lhs),
+                saule_ast::BinOp::Eq | saule_ast::BinOp::NotEq => {
+                    crate::table::allow_nil(lhs);
+                    crate::table::allow_nil(rhs);
+                    if matches!(rhs.value, Expr::Nil) {
+                        report_nil_test_of_checked_read(lhs, scope, errors);
+                    } else if matches!(lhs.value, Expr::Nil) {
+                        report_nil_test_of_checked_read(rhs, scope, errors);
+                    }
+                }
+                _ => {}
+            }
             check_expr(lhs, scope, errors);
             check_expr(rhs, scope, errors);
             check_binary_op(*op, lhs, rhs, scope, errors);
         }
-        Expr::ForceUnwrap(inner) => check_expr(inner, scope, errors),
+        Expr::ForceUnwrap(inner) => {
+            crate::table::allow_nil(inner);
+            check_expr(inner, scope, errors)
+        }
         // `x as T` reads two ways, and `casts::resolve` picks which — a
         // type test when the checker cannot know what `x` holds (`any`,
         // and a generic type parameter, which is exactly as unknown inside
@@ -237,6 +280,7 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
         // when it can. The two error rules are the ends of that spectrum:
         // a cast that would do nothing, and one with no reading at all.
         Expr::Is { value, ty, .. } => {
+            crate::table::allow_nil(value);
             check_expr(value, scope, errors);
             type_test::check(expr, value, ty, scope, errors);
         }
@@ -252,6 +296,10 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
             // module never runs, and recording unconditionally keeps the
             // "every cast the checker saw has a kind" invariant simple.
             crate::casts::record(expr.id, &rule);
+            // A cast that tests answers `nil` for what is not there.
+            if rule.kind() == saule_ast::CastKind::Checked {
+                crate::table::allow_nil(value);
+            }
             match rule {
                 crate::casts::CastRule::Redundant => errors.push(TypeCheckError::RedundantCast {
                     found: type_to_string(source.as_ref().unwrap_or(ty)),
@@ -294,6 +342,23 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
             check_pipe(source, stages, scope, errors);
         }
         _ => {}
+    }
+}
+
+/// `v == nil`, `v ?? d` or `v?.x` where `v` is a local bound by
+/// `local v = t[k]`: see [`TypeCheckError::NilTestOfCheckedRead`].
+fn report_nil_test_of_checked_read(
+    e: &Spanned<Expr>,
+    scope: &Scope,
+    errors: &mut Vec<TypeCheckError>,
+) {
+    if let Expr::Ident(name) = &e.value
+        && scope.is_checked_read(name)
+    {
+        errors.push(TypeCheckError::NilTestOfCheckedRead {
+            name: name.clone(),
+            span: to_source_span(e.span.clone()),
+        });
     }
 }
 

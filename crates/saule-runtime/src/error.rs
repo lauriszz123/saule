@@ -135,6 +135,23 @@ pub enum RuntimeError {
         span: std::ops::Range<usize>,
     },
 
+    /// `t[k]` read as the element type, on a key `t` does not have.
+    ///
+    /// A missing key reads as `nil`, and the element type has no `nil` in
+    /// it, so the read fails here and not wherever the `nil` would have
+    /// been used. A read that may answer `nil` says so: `t[k] ?? d`,
+    /// `t[k] == nil`, `t[k]!`, or a `V?` slot to put it in.
+    #[error("the table has no element at {key}")]
+    #[diagnostic(help(
+        "give a default with `t[k] ?? d`, test with `t[k] == nil`, or keep the `nil` by declaring the result nullable: `local v: T? = t[k]`"
+    ))]
+    MissingElement {
+        /// The key, as it would be written: `10`, `"name"`.
+        key: String,
+        #[label("nothing is stored under this key")]
+        span: std::ops::Range<usize>,
+    },
+
     #[error("`{thing}` is not yet implemented")]
     Unsupported {
         thing: &'static str,

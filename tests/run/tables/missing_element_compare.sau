@@ -1,0 +1,80 @@
+-- A key or index a table does not have reads as `nil` under `==` and `!=`,
+-- which answer for it; they used to stop with "internal error: typed opcode
+-- in `main` expected `integer` but the register held `nil`". Every form the
+-- compiler emits is here: a value, a branch, against a literal, against a
+-- register, floats, and in a loop hot enough to run as a plan.
+
+class Main
+	static fn kept(t: table<integer, integer>, k: integer) -> integer?
+		return t[k]
+	end
+
+	static fn main()
+		local t: table<integer, integer> = {}
+		t[1] = 7
+		local f: table<string, float> = {}
+		f["a"] = 1.5
+		local seven: integer = 7
+		local half: float = 1.5
+
+		-- values
+		assert((t[5] == 7) == false)
+		assert((t[5] != 7) == true)
+		assert((t[5] == seven) == false)
+		assert((seven == t[5]) == false)
+		assert((t[5] == t[6]) == true)
+		assert((t[1] == seven) == true)
+		assert((f["x"] == 1.5) == false)
+		assert((f["x"] != half) == true)
+		assert((f["x"] == f["y"]) == true)
+		assert((f["a"] == half) == true)
+
+		-- branches
+		local took: string = ""
+		if t[5] == 7 then
+			took = took .. "a"
+		end
+		if t[5] != 7 then
+			took = took .. "b"
+		end
+		if t[5] == seven then
+			took = took .. "c"
+		end
+		if t[5] != seven then
+			took = took .. "d"
+		end
+		if 7 == t[5] then
+			took = took .. "e"
+		end
+		if f["x"] == half then
+			took = took .. "f"
+		end
+		if f["x"] != half then
+			took = took .. "g"
+		end
+		if seven > 100 or t[5] == 7 then
+			took = took .. "h"
+		end
+		assert(took == "bdg", took)
+
+		-- the `nil` kept: in a nullable local, and out of a function that
+		-- returns one
+		local x: integer? = t[5]
+		assert((x == 7) == false)
+		assert((Main.kept(t, 9) == 7) == false)
+
+		-- a sparse table read in a long loop
+		local marks: integer[] = {}
+		for i: integer = 1, 1000 do
+			marks[i] = i % 3
+		end
+		local ones: integer = 0
+		for i: integer = 1, 2000 do
+			if marks[i] == 1 then
+				ones = ones + 1
+			end
+		end
+		assert(ones == 334, tostring(ones))
+		println("missing element compare: ok")
+	end
+end

@@ -56,6 +56,10 @@ fn check_assignment_compat_inner(
     errors: &mut Vec<TypeCheckError>,
     coercing: bool,
 ) {
+    // A slot that holds `nil` holds a missing element.
+    if is_nullable(decl_ty) {
+        crate::table::allow_nil(value);
+    }
     // When the value is `lhs ?? rhs`, the declared type tells us what the
     // whole expression is supposed to produce — use its stripped base as
     // the expected type for the fallback. This catches mismatches even
@@ -299,6 +303,9 @@ pub(crate) fn check_element_compat(
     scope: &Scope,
     errors: &mut Vec<TypeCheckError>,
 ) {
+    if is_nullable(expected) {
+        crate::table::allow_nil(value);
+    }
     // `infer_arg` rather than `infer`: an element fills a declared slot the
     // same way an argument does, so `local bs: byte[] = {1, 2, 3}` reads its
     // literals against `byte` instead of against their own widest type.
@@ -411,9 +418,17 @@ pub(crate) fn types_compatible(expected: &Type, value_ty: &Type) -> bool {
             // failed much later, at the first operation that cared.
             // `any` is *not* affected — it is handled above, so widening
             // a `T` into an `any` slot stays free.
+            //
+            // A *bounded* `T` going the other way is the exception: every
+            // `T` is a subtype of its bound, so a `T` value fits any slot
+            // its bound fits — `<T: Animal>` hands a `T` to an `Animal`
+            // parameter, returns it as one, stores it in one. That is an
+            // upcast, known safe for every choice of `T`. The reverse, an
+            // `Animal` into a `T` slot, stays a downcast and stays refused.
             match (is_type_param(a), is_type_param(b)) {
                 (true, true) => return a == b,
-                (true, false) | (false, true) => return false,
+                (true, false) => return false,
+                (false, true) => return value_bound_fits(expected, b),
                 (false, false) => {}
             }
             // Class/interface subtyping: a value of type `b` is assignable to
@@ -497,6 +512,9 @@ pub(crate) fn types_compatible(expected: &Type, value_ty: &Type) -> bool {
         // which is what the name alone says. `any` and `nil` come along for
         // the ride under the same rule that covers tables and functions.
         (Type::Generic(e), Type::Named(v)) => {
+            if is_type_param(v) {
+                return value_bound_fits(expected, v);
+            }
             v == "any" || v == "nil" || *v == e.name || is_subtype_named(v, &e.name)
         }
         (Type::Named(e), Type::Generic(v)) => {
@@ -504,6 +522,15 @@ pub(crate) fn types_compatible(expected: &Type, value_ty: &Type) -> bool {
         }
         // Different kinds (e.g. table vs integer) — reject.
         _ => false,
+    }
+}
+
+/// Whether a value of the in-scope type parameter `param` fits `expected`:
+/// through its bound when it has one, never when it has none.
+fn value_bound_fits(expected: &Type, param: &str) -> bool {
+    match crate::state::type_param_bound(param) {
+        Some(bound) => types_compatible(expected, &bound.to_type()),
+        None => false,
     }
 }
 
@@ -516,6 +543,8 @@ pub(crate) fn check_boolean_cond(
     scope: &Scope,
     errors: &mut Vec<TypeCheckError>,
 ) {
+    // `if seen[k] then`: a condition asks, and `nil` answers no.
+    crate::table::allow_nil(cond);
     let Some(ty) = infer(cond, scope) else {
         return;
     };

@@ -507,7 +507,7 @@ fn a_tail_call_inside_a_try_is_not_a_tail_call() {
     let caught = "fn down(n: integer, acc: integer) -> integer\n\
                   \x20 if n == 0 then\n    return acc\n  end\n\
                   \x20 try\n\
-                  \x20   throw \"again\"\n\
+                  \x20   throw Error(\"again\")\n\
                   \x20 catch e: any\n\
                   \x20   return down(n - 1, acc + n)\n\
                   \x20 end\n\
@@ -527,7 +527,7 @@ fn a_try_around_a_tail_call_still_catches_what_the_callee_throws() {
     // The reason for the rule above, checked directly rather than inferred:
     // if the frame were replaced, the handler would already be gone.
     must_agree(
-        "fn boom() -> integer\n  throw \"bang\"\nend\n\
+        "fn boom() -> integer\n  throw Error(\"bang\")\nend\n\
          fn guarded() -> string\n\
          \x20 try\n\
          \x20   return \"\" .. boom()\n\
@@ -539,7 +539,7 @@ fn a_try_around_a_tail_call_still_catches_what_the_callee_throws() {
     );
     // And the same with the call *itself* in tail position.
     must_agree(
-        "fn boom() -> integer\n  throw \"bang\"\nend\n\
+        "fn boom() -> integer\n  throw Error(\"bang\")\nend\n\
          fn guarded() -> integer\n\
          \x20 try\n\
          \x20   return boom()\n\

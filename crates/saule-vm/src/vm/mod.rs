@@ -241,6 +241,11 @@ pub struct Vm {
     /// The error of a method call that found no callee, between
     /// [`Vm::callee_packed`] leaving it and the `CALLM` arm taking it.
     fault: Option<Box<saule_runtime::RuntimeError>>,
+    /// The depth from which this file's frames belong to a run that failed
+    /// and was not caught: kept for the trace, and not running. Set as that
+    /// run leaves, read once by whatever looks for a handler next
+    /// ([`Vm::catch_fault`]), and cleared when a run starts.
+    pub(crate) dead_from: Option<usize>,
 }
 
 impl Vm {
@@ -334,6 +339,7 @@ impl Vm {
             keep_result: false,
             kept_at: 0,
             fault: None,
+            dead_from: None,
         }
     }
 }

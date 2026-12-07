@@ -94,6 +94,9 @@ impl ModuleSeed {
             && self.variables == other.variables
             && self.aliases == other.aliases
             && self.wildcard_names == other.wildcard_names
+            // Spans and all: they lie in the importing file, which an edit
+            // to an imported one does not move.
+            && self.unexported == other.unexported
     }
 }
 
@@ -196,10 +199,38 @@ pub struct ModuleSeed {
     /// interpreter's module loader, and through it the CLI and the LSP)
     /// pass `Some`, which keeps those diagnostics live.
     pub wildcard_names: Option<std::collections::HashSet<String>>,
+    /// Names this module's `from "..." import a, b` statements ask for that
+    /// the module they name does not export, in source order.
+    ///
+    /// Found by the same walk as everything else here, so it is read
+    /// through the same sources: an unsaved buffer counts, and a change to
+    /// the imported file makes the list out of date along with the seed.
+    /// Nothing in this crate reads it. `saule check` and the editor report
+    /// each one at its `import`, as `saule run` does when it gets there.
+    pub unexported: Vec<UnexportedImport>,
+}
+
+/// One name an `import` asks for and does not get. See
+/// [`ModuleSeed::unexported`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnexportedImport {
+    /// The name as the imported module would have had to export it.
+    pub name: String,
+    /// The module asked, as the program driver names it: the file's path.
+    pub from: String,
+    /// The whole `import` statement.
+    pub span: std::ops::Range<usize>,
 }
 
 /// Run every semantic check on a parsed module. See [`analyze_with_seed`]
 /// to also include metadata from imported modules.
+/// The classes every program starts with. Their names cannot be declared
+/// again; see `saule_runtime::stdlib::errors`, where they are written.
+pub const BUILTIN_ERROR_CLASSES: [&str; 2] = ["Error", "RuntimeError"];
+
+/// The class a thrown value is an instance of, or of a class below.
+pub const ERROR_CLASS: &str = BUILTIN_ERROR_CLASSES[0];
+
 pub fn analyze(module: &Module) -> Vec<SemanticError> {
     analyze_with_seed(module, ModuleSeed::default())
 }
@@ -289,6 +320,16 @@ fn analyze_inner(
     // declarations and seed entries take precedence.
     let built = builtins::snapshot();
     for (name, info) in built.classes {
+        // The two error classes are the exception: a module that declares
+        // one of those names is told so below, and everything else in it is
+        // still checked against the class every program has. Letting the
+        // declaration win would report each `e.message` in the file as well.
+        if BUILTIN_ERROR_CLASSES.contains(&name.as_str()) {
+            ifaces.remove(&name);
+            enums.remove(&name);
+            reg.insert(name, info);
+            continue;
+        }
         reg.entry(name).or_insert(info);
     }
     for (name, ext) in built.interfaces {
@@ -315,6 +356,28 @@ fn analyze_inner(
     install_functions(funcs);
     install_variables(vars);
     aliases::install_aliases(alias_scope);
+
+    // `Error` and `RuntimeError` are every program's, and one meaning each:
+    // the `catch e: Error` of one module has to take what another threw.
+    for stmt in &module.stmts {
+        if let Stmt::Decl(d) = &stmt.value {
+            let name = match &d.value {
+                Decl::Class { name, .. }
+                | Decl::Interface { name, .. }
+                | Decl::Enum { name, .. }
+                | Decl::TypeAlias { name, .. } => name,
+                _ => continue,
+            };
+            if BUILTIN_ERROR_CLASSES.contains(&name.as_str()) {
+                // The declaration's first words, not the whole of its body.
+                let head = d.span.start + "class ".len() + name.len();
+                errors.push(SemanticError::BuiltinTypeRedeclared {
+                    name: name.clone(),
+                    span: to_source_span(d.span.start..head.min(d.span.end)),
+                });
+            }
+        }
+    }
 
     // Definite assignment on every class declaration.
     for stmt in &module.stmts {

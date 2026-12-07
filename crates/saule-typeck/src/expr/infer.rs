@@ -43,7 +43,25 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
         // A module variable (`export name: T = ...`) is visible file-wide
         // but lives in no lexical scope, so it is consulted only after the
         // scope misses — a local of the same name shadows it.
-        Expr::Ident(n) => scope.lookup(n).cloned().or_else(|| crate::vars::lookup(n)),
+        // A static field is reachable by its bare name from any method of its
+        // class, closures inside those methods included, so a name nothing
+        // closer declares is tried there before looking up a top-level function.
+        Expr::Ident(n) => scope
+            .lookup(n)
+            .cloned()
+            .or_else(|| crate::vars::lookup(n))
+            .or_else(|| bare_static_field(n))
+            .or_else(|| {
+                let info = funcs::lookup(n)?;
+                // A plain function type cannot express generic or variadic parameters.
+                if !info.type_params.is_empty() || info.variadic {
+                    return None;
+                }
+                Some(Type::Function {
+                    params: info.params.into_iter().map(|p| p.ty).collect(),
+                    ret: Box::new(info.return_ty?),
+                })
+            }),
         Expr::Self_ => current_class().map(Type::Named),
         // `x as T` produces `T?` whenever the cast can fail — a type test
         // that finds the wrong type, or a parse that finds no number —
@@ -375,6 +393,19 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                 // can use.
                 let sig = substitute_receiver_args(&sig, &type_name, &type_args);
                 return semantic_method_return(&sig, args, scope);
+            }
+            // `obj.callback(args)` — a *field* holding a function, called.
+            // Not a method, so neither arm above answers; the field read
+            // itself (the `Member` arm) knows the field's type, receiver
+            // type arguments substituted, and the call returns that
+            // function's declared return. It used to be "no type at all",
+            // so `local t: Thing = self.make()` was refused as unknowable
+            // while `local f = self.make; f()` was fine.
+            if let Expr::Member { .. } = &callee.value
+                && let Some(field_ty) = infer(callee, scope)
+                && let Type::Function { ret, .. } = strip_nullable(field_ty)
+            {
+                return Some(*ret);
             }
             // `x.method(args)` on an `any` receiver is `any`, as `x.field`
             // already is (see the `Member` arm). The call is dispatched by
@@ -1207,3 +1238,22 @@ pub(crate) fn first_or_tuple(returns: Vec<Type>) -> Option<Type> {
 // Used by the else-branch: `if x == nil then ... else ... end` narrows `x`
 // in the else.
 // ──────────────────────────────────────────────────────────────────────────────
+
+/// The declared type of the static field `name` of the class whose method is
+/// being checked.
+///
+/// The language reaches every member of a class by its bare name from inside
+/// that class (LANGUAGE.md, "Implicit `self`"), and for a field read that
+/// only means a static one: an instance field is written `self.x`. Members
+/// of an ancestor aren't reachable bare (the resolver reports them as
+/// undefined), so only the class's own statics are looked at.
+fn bare_static_field(name: &str) -> Option<Type> {
+    let class = current_class()?;
+    with_classes(|reg| {
+        let info = reg.get(&class)?;
+        if !info.static_fields.contains(name) {
+            return None;
+        }
+        info.field_types.get(name).cloned()
+    })
+}

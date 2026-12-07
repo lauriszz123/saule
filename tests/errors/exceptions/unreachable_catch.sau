@@ -3,10 +3,10 @@
 class Main
 	static fn main()
 		try
-			throw "x"
+			throw Error("x")
 		catch e: any
 			println("any")
-		catch e: string
+		catch e: Error
 			println("never")
 		end
 	end

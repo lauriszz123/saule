@@ -1,0 +1,14 @@
+-- `local hit = cache[k]` takes the element type, so the read fails on a key
+-- the table does not have and `hit` is never `nil`. Testing it for `nil`
+-- afterwards is how a missing key used to be detected; the checker says the
+-- test can never pass, and how to ask the question instead.
+class Main
+	static fn main()
+		local cache: table<string, integer> = {}
+		local hit = cache["k"]
+		if hit == nil then
+			println("miss")
+		end
+		println(hit ?? 0)
+	end
+end

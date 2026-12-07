@@ -53,7 +53,7 @@ on this machine (macOS 25.6, arm64), not estimated.
 > - **`saule test`** and **runtime stack traces** both exist.
 > - **CI tests Linux, macOS and Windows**, and gates both pull requests and
 >   releases — §5 item 17's "CI tests one platform" was wrong.
-> - **[STABILITY.md](STABILITY.md)**, `CONTRIBUTING.md`, `SECURITY.md` and a
+> - **[STABILITY.md](../../STABILITY.md)**, `CONTRIBUTING.md`, `SECURITY.md` and a
 >   Code of Conduct all exist.
 >
 > The judgements below are otherwise unrevised, and the Tier 2/Tier 3 items are
@@ -135,7 +135,7 @@ Where the gaps now fall, question by question:
 | Can I write a native library? | Only by cloning the compiler. The SDK crates are not on crates.io. |
 | Where are the docs for a package? | Nowhere. There is no `saule doc`. |
 | How fast is it? | 0.8×–4.8× PUC Lua on the bytecode VM, now the default engine, and **1.24×–3.52× the tree-walker** — the second figure is the one that does not depend on which Lua is installed. Phase 5's peepholes cut instructions retired by 11–50% depending on the benchmark. |
-| Is it stable? | [STABILITY.md](STABILITY.md) says what may change, and says plainly not to build something that cannot easily be updated. Nothing yet *enforces* it — see [§6.2](#62-then-mechanise-it). |
+| Is it stable? | [STABILITY.md](../../STABILITY.md) says what may change, and says plainly not to build something that cannot easily be updated. Nothing yet *enforces* it — see [§6.2](#62-then-mechanise-it). |
 
 None of those are research problems. All of them are work, and the sequencing
 matters more than the total volume — see [§10](#10-sequenced-roadmap).
@@ -164,22 +164,22 @@ through because it is done, and kept because it was the one that mattered most:
    exist. A package manager with an empty ecosystem is a claim rather than a
    feature, and the first real package is also the only honest test of whether
    publishing is seamless.
-4. **A stability contract with teeth.** [STABILITY.md](STABILITY.md) now exists
+4. **A stability contract with teeth.** [STABILITY.md](../../STABILITY.md) now exists
    and states what may change — that was the missing half. The other half is
    still missing: nothing mechanises it. §6.2 lists the gates.
 
 > **Done since the original draft.** Parser error recovery was the first item on
 > this list and has landed. `saule_parser` now exposes `parse_recover` and
 > `parse_recover_with_prior` alongside the strict `parse`
-> ([lib.rs:157](crates/saule-parser/src/lib.rs:157)), built on a 575-line
-> [recover.rs](crates/saule-parser/src/recover.rs) and covered by 33 tests in
-> [recovery_tests.rs](crates/saule-parser/tests/recovery_tests.rs). The LSP
-> consumes it through [syntax.rs:56](crates/saule-lsp/src/syntax.rs:56), and
+> ([lib.rs:157](../../crates/saule-parser/src/lib.rs:157)), built on a 575-line
+> [recover.rs](../../crates/saule-parser/src/recover.rs) and covered by 33 tests in
+> [recovery_tests.rs](../../crates/saule-parser/tests/recovery_tests.rs). The LSP
+> consumes it through [syntax.rs:56](../../crates/saule-lsp/src/syntax.rs:56), and
 > carries the good idea of seeding recovery from the last *clean* parse of the
-> file ([server.rs:105](crates/saule-lsp/src/server.rs:105)) so the recovered
+> file ([server.rs:105](../../crates/saule-lsp/src/server.rs:105)) so the recovered
 > tree has fewer holes. Completion additionally tries a repair pass before
 > falling back to the recovered tree
-> ([completion/repair.rs](crates/saule-lsp/src/server/completion/repair.rs)).
+> ([completion/repair.rs](../../crates/saule-lsp/src/server/completion/repair.rs)).
 > This removes the largest single gap between "an editor plugin exists" and
 > "the editor feels good".
 
@@ -300,7 +300,7 @@ Where it is incomplete or unsound:
 
 **Reference counting, no cycle collector.** Every heap value is an `Rc`
 (`Value::Table(Rc<RefCell<TableObject>>)`, `Instance`, `Function`, `Class`, …
-— [value/mod.rs](crates/saule-interpreter/src/value/mod.rs)). The only `Weak` in
+— [value/mod.rs](../../crates/saule-interpreter/src/value/mod.rs)). The only `Weak` in
 the entire interpreter is `FunctionObject::owner_class`.
 
 The consequence is unavoidable and needs to be stated in the language
@@ -347,13 +347,13 @@ accumulated it without bound.
 > **Fixed.** A lambda now captures the *names its body mentions* rather than the
 > frame it was written in. The captured bindings move behind shared cells into
 > one flat scope parented straight to the module root
-> ([`Environment::capture_flat`](crates/saule-interpreter/src/env.rs)), so
+> ([`Environment::capture_flat`](../../crates/saule-interpreter/src/env.rs)), so
 > nothing the closure holds points back at the scope that created it and the
 > cycle cannot form. Live-binding semantics are preserved: the closure and the
 > original scope still read and write one location, which is what keeps
 > `counter()`-style closures and per-iteration loop capture working. The capture
 > set is computed once per lambda body and cached
-> ([capture.rs](crates/saule-interpreter/src/capture.rs)).
+> ([capture.rs](../../crates/saule-interpreter/src/capture.rs)).
 >
 > Measured on this machine (`target/release/saule.exe`, Windows, peak working
 > set sampled during the run; all loops allocate the same 10-element table per
@@ -381,7 +381,7 @@ they also bound what is left:
 
 - **Named `fn` declarations are top-level only** — the resolver rejects a nested
   one (*"undefined name `helper`"*), so the identical store-back in
-  [stmt/mod.rs:328](crates/saule-interpreter/src/eval/stmt/mod.rs:328) only ever
+  [stmt/mod.rs:328](../../crates/saule-interpreter/src/eval/stmt/mod.rs:328) only ever
   targets a module scope, which lives for the process anyway.
 - **Self-recursive local closures do not capture their own name.** A lambda
   bound by `local fact = fn(n) … fact(n-1) … end` reaches itself through a
@@ -419,8 +419,8 @@ What remains is the user-authored case, and it is still a real fork in the road:
 - **Move to a tracing GC.** Correct in the long run, and effectively a rewrite of
   the value layer plus every native boundary.
 
-There is also an environment recycling pool ([env.rs:44](crates/saule-interpreter/src/env.rs:44),
-[recycle.rs](crates/saule-interpreter/src/recycle.rs)) — a nice optimisation, and
+There is also an environment recycling pool ([env.rs:44](../../crates/saule-interpreter/src/env.rs:44),
+[recycle.rs](../../crates/saule-interpreter/src/recycle.rs)) — a nice optimisation, and
 independent of the above.
 
 Whichever option is taken, the §6.2 item 7 memory-behaviour test should land with
@@ -498,7 +498,7 @@ Consequences:
   not the front end. Full tables in
   [Appendix A](#appendix-a--raw-measurements).
 - **Native stack depth is the recursion limit.** `MAX_EVAL_DEPTH = 10_000`
-  ([eval/mod.rs:35](crates/saule-interpreter/src/eval/mod.rs:35)) converts what
+  ([eval/mod.rs:35](../../crates/saule-interpreter/src/eval/mod.rs:35)) converts what
   would be a SIGSEGV into a catchable `RuntimeError::StackOverflow`. Commit
   `60ccc75` shows the depth of thought here — the main thread gets a 512 MiB
   stack via a linker flag on macOS because AppKit forbids running the interpreter
@@ -522,7 +522,7 @@ any single item in [§5](#5-the-gaps-ranked).
 Compile-time diagnostics are genuinely excellent. `miette` renders every phase
 with source snippets, labels, and `help` text; imported modules carry their own
 `NamedSource` so a failure in a dependency underlines the right file
-([error.rs:100](crates/saule-interpreter/src/error.rs:100)). `saule check`
+([error.rs:100](../../crates/saule-interpreter/src/error.rs:100)). `saule check`
 reports every diagnostic rather than stopping at the first, and exits non-zero
 so it can gate CI. The `tests/errors/` fixtures pin the diagnostics.
 
@@ -573,14 +573,14 @@ Behaviour worth knowing:
   walks the import graph, reads and parses every reachable module, and seeds the
   registries. This was correct but redundant: the walk starts afresh from every
   file, so a project's shared modules were re-parsed once per importer. Both the
-  CLI and the LSP now drive it through [saule-db](crates/saule-db/src/lib.rs),
+  CLI and the LSP now drive it through [saule-db](../../crates/saule-db/src/lib.rs),
   which memoises the walk and hands it trees it has already parsed —
   `saule check` on `examples/UI Project` went from 0.24 s to 0.07 s. See
   [§9.2](#92-new-crates-to-extract), including a correction to the ~27 ms figure
   this document previously quoted.
 - ~~**`saule.config` is parsed twice**~~ — **fixed.** The format, project
   discovery, dependency resolution and source scanning now live in
-  [saule-project](crates/saule-project/src/lib.rs), which `saule-cli`,
+  [saule-project](../../crates/saule-project/src/lib.rs), which `saule-cli`,
   `saule-lsp` and `saule-interpreter` all read. The two parsers had already
   drifted: the LSP's understood four of the seven keys, and the CLI's file
   walker knew about only one of the two source extensions, so `saule check`
@@ -629,7 +629,7 @@ Weighted by what actually stops adoption, not by what is hard to build.
 | Package management | `install`, `update`, `remove`, `list`, `saule.lock`; direct-only resolution, one copy per ref, no signatures, nothing published to install | **B−** |
 | Embedding story | Works, undocumented, no facade crate, global state | **C−** |
 | Native library authoring | Excellent design, no distribution, no ABI check | **C+** |
-| Stability policy | [STABILITY.md](STABILITY.md): pre-1.0, what may change, how to cope | **C** |
+| Stability policy | [STABILITY.md](../../STABILITY.md): pre-1.0, what may change, how to cope | **C** |
 | Governance / contribution | LICENSE, CI, CONTRIBUTING, SECURITY, Code of Conduct; no RFC path | **C+** |
 
 The original reading of this table was: **everything that is code is good, and
@@ -718,7 +718,7 @@ done.
 10. **Stdlib holes that force a native package.** ~~Pattern matching /
     regex~~ **done**: `String.match`, `String.gmatch` and `String.gsub` are
     Lua's patterns, ported over characters rather than bytes, with the engine
-    in [pattern.rs](crates/saule-runtime/src/stdlib/pattern.rs) and its
+    in [pattern.rs](../../crates/saule-runtime/src/stdlib/pattern.rs) and its
     behaviour pinned against PUC Lua. Still open: JSON (written in Saule
     already, as `examples/json` — it should be promoted, not demonstrated),
     structured filesystem errors, date/time beyond `Os.date`, and any
@@ -738,7 +738,7 @@ done.
 12. ~~**No ABI version check when loading a native package.**~~ **Done.**
     `saule_native_abi::ABI_VERSION` is exported by every package as
     `saule_abi_version` (emitted by `saule_package!`) and checked in
-    [`load_library`](crates/saule-runtime/src/dynamic_packages/bind.rs) before
+    [`load_library`](../../crates/saule-runtime/src/dynamic_packages/bind.rs) before
     any other symbol is touched; the manifest carries `abi_version` too, so a
     mismatch is reported at discovery, before type-checking, without a
     `dlopen`. Exact match only — no compatible ranges yet.
@@ -749,8 +749,8 @@ done.
     good tutorial with a grammar appendix. A spec is a different document: it
     says what is *guaranteed*, and it is what an alternate implementation, a
     conformance suite, and a stability policy are all written against.
-15. **No contribution path.** *Partly done.* [CONTRIBUTING.md](CONTRIBUTING.md)
-    and a [Code of Conduct](CODE_OF_CONDUCT.md) now exist, and the former says
+15. **No contribution path.** *Partly done.* [CONTRIBUTING.md](../../CONTRIBUTING.md)
+    and a [Code of Conduct](../../CODE_OF_CONDUCT.md) now exist, and the former says
     where a feature, a diagnostic and a stdlib function each have to leave
     traces. Still missing: issue and PR templates — `.github/` holds only
     `CODEOWNERS` — and an RFC process for anything that changes the language.
@@ -786,12 +786,12 @@ done.
 
 "Stable" is not a feeling and not a version number. It is **a written contract
 plus mechanised evidence that the contract holds.** Saule now has the first and
-not the second: [STABILITY.md](STABILITY.md) is published. The gap this section
+not the second: [STABILITY.md](../../STABILITY.md) is published. The gap this section
 closes is the evidence.
 
 ### 6.1 Write the contract first — *done, and narrower than this*
 
-[STABILITY.md](STABILITY.md) exists. What it says, deliberately, is less than
+[STABILITY.md](../../STABILITY.md) exists. What it says, deliberately, is less than
 the table below: it is addressed to someone deciding whether to use Saule today,
 so it states the blunt version — the language and standard library *can* break
 between releases, pin packages, set `min_saule_version`, run `saule check`
@@ -864,10 +864,10 @@ A contract nobody tests is a wish. Each of these is a gate that fails a PR:
 Concretely, Saule is ready to call itself stable when *all* of these hold:
 
 - [ ] `STABILITY.md` exists **and** every gate in §6.2 is live in CI. *Half
-      done: [STABILITY.md](STABILITY.md) is written; none of the gates below
+      done: [STABILITY.md](../../STABILITY.md) is written; none of the gates below
       except the platform matrix are in CI.*
 - [ ] The spec is written, separate from the tutorial, and the conformance suite
-      cites it section by section. *[LANGUAGE.md](LANGUAGE.md) is the tutorial;
+      cites it section by section. *[LANGUAGE.md](../../LANGUAGE.md) is the tutorial;
       the spec does not exist.*
 - [ ] Fuzzing has run for a sustained period with zero panics outstanding.
 - [ ] The backwards-compatibility corpus spans at least a year of releases with
@@ -896,14 +896,14 @@ properly:
 
 - **The pipeline is a library, not a binary.** `saule_interpreter::check_and_run`
   runs semantic → typeck → eval and is explicitly labelled *"the entry point most
-  embedders should use"* ([lib.rs:176](crates/saule-interpreter/src/lib.rs:176)).
+  embedders should use"* ([lib.rs:176](../../crates/saule-interpreter/src/lib.rs:176)).
 - **Output is redirectable.** `output::Sink` /
   `output::capture(|| …)` lets the host route `print` anywhere, and the doctest
-  in [output.rs:16](crates/saule-interpreter/src/output.rs:16) shows it in three
+  in [output.rs:16](../../crates/saule-interpreter/src/output.rs:16) shows it in three
   lines. This exists because the wasm playground needed it, and it is exactly the
   right abstraction.
 - **Host facilities are pluggable.** The `Platform` trait
-  ([platform.rs](crates/saule-interpreter/src/platform.rs)) abstracts clock,
+  ([platform.rs](../../crates/saule-interpreter/src/platform.rs)) abstracts clock,
   sleep, pid, and exit, with every method defaulting to "unavailable", so a
   sandbox implements only what it can do. `Os.time()` in a browser returns a
   clean error instead of trapping the module. This is well-judged design.
@@ -989,7 +989,7 @@ the interpreter holds references and gives each back, so a `Drop` runs when the
 last Saule value holding the object goes away. `#[saule_enum]` does the same for
 fieldless enums.
 
-The ABI itself ([saule-native-abi/src/lib.rs](crates/saule-native-abi/src/lib.rs))
+The ABI itself ([saule-native-abi/src/lib.rs](../../crates/saule-native-abi/src/lib.rs))
 is 314 lines, `#[repr(C)]`, and documents its string-ownership contract precisely
 — arguments borrowed for the call, returns living in a thread-local until the
 next call, host copies immediately. Reference values (`table`, `fn`) never cross
@@ -1038,10 +1038,10 @@ is ever loaded.** Very few scripting languages do this.
    with any edit. Release builds of the graphics engine were affected — both in
    this workspace and, after the split, in Shine2D's own — while
    `saule`/`saule-lsp` were not, by luck.
-   [scripts/align_macho_strtab.py](scripts/align_macho_strtab.py) repairs a
+   [scripts/align_macho_strtab.py](../../scripts/align_macho_strtab.py) repairs a
    built file (pad, fix the offsets, re-sign) and is run by
    `scripts/install_mac.sh` and by the macOS release builds in
-   [build-unix.sh](.circleci/build-unix.sh); `--check` gates. The loader
+   [build-unix.sh](../../.circleci/build-unix.sh); `--check` gates. The loader
    explains the dyld message when a package still hits it. **This should be
    removed when Apple fixes the linker** — the marker is the repair reporting
    that it changed nothing across several releases.
@@ -1050,7 +1050,7 @@ is ever loaded.** Very few scripting languages do this.
    [Shine2D](https://github.com/lauriszz123/saule-shine), which doubles as the
    proof that a package builds from outside the language against the SDK from
    git. For "how do I write a package" there is now
-   [`crates/saule-native-fixture`](crates/saule-native-fixture) — ~250 lines
+   [`crates/saule-native-fixture`](../../crates/saule-native-fixture) — ~250 lines
    using every kind of export, driven by the CLI, VM and LSP suites.
 
 ### Verdict
@@ -1144,7 +1144,7 @@ the second carrying a comment explaining that duplication was chosen because the
 CLI's parser is private and depending on the CLI would invert the dependency
 direction. That reasoning was right and the conclusion was wrong; the answer was
 a third crate both depend on, and it is now
-[crates/saule-project](crates/saule-project/src/lib.rs). `saule-interpreter`
+[crates/saule-project](../../crates/saule-project/src/lib.rs). `saule-interpreter`
 re-exports it as `project`, so `saule_interpreter::project::…` still resolves.
 
 Two config parsers that must agree and are separately maintained is a bug
@@ -1183,12 +1183,12 @@ The 27 ms-vs-0.4 ms seed measurement (§3.5) and the LSP's duplicated inference
 (§5.19) are the same problem from two directions: there is no incremental,
 memoised layer between "files on disk" and "answers about the code".
 
-[crates/saule-db](crates/saule-db/src/lib.rs) is now that layer, for the front
+[crates/saule-db](../../crates/saule-db/src/lib.rs) is now that layer, for the front
 half of the pipeline. It is a small `salsa`-shaped engine — one global revision
 counter, dependency edges recorded as queries run, and **early cutoff** on
 recomputed values — carrying three queries: `parsed`, `imports`, and `seed`.
 The engine is ~150 lines
-([engine.rs](crates/saule-db/src/engine.rs)); writing it rather than taking
+([engine.rs](../../crates/saule-db/src/engine.rs)); writing it rather than taking
 `salsa` was a judgement call about a four-node graph, and is worth revisiting if
 the query set grows.
 
@@ -1215,7 +1215,7 @@ Two corrections to the original draft, both from measuring rather than reading:
 
 - **The ~27 ms figure does not reproduce.** In a release `saule check`, the whole
   pipeline costs ~7 ms per file for this project, seed included. The measurement
-  in [seed_cache.rs](crates/saule-lsp/src/server/seed_cache.rs)'s comment was
+  in [seed_cache.rs](../../crates/saule-lsp/src/server/seed_cache.rs)'s comment was
   never re-taken after the parser work landed, and this document repeated it. The
   *shape* of the claim held — the walk dominated, and it was duplicated work —
   but the number did not.
@@ -1249,7 +1249,7 @@ thread. One change, two payoffs — and it should be sequenced before either.
 The original rationale was that recovery would need an error-tolerant, lossless
 CST (rowan-style), which is a different data structure from the current `Module`
 and would deserve its own crate. Recovery instead landed inside `saule-parser` as
-[recover.rs](crates/saule-parser/src/recover.rs), producing a `Parsed` tree with
+[recover.rs](../../crates/saule-parser/src/recover.rs), producing a `Parsed` tree with
 holes rather than a full CST — a smaller change that has so far been enough. Do
 not extract this crate on the old reasoning. Revisit only if a concrete need for
 losslessness appears (whitespace-preserving refactors, or a formatter that wants

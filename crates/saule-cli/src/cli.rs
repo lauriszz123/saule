@@ -218,6 +218,7 @@ Type-check a project or a source file without running it.
   saule check                the project in the current directory
   saule check <dir>          the project rooted at <dir>
   saule check <file.sau>     that file, on its own
+  saule check -              the program read from standard input
 
 Reports every diagnostic rather than stopping at the first, and in project
 mode checks every `.sau` file under `src_dirs` — not only what the entry
@@ -270,6 +271,7 @@ Run a project or a single source file.
   saule run <dir>            the project rooted at <dir>
   saule run <file.sau>       that file, on its own
   saule run <file> a b       that file, with Os.args() = [\"a\", \"b\"]
+  saule run -                the program read from standard input
   saule run -- a b           the current project, with Os.args() = [\"a\", \"b\"]
   saule run <file> -- -v     that file, with a script argument starting `-`
   saule run <built> a -v     a program `saule build` made: all that follows is its own

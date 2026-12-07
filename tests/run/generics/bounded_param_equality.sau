@@ -1,0 +1,45 @@
+-- `==` and `!=` on a bounded type parameter.
+--
+-- Against `nil` it is a nullability test, and a `T` bounded by a class is an
+-- instance of that class, so it compares by identity when the class has no
+-- `OpEq`, the same as the class itself. Both were refused with "operator `==`
+-- is not promised by the bound". An interface bound with no `OpEq` still is:
+-- `tests/errors/generics/bounded_param_equality_interface.sau`.
+
+class Animal
+	name: string = ""
+end
+
+class Point implements OpEq<Point>
+	x: integer = 0
+
+	fn equals(other: Point) -> boolean
+		return self.x == other.x
+	end
+end
+
+fn firstOrNil<T: Animal>(items: T[]) -> T?
+	return items[1]
+end
+
+fn same<T: Animal>(a: T, b: T) -> boolean
+	return a == b
+end
+
+fn equalPoints<T: Point>(a: T, b: T) -> boolean
+	return a == b
+end
+
+class Main
+	static fn main()
+		local dog: Animal = Animal()
+		local empty: Animal[] = {}
+		local found = firstOrNil({dog})
+		println("found: " .. tostring(found != nil) .. ", none: " .. tostring(firstOrNil(empty) == nil))
+		println("identity: " .. tostring(same(dog, dog)) .. " " .. tostring(same(dog, Animal())))
+
+		local p: Point = Point()
+		local q: Point = Point()
+		println("overloaded: " .. tostring(equalPoints(p, q)))
+	end
+end

@@ -309,8 +309,8 @@ impl Drop for Project {
     }
 }
 
-const LIB_INT: &str = "class Lib\n  static fn value() -> integer\n    return 1\n  end\nend\n";
-const LIB_STR: &str = "class Lib\n  static fn value() -> string\n    return \"x\"\n  end\nend\n";
+const LIB_INT: &str = "export class Lib\n  static fn value() -> integer\n    return 1\n  end\nend\n";
+const LIB_STR: &str = "export class Lib\n  static fn value() -> string\n    return \"x\"\n  end\nend\n";
 const MAIN: &str = "from \"lib\" import Lib\nlocal n: integer = Lib.value()\nprintln(n)\n";
 
 #[test]
@@ -363,6 +363,62 @@ fn a_change_on_disk_reaches_importers_open_or_closed() {
     project.write("lib.sau", LIB_INT);
     server.disk_event(&lib, CHANGED);
     assert!(server.errors(&main).is_empty(), "open importer");
+}
+
+/// A name asked of a file that does not export it is an error at the
+/// `import`, as it is to `saule run`. Before this was checked the editor
+/// showed nothing when a function was renamed in the file it lived in, and
+/// the first to say so was the program, when it was started.
+#[test]
+fn an_import_of_a_name_the_module_does_not_export_is_an_error() {
+    const TOOLS: &str = "export fn twice(n: integer) -> integer\n  return n * 2\nend\n";
+    const USES: &str = "from \"tools\" import twice\nprintln(twice(21))\n";
+    let project = Project::new(&[("tools.sau", TOOLS), ("main.sau", USES)]);
+    let (tools, main) = (project.path("tools.sau"), project.path("main.sau"));
+    let mut server = Server::start(Some(&project.0));
+    server.open(&main);
+    assert_eq!(server.errors(&main), Vec::<String>::new());
+
+    let missing = format!(
+        "import error: `twice` is not exported from `{}`",
+        tools.canonicalize().unwrap().display()
+    );
+
+    // Renamed on disk, by another program or a `git checkout`.
+    project.write("tools.sau", &TOOLS.replace("twice", "thrice"));
+    server.disk_event(&tools, CHANGED);
+    assert_eq!(server.errors(&main), std::slice::from_ref(&missing));
+    project.write("tools.sau", TOOLS);
+    server.disk_event(&tools, CHANGED);
+    assert_eq!(server.errors(&main), Vec::<String>::new());
+
+    // Still there, and no longer exported: an edit not yet saved.
+    server.open(&tools);
+    server.change(&tools, &TOOLS.replace("export fn", "fn"));
+    assert_eq!(server.errors(&main), std::slice::from_ref(&missing));
+    server.change(&tools, TOOLS);
+    assert_eq!(server.errors(&main), Vec::<String>::new());
+
+    // The error is on the line of the `import`, all of it.
+    server.change(&tools, &TOOLS.replace("twice", "thrice"));
+    let range = &server.diagnostics[&uri(&main)][0]["range"];
+    assert_eq!(range["start"], json!({"line": 0, "character": 0}));
+    assert_eq!(range["end"]["line"], 0);
+
+    // One name of several: only the missing one is reported, and what the
+    // others bind still checks.
+    server.change(
+        &tools,
+        &format!("{TOOLS}export fn half(n: integer) -> integer\n  return n / 2\nend\n"),
+    );
+    server.change(
+        &main,
+        "from \"tools\" import twice, half, quarter\nlocal s: string = half(2)\n",
+    );
+    let errors = server.errors(&main);
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    assert!(errors[0].contains("`quarter` is not exported"), "{errors:?}");
+    assert!(errors[1].contains("integer"), "{errors:?}");
 }
 
 #[test]
@@ -426,13 +482,13 @@ fn a_saule_config_change_rechecks_open_files() {
 #[test]
 fn a_change_reaches_files_that_only_import_it_indirectly() {
     let base = |ret: &str, value: &str| {
-        format!("class Base\n  fn value() -> {ret}\n    return {value}\n  end\nend\n")
+        format!("export class Base\n  fn value() -> {ret}\n    return {value}\n  end\nend\n")
     };
     let project = Project::new(&[
         ("base.sau", &base("integer", "1")),
         (
             "mid.sau",
-            "from \"base\" import Base\nclass Mid\n  static fn make() -> Base\n    return Base()\n  end\nend\n",
+            "from \"base\" import Base\nexport class Mid\n  static fn make() -> Base\n    return Base()\n  end\nend\n",
         ),
         (
             "top.sau",
@@ -716,7 +772,11 @@ const RUNTIME_ONLY: &[&str] = &[
     "exceptions/error_level_zero",
     "exceptions/error_not_catchable",
     "exceptions/error_raised",
+    // A division by zero after the `try` that would have caught it.
+    "exceptions/runtime_error_outside_try",
     "exceptions/stack_overflow_recursion",
+    // An `any` the checker cannot place, asked when it is thrown.
+    "exceptions/throw_any_not_an_error",
     "exceptions/stack_overflow_reentrant",
     "exceptions/throw_uncaught",
     "nullability/force_unwrap_chained_nil",
@@ -740,6 +800,16 @@ const RUNTIME_ONLY: &[&str] = &[
     "stdlib/string_pattern_position_capture",
     "syntax/pow_negative_exponent",
     "tables/table_insert_oob",
+    // A read of the element type on a key the table does not have: only
+    // the run knows what the table holds.
+    "tables/missing_element_argument",
+    "tables/missing_element_arithmetic",
+    "tables/missing_element_dot",
+    "tables/missing_element_field",
+    "tables/missing_element_inferred",
+    "tables/missing_element_local",
+    "tables/missing_element_member",
+    "tables/missing_element_return",
 ];
 
 fn fixtures(tree: &str) -> Vec<PathBuf> {
@@ -1193,4 +1263,107 @@ fn import_completion_sees_modules_made_and_removed_without_file_watching() {
     server.open(&project.path("world.sau"));
     let modules = complete(&mut server, &main, 0, 7);
     assert!(modules.contains(&"world".to_string()), "{modules:?}");
+}
+
+/// A program that throws and catches, as the examples do.
+const ERRORS: &str = "class Refused extends Error\n  code: integer\n\n  fn init(what: string, code: integer)\n    self.super(what)\n    self.code = code\n  end\nend\n\nfn risky()\n  throw Refused(\"no\", 3)\nend\n\ntry\n  risky()\ncatch e: Refused\n  println(e.message)\ncatch e: RuntimeError\n  println(e.message)\ncatch e: Error\n  println(e.message)\nend\n\nlocal plain = Error(\"x\")\nprintln(plain.message)\n";
+
+/// `Error` and `RuntimeError` are declared in no file of the project's, and
+/// the editor knows them all the same: what they are, what is in them, and
+/// what the checker says about a `throw` or a `catch` that names something
+/// else.
+#[test]
+fn the_editor_knows_the_built_in_error_classes() {
+    let project = Project::new(&[("main.sau", ERRORS)]);
+    let main = project.path("main.sau");
+    let mut server = Server::start(Some(&project.0));
+    assert_eq!(server.errors_on_opening(&main), Vec::<String>::new());
+    server.open(&main);
+
+    // The names, wherever they are written: after `extends`, in a `catch`,
+    // as a constructor. Each with what the class is for.
+    for (line, character) in [(0, 24), (19, 10), (23, 15)] {
+        let card = server.hover(&main, line, character);
+        assert!(card.contains("class Error"), "{line}:{character} {card}");
+        assert!(card.contains("message: string"), "{card}");
+        assert!(card.contains("The class of everything that is thrown"), "{card}");
+    }
+    let card = server.hover(&main, 17, 12);
+    assert!(card.contains("class RuntimeError extends Error"), "{card}");
+    assert!(card.contains("A failure the program did not `throw`"), "{card}");
+
+    // What a `catch` binds, and the field every error has.
+    assert!(server.hover(&main, 16, 10).contains("e: Refused"));
+    for (line, character) in [(16, 13), (18, 13), (24, 16)] {
+        let card = server.hover(&main, line, character);
+        assert!(card.contains("message: string"), "{line}:{character} {card}");
+        assert!(card.contains("What went wrong."), "{card}");
+    }
+    assert!(server.hover(&main, 4, 10).contains("fn Error.init(message: string)"));
+    assert!(server.hover(&main, 24, 9).contains("plain: Error"));
+
+    // The constructor's parameter, as it is typed.
+    let help = server.request(
+        "textDocument/signatureHelp",
+        json!({
+            "textDocument": {"uri": uri(&main)},
+            "position": {"line": 23, "character": 20},
+        }),
+    );
+    assert_eq!(help["signatures"][0]["label"], "Error(message: string)");
+
+    // Members: the inherited field beside the class's own.
+    server.change(&main, &format!("{ERRORS}println(plain.\n"));
+    assert_eq!(complete(&mut server, &main, 25, 14), ["message"]);
+    server.change(
+        &main,
+        &format!("{ERRORS}try\n  risky()\ncatch e: Refused\n  println(e.\nend\n"),
+    );
+    assert_eq!(complete(&mut server, &main, 28, 12), ["code", "message"]);
+
+    // The names are offered where a type is written, and as a constructor.
+    server.change(&main, &format!("{ERRORS}try\n  risky()\ncatch e: \nend\n"));
+    let types = complete(&mut server, &main, 27, 9);
+    for name in ["Error", "RuntimeError", "Refused"] {
+        assert!(types.contains(&name.to_string()), "{name} in {types:?}");
+    }
+    server.change(&main, &format!("{ERRORS}class Other extends \nend\n"));
+    let parents = complete(&mut server, &main, 25, 20);
+    for name in ["Error", "RuntimeError", "Refused"] {
+        assert!(parents.contains(&name.to_string()), "{name} in {parents:?}");
+    }
+    server.change(&main, &format!("{ERRORS}local z = Err\n"));
+    assert!(complete(&mut server, &main, 25, 13).contains(&"Error".to_string()));
+    server.change(&main, &format!("{ERRORS}local z = Run\n"));
+    assert!(complete(&mut server, &main, 25, 13).contains(&"RuntimeError".to_string()));
+
+    // What cannot be thrown or caught is said as it is typed.
+    server.change(&main, &format!("{ERRORS}throw \"text\"\n"));
+    assert_eq!(
+        server.errors(&main),
+        ["`throw` takes an `Error`, and this is `string`"]
+    );
+    server.change(
+        &main,
+        &format!("{ERRORS}try\n  risky()\ncatch e: string\n  println(e)\nend\n"),
+    );
+    assert_eq!(
+        server.errors(&main),
+        ["`catch` takes an `Error`, and `string` is not one"]
+    );
+
+    // Declaring the name again is one error, at the declaration. Every
+    // `e.message` in the file still means the built-in class's field.
+    server.change(&main, &format!("{ERRORS}class Error\nend\n"));
+    assert_eq!(
+        server.errors(&main),
+        ["`Error` is a built-in class, and a module cannot declare a type of that name"]
+    );
+    server.change(&main, &format!("{ERRORS}local k = Error\n"));
+    let errors = server.errors(&main);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].contains("cannot be held as a value"), "{errors:?}");
+
+    server.change(&main, ERRORS);
+    assert_eq!(server.errors(&main), Vec::<String>::new());
 }

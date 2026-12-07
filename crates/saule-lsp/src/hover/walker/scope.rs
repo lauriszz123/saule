@@ -273,6 +273,10 @@ impl<'a> Cx<'a> {
             ));
         }
         if let Some(info) = with_classes(|r| r.get(name).cloned()) {
+            // `Error` and `RuntimeError` are declared in no file of the
+            // project's: their `---` blocks are with their source, in the
+            // runtime.
+            let doc = doc.or_else(|| crate::hover::render::builtin_class_docs().get(name));
             return Some(with_doc(render_class_full(name, &info), doc));
         }
         if with_interfaces(|r| r.contains_key(name)) {

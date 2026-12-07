@@ -24,286 +24,6 @@ Saule has 10 primitive types, inherited from Lua's type system but statically de
 
 Parameters and fields must declare their type; on a local or a return type the annotation is optional and inferred from what was written. A variable cannot be `nil` unless its type is marked nullable with `?`.
 
-### `bytes` vs `string`
-
-A `string` is text. It is always valid UTF-8, `String.len` counts codepoints,
-and `String.sub` slices on codepoint boundaries. That is what application code
-wants, and it is why `String.char(0x80)` gives the two-byte UTF-8 encoding
-of U+0080 rather than the single byte `0x80`.
-
-A `bytes` is everything else: an image, a digest, a compressed blob, a frame off
-a socket. It promises no encoding, `#b` counts bytes, and `Bytes.sub` slices on
-byte boundaries.
-
-Lua makes one type do both jobs — a Lua string is a counted byte array, with the
-`utf8` library layered on top. That is why `#s` in Lua is a byte count and
-`s:sub(1, 1)` can cut a character in half. Saule splits them so the typechecker
-can keep them apart:
-
-```saule
-local text: string = "saulė"
-local raw: bytes = Bytes.fromString(text)
-
-println(String.len(text))   -- 5 codepoints
-println(#raw)               -- 6 bytes
-
--- Neither of these compiles, which is the point of keeping them apart:
---   local oops: string = raw    -- ERROR: cannot assign `bytes` to `string`
---   println(String.len(raw))    -- ERROR: expects `string`, got `bytes`
-```
-
-Nothing converts between them implicitly, and `as` is not a way across
-either — there is no `bytes as string`, for the same reason there is no
-`integer as boolean`: the interesting case (a buffer that is not UTF-8) has no
-answer a cast could give. The conversion is a function call, and its type says
-so. `Bytes.fromString` always succeeds, since every Saule string is already
-valid UTF-8; `Bytes.toString` returns `string?`, because not every buffer is
-text and substituting replacement characters would hide that.
-
-`bytes` also stays out of two places a `string` is welcome: `..` does not accept
-one (concatenation builds text, so use `Bytes.concat`, and `print` shows
-`<bytes len=N>`), and it cannot be a table key — key by `Bytes.toHex(b)`
-instead. Equality is by contents, and a `bytes` is never equal to a `string`.
-
-Files follow the same split: `f.read()` hands back a `string` and
-`f.readBytes()` a `bytes`, with `f.write` / `f.writeBytes` to match. See
-[`Bytes`](/saule/stdlib/bytes/) for the full module.
-
-### The `byte` type
-
-`byte` is an `integer` restricted to `0..=255` — the type of one element of a
-`bytes`. It is the same value at run time; what the type adds is that nothing
-out of range can ever be in one.
-
-The two directions are deliberately not symmetric:
-
-```saule
-local b: byte = 200                  -- a literal in range: no cast needed
-local n: integer = b                 -- widening is free; a byte *is* an integer
-
-fn readLength() -> integer
-    return 300
-end
-
-local computed: integer = readLength()
-local narrowed: byte? = computed as byte   -- checked: nil when out of range
-local oops: byte = computed          -- ERROR: needs `as byte`
-```
-
-Widening costs nothing because a `byte` already is an `integer`. Narrowing is
-the direction that can fail, so it goes through `as byte`, which yields
-`byte?` — `nil` for anything outside the range, rather than a wrap or a clamp
-that would silently corrupt the value. A `float` truncates toward zero first
-and then has to fit.
-
-A literal needs no cast because its range is visible where it is written, so
-`local b: byte = 200` is fine and `local b: byte = 300` is a compile error at
-the literal. A *computed* integer always needs the cast: nothing at the type
-level can know what it holds.
-
-**Arithmetic widens to `integer`.** `200 + 100` is 300, which is not a byte, so
-a result that stayed `byte` would be a lie:
-
-```saule
-local b: byte = 0x7f
-
-local sum: integer = b + 100         -- integer, not byte
-local masked: integer = b & 0x0f     -- bit patterns work; a byte has them
-
-println(sum)                         -- 227
-println(masked)                      -- 15
-```
-
-That makes the overflow visible in the type instead of hidden in a wrap, and
-narrowing back is the `as byte` that checks.
-
-Where it shows up: `Bytes.byte(b, i)` returns `byte?`, so a byte read out of a
-buffer needs no re-checking, and `Bytes.of(...byte)` takes them — so
-`Bytes.of(0x89, 0x50)` is checked where it is written, and `Bytes.of(300)` is
-a compile error rather than a runtime one. `Bytes.toArray` / `Bytes.fromArray` convert
-between a `bytes` and a `byte[]` when a loop over elements is what is wanted —
-two functions rather than an implicit conversion, because the representations
-cost very differently: a `bytes` is one byte per byte, a `byte[]` a boxed
-value per byte. Reach for `bytes` to hold or move bytes, `byte[]` only to work
-through them one at a time.
-
-### Function types
-
-A function value's type is its **signature**: the types it is called with and the type it hands back. There is no bare `function` type — a slot that holds a callable has to say which calls are legal against it.
-
-```saule
-fn advance(dt: float)
-  println("tick " .. dt)
-end
-
-local onTick: fn(float) -> nil = fn(dt: float)
-  advance(dt)
-end
-
-local compare: fn(integer, integer) -> boolean = (a, b) => a < b
-
-onTick(0.5)                  -- tick 0.5
-println(compare(1, 2))       -- true
-```
-
-The parts are the same ones a declaration writes: a parenthesised parameter-type list, then `->` and the return type. `-> nil` is the "returns nothing" spelling. Nullability wraps the whole type, so an optional callback needs parentheses — `(fn(string) -> nil)?`, not `fn(string) -> nil?`, which is a callback returning a nullable `nil`.
-
-```saule
-class TextField
-  -- Optional callbacks: absent until the caller supplies one.
-  onSubmitted: (fn(string) -> nil)?
-  onChanged: (fn(string) -> nil)?
-end
-```
-
-The payoff is that anonymous functions assigned into such a slot are checked against it — arity, parameter types, and return type — instead of being accepted on the grounds that they are *some* function:
-
-```saule
-class TextField
-  onChanged: fn(string) -> nil = text => println(text)
-end
-
-local field: TextField = TextField()
-
--- The slot's type is the contract, so this is rejected:
---   field.onChanged = fn(count: integer)   -- ERROR: expected fn(string) -> nil
---     println(count)
---   end
-```
-
-It also means the parameters of a lambda written into a typed slot don't need annotations. The signature supplies them, and the body is checked with the real types:
-
-```saule
-class TextField
-  onChanged: fn(string) -> nil = text => println(text)
-end
-
-local field: TextField = TextField()
-
--- `text` is a `string`, taken from the slot's own type.
-field.onChanged = text => println(String.upper(text))
-field.onChanged("saule")                        -- SAULE
-```
-
-An earlier version of the language accepted a bare `function` annotation. It carried no arity and no parameter types, so every lambda fit every slot and the mistake surfaced at the call — or, for a callback stored now and invoked later, not at all. Widen deliberately with `any` if a slot really does accept anything.
-
-### Type aliases
-
-`type Name = T` gives a type one more name. It is for the types that are long to write and get written often — a callback's signature, a nested table — so that they are spelled once and read by name everywhere else:
-
-```saule
-type Handler = fn(string) -> nil
-type Scores = table<string, integer>
-type Board = table<table<string?>>
-
-fn each(names: table<string>, handler: Handler)
-  for name in names do
-    handler(name)
-  end
-end
-
-local scores: Scores = {ann: 3, bob: 5}
-each({"ann", "bob"}, fn(name: string) -> nil
-  println(name .. " " .. (scores[name] ?? 0))
-end)
-```
-
-An alias is **transparent**: `Handler` and `fn(string) -> nil` are the same type in both directions, everywhere. Nothing new is declared — no conversion, no cast, and nothing at all when the program runs. Two aliases of one type are that one type:
-
-```saule
-type Metres = float
-type Seconds = float
-
-local distance: Metres = 3.0
-local time: Seconds = distance      -- fine: both are `float`
-local plain: float = time
-```
-
-That is the difference from a class. To make `Metres` and `Seconds` *refuse* each other, wrap the value in a class; an alias only names.
-
-An alias can stand anywhere a type can: an annotation, a parameter, a field, a result, between `<` and `>`, after `as` and `is`, in a `catch`.
-
-**Parameters.** An alias takes type parameters of its own, and each use supplies them:
-
-```saule
-type Pair<A, B> = table<A, B>
-type Maybe<T> = T?
-type Check<T> = fn(T) -> boolean
-
-fn find<T>(items: table<T>, want: Check<T>) -> Maybe<T>
-  for item in items do
-    if want(item) then
-      return item
-    end
-  end
-  return nil
-end
-
-local ages: Pair<string, integer> = {ann: 31}
-local long: Maybe<string> = find({"sun", "moon"}, fn(w: string) -> boolean
-  return #w > 3
-end)
-println(long)                       -- moon
-```
-
-A use gives exactly as many types as the alias declares. The parameters take no bounds: an alias declares nothing an argument could fail to be, so a bound belongs on the function or class the alias is used in.
-
-**Built from each other, in any order.** Like functions and classes, a module's aliases are all in scope from its first line:
-
-```saule
-type Board = table<Row>             -- `Row` is declared below
-type Row = table<Cell>
-type Cell = string?
-```
-
-What an alias cannot do is contain itself. It is replaced by the type on its right wherever it is written, so `type Json = table<string, Json>` would never finish being written out. A type that refers to itself has to be a `class` or an `enum`, which exist at run time and can point at themselves.
-
-**Across files.** `export type` publishes an alias like any other declaration, and it is imported the same way — by name, renamed with `as`, through a wildcard, or passed on by a re-export:
-
-```saule
--- events.sau
-export class Event
-  name: string = ""
-end
-
-type Handler = fn(Event) -> nil     -- private to this file
-export type Listener = Handler
-
-export class Bus
-  fn on(name: string, handler: Handler) -> nil
-  end
-end
-```
-
-```saule
--- main.sau
-from events import Bus, Event, Listener
-
-local greet: Listener = fn(e: Event) -> nil
-  println("got " .. e.name)
-end
-Bus().on("tap", greet)
-```
-
-An alias is written out *in the module that declares it*. `Bus.on` takes a `Handler`, a name only `events.sau` knows; `main.sau` is checked against what it stands for, and may have a `Handler` of its own that means something else.
-
-The rules, briefly:
-
-- Aliases are declared at the **top level** of a module, not inside a function or a block.
-- A module's classes, interfaces, enums and aliases share one set of names; an alias cannot take the name of another of them, nor of a built-in type.
-- An alias is **not a value**. `type Position = Point` lets `Position` annotate, but `Position()` does not construct — `Point()` does.
-- Inside `class Map<Key, Value>`, `Key` is the class's type parameter, whatever alias shares its name.
-- Types and values are different kinds of name: a local or a parameter may be called the same as an alias.
-
-### Reserved: `userdata` and `thread`
-
-Lua has these and Saule keeps the names reserved, but **neither is implemented yet**. The typechecker will accept `local h: userdata` as an annotation and then nothing in the language can produce a value to satisfy it — there is no literal, no constructor, and no standard-library function returning either. Don't reach for them:
-
-- `userdata` — raw memory for native integrations. Native packages currently exchange values through `table` and the native SDK's own types instead.
-- `thread` — in Lua this is the type of a coroutine. Saule's coroutines are typed instead, as `Coroutine<T>` — see [Coroutines](/saule/language/coroutines/). The name stays reserved for operating-system threads, which Saule does not have.
-
-They are listed here so the omission is visible rather than surprising.
-
 ### Integer vs Float
 
 Use `integer` for whole values like counts, indices, and health. Use `float` for precision values like position, speed, and ratios:
@@ -566,6 +286,172 @@ local pending: string? = nil   -- ok — `string?` means "string or nil"
 
 `nil` is still legal as a **value** (`return nil`, `x = nil`, `match v case nil then …`) and as the conventional `-> nil` return type meaning "this function returns nothing".
 
+### Function types
+
+A function value's type is its **signature**: the types it is called with and the type it hands back. There is no bare `function` type — a slot that holds a callable has to say which calls are legal against it.
+
+```saule
+fn advance(dt: float) -> nil
+  println("tick " .. dt)
+end
+
+local onTick: fn(float) -> nil = advance
+
+local compare: fn(integer, integer) -> boolean = (a, b) => a < b
+
+onTick(0.5)                  -- tick 0.5
+println(compare(1, 2))       -- true
+```
+
+The parts are the same ones a declaration writes: a parenthesised parameter-type list, then `->` and the return type. `-> nil` is the "returns nothing" spelling. Nullability wraps the whole type, so an optional callback needs parentheses — `(fn(string) -> nil)?`, not `fn(string) -> nil?`, which is a callback returning a nullable `nil`.
+
+```saule
+class TextField
+  -- Optional callbacks: absent until the caller supplies one.
+  onSubmitted: (fn(string) -> nil)?
+  onChanged: (fn(string) -> nil)?
+end
+```
+
+The payoff is that anonymous functions assigned into such a slot are checked against it — arity, parameter types, and return type — instead of being accepted on the grounds that they are *some* function:
+
+```saule
+class TextField
+  onChanged: fn(string) -> nil = text => println(text)
+end
+
+local field: TextField = TextField()
+
+-- The slot's type is the contract, so this is rejected:
+--   field.onChanged = fn(count: integer)   -- ERROR: expected fn(string) -> nil
+--     println(count)
+--   end
+```
+
+It also means the parameters of a lambda written into a typed slot don't need annotations. The signature supplies them, and the body is checked with the real types:
+
+```saule
+class TextField
+  onChanged: fn(string) -> nil = text => println(text)
+end
+
+local field: TextField = TextField()
+
+-- `text` is a `string`, taken from the slot's own type.
+field.onChanged = text => println(String.upper(text))
+field.onChanged("saule")                        -- SAULE
+```
+
+An earlier version of the language accepted a bare `function` annotation. It carried no arity and no parameter types, so every lambda fit every slot and the mistake surfaced at the call — or, for a callback stored now and invoked later, not at all. Widen deliberately with `any` if a slot really does accept anything.
+
+### Type aliases
+
+`type Name = T` gives a type one more name. It is for the types that are long to write and get written often — a callback's signature, a nested table — so that they are spelled once and read by name everywhere else:
+
+```saule
+type Handler = fn(string) -> nil
+type Scores = table<string, integer>
+type Board = table<table<string?>>
+
+fn each(names: table<string>, handler: Handler)
+  for name in names do
+    handler(name)
+  end
+end
+
+local scores: Scores = {ann: 3, bob: 5}
+each({"ann", "bob"}, fn(name: string) -> nil
+  println(name .. " " .. (scores[name] ?? 0))
+end)
+```
+
+An alias is **transparent**: `Handler` and `fn(string) -> nil` are the same type in both directions, everywhere. Nothing new is declared — no conversion, no cast, and nothing at all when the program runs. Two aliases of one type are that one type:
+
+```saule
+type Metres = float
+type Seconds = float
+
+local distance: Metres = 3.0
+local time: Seconds = distance      -- fine: both are `float`
+local plain: float = time
+```
+
+That is the difference from a class. To make `Metres` and `Seconds` *refuse* each other, wrap the value in a class; an alias only names.
+
+An alias can stand anywhere a type can: an annotation, a parameter, a field, a result, between `<` and `>`, after `as` and `is`, in a `catch`.
+
+**Parameters.** An alias takes type parameters of its own, and each use supplies them:
+
+```saule
+type Pair<A, B> = table<A, B>
+type Maybe<T> = T?
+type Check<T> = fn(T) -> boolean
+
+fn find<T>(items: table<T>, want: Check<T>) -> Maybe<T>
+  for item in items do
+    if want(item) then
+      return item
+    end
+  end
+  return nil
+end
+
+local ages: Pair<string, integer> = {ann: 31}
+local long: Maybe<string> = find({"sun", "moon"}, fn(w: string) -> boolean
+  return #w > 3
+end)
+println(long)                       -- moon
+```
+
+A use gives exactly as many types as the alias declares. The parameters take no bounds: an alias declares nothing an argument could fail to be, so a bound belongs on the function or class the alias is used in.
+
+**Built from each other, in any order.** Like functions and classes, a module's aliases are all in scope from its first line:
+
+```saule
+type Board = table<Row>             -- `Row` is declared below
+type Row = table<Cell>
+type Cell = string?
+```
+
+What an alias cannot do is contain itself. It is replaced by the type on its right wherever it is written, so `type Json = table<string, Json>` would never finish being written out. A type that refers to itself has to be a `class` or an `enum`, which exist at run time and can point at themselves.
+
+**Across files.** `export type` publishes an alias like any other declaration, and it is imported the same way — by name, renamed with `as`, through a wildcard, or passed on by a re-export:
+
+```saule
+-- events.sau
+export class Event
+  name: string = ""
+end
+
+type Handler = fn(Event) -> nil     -- private to this file
+export type Listener = Handler
+
+export class Bus
+  fn on(name: string, handler: Handler) -> nil
+  end
+end
+```
+
+```saule
+-- main.sau
+from events import Bus, Event, Listener
+
+local greet: Listener = fn(e: Event) -> nil
+  println("got " .. e.name)
+end
+Bus().on("tap", greet)
+```
+
+An alias is written out *in the module that declares it*. `Bus.on` takes a `Handler`, a name only `events.sau` knows; `main.sau` is checked against what it stands for, and may have a `Handler` of its own that means something else.
+
+The rules, briefly:
+
+- Aliases are declared at the **top level** of a module, not inside a function or a block.
+- A module's classes, interfaces, enums and aliases share one set of names; an alias cannot take the name of another of them, nor of a built-in type.
+- An alias is **not a value**. `type Position = Point` lets `Position` annotate, but `Position()` does not construct — `Point()` does.
+- Inside `class Map<Key, Value>`, `Key` is the class's type parameter, whatever alias shares its name.
+- Types and values are different kinds of name: a local or a parameter may be called the same as an alias.
+
 ### Casting
 
 `as` converts between them, explicitly:
@@ -748,5 +634,117 @@ And what cannot:
 `is` sits with the comparisons: looser than arithmetic, `..` and `??`, tighter than `==`, `and` and `or`. So `a + b is integer` tests the sum, and `v is string and #v > 0` is two conditions — the second already sees `v` as a string.
 
 For the *name* of a value's type as text — in a message, or to ask whether two values are the same kind of thing — there is [`typeof(v)`](/saule/stdlib/prelude-always-in-scope/).
+
+### `bytes` vs `string`
+
+A `string` is text. It is always valid UTF-8, `String.len` counts codepoints,
+and `String.sub` slices on codepoint boundaries. That is what application code
+wants, and it is why `String.char(0x80)` gives the two-byte UTF-8 encoding
+of U+0080 rather than the single byte `0x80`.
+
+A `bytes` is everything else: an image, a digest, a compressed blob, a frame off
+a socket. It promises no encoding, `#b` counts bytes, and `Bytes.sub` slices on
+byte boundaries.
+
+Lua makes one type do both jobs — a Lua string is a counted byte array, with the
+`utf8` library layered on top. That is why `#s` in Lua is a byte count and
+`s:sub(1, 1)` can cut a character in half. Saule splits them so the typechecker
+can keep them apart:
+
+```saule
+local text: string = "saulė"
+local raw: bytes = Bytes.fromString(text)
+
+println(String.len(text))   -- 5 codepoints
+println(#raw)               -- 6 bytes
+
+-- Neither of these compiles, which is the point of keeping them apart:
+--   local oops: string = raw    -- ERROR: cannot assign `bytes` to `string`
+--   println(String.len(raw))    -- ERROR: expects `string`, got `bytes`
+```
+
+Nothing converts between them implicitly, and `as` is not a way across
+either — there is no `bytes as string`, for the same reason there is no
+`integer as boolean`: the interesting case (a buffer that is not UTF-8) has no
+answer a cast could give. The conversion is a function call, and its type says
+so. `Bytes.fromString` always succeeds, since every Saule string is already
+valid UTF-8; `Bytes.toString` returns `string?`, because not every buffer is
+text and substituting replacement characters would hide that.
+
+`bytes` also stays out of two places a `string` is welcome: `..` does not accept
+one (concatenation builds text, so use `Bytes.concat`, and `print` shows
+`<bytes len=N>`), and it cannot be a table key — key by `Bytes.toHex(b)`
+instead. Equality is by contents, and a `bytes` is never equal to a `string`.
+
+Files follow the same split: `f.read()` hands back a `string` and
+`f.readBytes()` a `bytes`, with `f.write` / `f.writeBytes` to match. See
+[`Bytes`](/saule/stdlib/bytes/) for the full module.
+
+### The `byte` type
+
+`byte` is an `integer` restricted to `0..=255` — the type of one element of a
+`bytes`. It is the same value at run time; what the type adds is that nothing
+out of range can ever be in one.
+
+The two directions are deliberately not symmetric:
+
+```saule
+local b: byte = 200                  -- a literal in range: no cast needed
+local n: integer = b                 -- widening is free; a byte *is* an integer
+
+fn readLength() -> integer
+    return 300
+end
+
+local computed: integer = readLength()
+local narrowed: byte? = computed as byte   -- checked: nil when out of range
+local oops: byte = computed          -- ERROR: needs `as byte`
+```
+
+Widening costs nothing because a `byte` already is an `integer`. Narrowing is
+the direction that can fail, so it goes through `as byte`, which yields
+`byte?` — `nil` for anything outside the range, rather than a wrap or a clamp
+that would silently corrupt the value. A `float` truncates toward zero first
+and then has to fit.
+
+A literal needs no cast because its range is visible where it is written, so
+`local b: byte = 200` is fine and `local b: byte = 300` is a compile error at
+the literal. A *computed* integer always needs the cast: nothing at the type
+level can know what it holds.
+
+**Arithmetic widens to `integer`.** `200 + 100` is 300, which is not a byte, so
+a result that stayed `byte` would be a lie:
+
+```saule
+local b: byte = 0x7f
+
+local sum: integer = b + 100         -- integer, not byte
+local masked: integer = b & 0x0f     -- bit patterns work; a byte has them
+
+println(sum)                         -- 227
+println(masked)                      -- 15
+```
+
+That makes the overflow visible in the type instead of hidden in a wrap, and
+narrowing back is the `as byte` that checks.
+
+Where it shows up: `Bytes.byte(b, i)` returns `byte?`, so a byte read out of a
+buffer needs no re-checking, and `Bytes.of(...byte)` takes them — so
+`Bytes.of(0x89, 0x50)` is checked where it is written, and `Bytes.of(300)` is
+a compile error rather than a runtime one. `Bytes.toArray` / `Bytes.fromArray` convert
+between a `bytes` and a `byte[]` when a loop over elements is what is wanted —
+two functions rather than an implicit conversion, because the representations
+cost very differently: a `bytes` is one byte per byte, a `byte[]` a boxed
+value per byte. Reach for `bytes` to hold or move bytes, `byte[]` only to work
+through them one at a time.
+
+### Reserved: `userdata` and `thread`
+
+Lua has these and Saule keeps the names reserved, but **neither is implemented yet**. The typechecker will accept `local h: userdata` as an annotation and then nothing in the language can produce a value to satisfy it — there is no literal, no constructor, and no standard-library function returning either. Don't reach for them:
+
+- `userdata` — raw memory for native integrations. Native packages currently exchange values through `table` and the native SDK's own types instead.
+- `thread` — in Lua this is the type of a coroutine. Saule's coroutines are typed instead, as `Coroutine<T>` — see [Coroutines](/saule/language/coroutines/). The name stays reserved for operating-system threads, which Saule does not have.
+
+They are listed here so the omission is visible rather than surprising.
 
 ---

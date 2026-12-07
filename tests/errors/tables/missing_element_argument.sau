@@ -1,0 +1,12 @@
+-- A missing element passed where the parameter is the element type. The
+-- parameter cannot hold `nil`, so the read stops the run before the call.
+class Main
+	static fn double(n: integer) -> integer
+		return n * 2
+	end
+
+	static fn main()
+		local xs: table<integer> = {1, 2, 3}
+		println(Main.double(xs[4]))
+	end
+end

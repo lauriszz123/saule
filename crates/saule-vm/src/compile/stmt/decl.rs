@@ -106,6 +106,7 @@ impl Compiler<'_> {
             params,
             return_ty,
             body,
+            type_bounds,
             ..
         } = &d.value
         else {
@@ -143,6 +144,7 @@ impl Compiler<'_> {
             ));
         }
 
+        let bounds_depth = self.push_type_bounds(type_bounds);
         self.push_function(Some(name));
         self.f.ret_arity = crate::compile::ctx::func::ret_arity_of(return_ty.as_ref());
         // Parameters occupy registers `0..n`: the calling convention leaves
@@ -170,6 +172,7 @@ impl Compiler<'_> {
         // Pop unconditionally: leaving the compiler inside a half-built
         // function after an error would corrupt every later diagnostic.
         let proto = self.pop_function(span);
+        self.type_bounds.truncate(bounds_depth);
         outcome?;
         self.chunk.protos[idx as usize] = std::rc::Rc::new(proto);
 

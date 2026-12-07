@@ -101,7 +101,14 @@ pub(super) fn resolve_member(
     // Docs come from the index rather than the registries: a member is
     // resolved here through `lookup_method` / `lookup_field_type`,
     // which carry types but not the source text a `---` block lives in.
-    let doc = docs.get(&format!("{class}.{name}"));
+    let doc = docs.get(&format!("{class}.{name}")).or_else(|| {
+        // `e.message` on any error is the field `Error` declares, and
+        // `Error` is declared in the runtime, where its `---` blocks are.
+        let error = saule_semantic::ERROR_CLASS;
+        (class == error || saule_semantic::is_subtype_named(class, error))
+            .then(|| crate::hover::render::builtin_class_docs().get(&format!("{error}.{name}")))
+            .flatten()
+    });
 
     // `CrossAxisAlignment.Stretch` — an enum variant, not a class
     // member. Enums reach `receiver_class` on equal terms with classes,

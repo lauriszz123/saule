@@ -69,6 +69,18 @@ fn report_unsupplied(
     }
 }
 
+/// Whether `e` is `t[k]` or `t.name` on a table: the read that has to find
+/// an element when it is used as the element type.
+fn is_table_read(e: &Spanned<Expr>, scope: &Scope) -> bool {
+    let (Expr::Index { obj, .. } | Expr::Member { obj, .. }) = &e.value else {
+        return false;
+    };
+    matches!(
+        infer(obj, scope).map(crate::expr::strip_nullable),
+        Some(Type::Table { .. })
+    )
+}
+
 pub(super) fn check_stmt(
     stmt: &Spanned<Stmt>,
     scope: &mut Scope,
@@ -103,11 +115,19 @@ pub(super) fn check_stmt(
                 // name passes assignment-compat (everything is a `table`)
                 // but loses the element type for downstream checks.
                 let bound = refine_bare_binding(ty, v, scope);
+                let checked = !is_nullable(ty) && is_table_read(v, scope);
                 scope.bind(name.clone(), bound);
+                if checked {
+                    scope.note_checked_read(name);
+                }
             } else if let Some(v) = value {
                 check_expr(v, scope, errors);
                 if let Some(t) = infer(v, scope) {
+                    let checked = !is_nullable(&t) && is_table_read(v, scope);
                     scope.bind(name.clone(), t);
+                    if checked {
+                        scope.note_checked_read(name);
+                    }
                 }
             } else if let Some(ty) = ty {
                 // `local x: T` with no initializer is implicitly `nil`.
@@ -580,6 +600,23 @@ pub(super) fn check_stmt(
             // terms: a `for … in` driver is `return fn() … return nil … end`
             // under a declared `fn() -> (A, B)`, and holding its body to that
             // signature would reject the `nil` that ends the loop.
+            // `return t[k]` from a function declared `-> V?` returns the
+            // `nil` of a missing element; position by position for a tuple.
+            match current_return_ty() {
+                Some(Type::Tuple(items)) => {
+                    for (v, ty) in values.iter().zip(items.iter()) {
+                        if is_nullable(ty) {
+                            crate::table::allow_nil(v);
+                        }
+                    }
+                }
+                Some(ty) if is_nullable(&ty) => {
+                    if let [v] = values.as_slice() {
+                        crate::table::allow_nil(v);
+                    }
+                }
+                _ => {}
+            }
             let single_ret = current_return_ty().filter(|t| !matches!(t, Type::Tuple(_)));
             match (values.as_slice(), single_ret.as_ref()) {
                 ([v], Some(ret)) if matches!(v.value, Expr::Call { .. }) => {
@@ -601,7 +638,20 @@ pub(super) fn check_stmt(
             }
         }
 
-        Stmt::Throw(e) => check_expr(e, scope, errors),
+        Stmt::Throw(e) => {
+            check_expr(e, scope, errors);
+            // What is thrown is an `Error`. A value the checker cannot
+            // place (`any`, or nothing inferred) is left to the VM, which
+            // asks the same question of the value itself.
+            if let Some(ty) = infer(e, scope)
+                && not_an_error(&ty)
+            {
+                errors.push(TypeCheckError::ThrowNotAnError {
+                    ty: type_to_string(&ty),
+                    span: to_source_span(e.span.clone()),
+                });
+            }
+        }
 
         Stmt::Try {
             body,
@@ -614,6 +664,14 @@ pub(super) fn check_stmt(
             }
             for (i, c) in catches.iter().enumerate() {
                 check_binding_type(&c.ty, c.span.clone(), errors);
+                // Only an `Error` is thrown, so a clause for anything else
+                // waits for a value that cannot arrive.
+                if not_an_error(&c.ty) {
+                    errors.push(TypeCheckError::CatchNotAnError {
+                        ty: type_to_string(&c.ty),
+                        span: to_source_span(c.span.clone()),
+                    });
+                }
                 // A clause the ones before it have already swallowed can
                 // never run. Reported because the shadowing is invisible
                 // otherwise: both clauses look live, and the second one's
@@ -640,6 +698,25 @@ pub(super) fn check_stmt(
         }
 
         Stmt::Break | Stmt::Continue => {}
+    }
+}
+
+/// Whether a value of type `ty` is certain not to be an `Error`.
+///
+/// `any` is not certain, and neither is a type parameter or an interface,
+/// which an error's class may implement: those are settled when the value is
+/// thrown. A nullable type is certain: `nil` is not an `Error`.
+fn not_an_error(ty: &Type) -> bool {
+    let error = saule_semantic::ERROR_CLASS;
+    match ty {
+        Type::Named(n)
+            if n == "any" || super::state::is_type_param(n) || super::state::is_interface(n) =>
+        {
+            false
+        }
+        Type::Named(n) => !super::state::is_subtype_named(n, error),
+        Type::Generic(g) => !super::state::is_subtype_named(&g.name, error),
+        _ => true,
     }
 }
 

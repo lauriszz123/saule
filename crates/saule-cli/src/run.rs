@@ -3,13 +3,35 @@
 
 use std::{
     fs,
+    io::{self, Read},
     path::{Path, PathBuf},
     process,
 };
 
 use miette::{NamedSource, Report};
 
+fn read_from_stdin() -> String {
+    let mut source = String::new();
+    if let Err(err) = io::stdin().read_to_string(&mut source) {
+        eprintln!("error reading from stdin: {err}");
+        process::exit(1);
+    }
+    source
+}
+
 pub(crate) fn run_file(path: PathBuf, require_main: bool) {
+    // `-` names standard input: run what it holds as a single file.
+    if path == Path::new("-") {
+        let source = read_from_stdin();
+        let module_dir = std::env::current_dir().ok();
+        if let Err(report) = run_source("<stdin>", source, require_main, module_dir, None) {
+            eprintln!("{report:?}");
+            print_stack_trace(&saule_vm::take_stack_trace());
+            process::exit(1);
+        }
+        return;
+    }
+
     if !path.exists() {
         eprintln!("error: file '{}' does not exist", path.display());
         process::exit(1);
@@ -30,7 +52,7 @@ pub(crate) fn run_file(path: PathBuf, require_main: bool) {
         .and_then(|p| p.parent().map(Path::to_path_buf))
         .or_else(|| path.parent().map(Path::to_path_buf));
 
-    if let Err(report) = run_source(&name, source, require_main, module_dir, &path) {
+    if let Err(report) = run_source(&name, source, require_main, module_dir, Some(&path)) {
         eprintln!("{report:?}");
         print_stack_trace(&saule_vm::take_stack_trace());
         process::exit(1);
@@ -79,7 +101,7 @@ pub(crate) fn compile_entry(
         .ok()
         .and_then(|p| p.parent().map(Path::to_path_buf))
         .or_else(|| path.parent().map(Path::to_path_buf));
-    front_end(name, source, module_dir, path)
+    front_end(name, source, module_dir, Some(path))
 }
 
 fn run_source(
@@ -87,9 +109,9 @@ fn run_source(
     source: String,
     require_main: bool,
     module_dir: Option<PathBuf>,
-    // The file this source came from. The program driver resolves imports
-    // against it.
-    entry_path: &Path,
+    // The file this source came from, or `None` when read from stdin.
+    // The program driver resolves imports against it (or `module_dir`).
+    entry_path: Option<&Path>,
 ) -> Result<(), Report> {
     let make_src = || NamedSource::new(name, source.clone());
     let (_, program) = front_end(name, source.clone(), module_dir, entry_path)?;
@@ -115,7 +137,7 @@ fn front_end(
     name: &str,
     source: String,
     module_dir: Option<PathBuf>,
-    entry_path: &Path,
+    entry_path: Option<&Path>,
 ) -> Result<(saule_ast::Module, saule_vm::program::Program), Report> {
     // Wire the stdlib's native signatures into `saule-typeck` before the
     // static check runs. Idempotent.
@@ -170,7 +192,13 @@ fn front_end(
     // class declared in one module and extended in another has one layout
     // (§14, §24.2) — and the modules the entry imports are checked here, by
     // the program driver, since nothing else reads them.
-    let program = saule_vm::program::compile(entry_path)
-        .map_err(|e| Report::new(e).with_source_code(make_src()))?;
+    let program = match entry_path {
+        Some(path) => saule_vm::program::compile(path),
+        None => {
+            let dir = module_dir.as_deref().unwrap_or_else(|| Path::new("."));
+            saule_vm::program::compile_source(name, source.clone(), dir)
+        }
+    }
+    .map_err(|e| Report::new(e).with_source_code(make_src()))?;
     Ok((module, program))
 }

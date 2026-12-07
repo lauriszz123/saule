@@ -1,0 +1,12 @@
+-- ERROR: `Error` is the class every error extends, in every module. A
+-- module cannot declare a type of that name.
+
+class Error
+  code: integer = 0
+end
+
+class Main
+  static fn main()
+    println(Error().code)
+  end
+end

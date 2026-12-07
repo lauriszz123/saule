@@ -1,13 +1,18 @@
--- ERROR: catch declares the wrong type for the thrown value.
--- A string is thrown, but the catch binds it as integer.
+-- ERROR: the `catch` is for a different class of error than the one thrown,
+-- so nothing takes it and it ends the program.
+
+class Missing extends Error
+end
+
+class Denied extends Error
+end
 
 class Main
   static fn main()
     try
-      throw "oops"
-    catch e: integer
-      println(e)
+      throw Denied("oops")
+    catch e: Missing
+      println(e.message)
     end
   end
 end
-

@@ -1,0 +1,165 @@
+-- Every kind of token Saule has, for the editors' highlighters to agree on.
+--
+-- `tokens.txt` beside this file is what the real lexer (crates/saule-lexer)
+-- makes of it: one token a line, its kind and its text. Each editor plugin
+-- carries a copy of both files and checks its own tokenizer against them.
+-- This is not a program to run: it only has to lex.
+
+--- A doc comment is a line comment with a third dash.
+--[[ A block comment
+     over two lines: an end, a "string" and a -- inside change nothing ]]
+from "kit" import Box, twice
+import kit
+export from shapes import *
+
+type Id = integer
+type Handler = fn(string, integer?) -> nil
+
+interface Named
+  fn name() -> string
+  fn visit(f: fn(string) -> nil)
+end
+
+enum Shape
+  Circle(radius: float),
+  Rect(w: float, h: float),
+  Square
+end
+
+export class Row<T> extends Base implements Named
+  static local count: integer = 0
+  local tags: string[]
+  local grid: integer[][]
+  items: table<string, table<integer>>
+  onOpen: (fn() -> nil)?
+  raw: bytes
+  first: byte
+  anything: any
+  done: boolean
+
+  fn init(title: string = "a \"quoted\" end", ...rest: any)
+    self.super(title)
+    self.tags = {}
+    Row.count += 1
+  end
+
+  static fn make<U>(cb: fn(T) -> U, other: Row<T>?) -> Row<U>
+    return Row()
+  end
+end
+
+class Refused extends Error
+  code: integer
+
+  fn init(what: string, code: integer)
+    self.super(what)
+    self.code = code
+  end
+end
+
+fn numbers()
+  local zero = 0
+  local answer = 42
+  local hex = 0xFF_ff
+  local bits = 0b1010_0101
+  local pi = 3.14
+  local half = .5
+  local big = 1e9
+  local small = 1.5e-3
+  local avogadro = 6E+23
+  local whole = 2f
+  local ratio = 1.5F
+  local joined = 1..2
+  local spaced = 10 .. "x"
+  local member = point.x.y
+  local index = list[1][2]
+end
+
+fn strings()
+  local empty = ""
+  local double = "tab\tnewline\n and \\ a backslash"
+  local single = 'it\'s single'
+  local escape = "\x1b[0m"
+  local dashes = "a -- b is not a comment"
+  local quote = 'a "double" inside'
+  local saule = "saulė ☀"
+end
+
+fn operators(a: integer, b: integer, s: string?, t: integer[])
+  local sum = a + b - a * b / a % b ^ 2
+  local mask = a & b | a ~ b
+  local shifted = ~a << 2 >> 1
+  local same = a == b or a != b and a < b or a <= b or a > b or a >= b
+  local no = not same
+  local len = #t
+  local size = s?.len ?? 0
+  local sure = s!
+  sum += 1; sum -= 1; sum *= 2; sum /= 2; sum %= 3; sum ^= 2
+  mask &= 1; mask |= 2; mask <<= 1; mask >>= 1
+  s ..= "tail"
+  local double = (n: integer) => n * 2
+  local typed = t[1] is integer
+  local absent = s is not nil
+  local real = a as float
+  local picked = filter<integer>(t)
+  local nested = Box<table<integer>>(t)
+  local spread = max(...t)
+  local pair = {name: "ada", age: 36, [1]: true}
+end
+
+fn control(shape: Shape, xs: integer[]) -> string?
+  if #xs == 0 then
+    return nil
+  elseif xs[1] < 0 then
+    return "negative"
+  else
+    println("ok")
+  end
+
+  for i = 1, 10, 2 do
+    if i == 5 then
+      continue
+    end
+    break
+  end
+
+  for i, x in xs do
+    println(i, x)
+  end
+
+  while true do
+    break
+  end
+
+  repeat
+    xs[1] -= 1
+  until xs[1] <= 0 or false
+
+  local area = match shape
+    case Shape.Circle(r) when r > 0 then 3.14 * r * r
+    case Shape.Rect(w, h) then w * h
+    case Shape.Square then 1.0
+  end
+
+  try
+    throw Refused("no", 3)
+  catch e: Refused
+    println(e.message, e.code)
+  catch e: RuntimeError
+    println(e.message)
+  catch e: Error
+    println(e)
+  finally
+    println("done")
+  end
+
+  local gen = Coroutine.create(fn(co)
+    co.yield(1)
+  end)
+
+  Panel(title: "Todo") do
+    Label("one")
+  end
+
+  return tostring(area)
+end

@@ -2177,3 +2177,53 @@ fn a_statement_position_offers_the_type_keyword() {
     let got = complete("ty@\n");
     assert!(got.contains(&"type".to_string()), "{got:?}");
 }
+
+// ── the caret inside a word ─────────────────────────────────────────────────
+
+const POINT: &str = "class Point
+  x: integer
+  y: integer
+end
+";
+
+#[test]
+fn a_caret_before_a_member_name_offers_every_member() {
+    // The name already there is what the answer replaces, not part of what
+    // was typed.
+    let got = complete(&format!("{POINT}fn f(p: Point)\n  println(p.@x)\nend\n"));
+    assert!(got.contains(&"x".to_string()), "{got:?}");
+    assert!(got.contains(&"y".to_string()), "{got:?}");
+}
+
+#[test]
+fn a_caret_in_the_middle_of_a_member_name_filters_by_what_is_before_it() {
+    let src = "class Pair
+  first: integer
+  fifth: integer
+  second: integer
+end
+fn f(p: Pair)
+  println(p.fi@rst)
+end
+";
+    let got = complete(src);
+    assert!(got.contains(&"first".to_string()), "{got:?}");
+    assert!(got.contains(&"fifth".to_string()), "{got:?}");
+    assert!(!got.contains(&"second".to_string()), "{got:?}");
+}
+
+#[test]
+fn a_caret_in_the_middle_of_a_name_completes_the_name() {
+    let got = complete("fn f()\n  local total = 1\n  println(to@tal)\nend\n");
+    assert!(got.contains(&"total".to_string()), "{got:?}");
+}
+
+#[test]
+fn a_caret_before_a_keyword_leaves_the_keyword_where_it_is() {
+    // `end` still closes the function, so `total` is still in scope.
+    let got = complete("fn f()\n  local total = 1\n  @end\n");
+    assert!(got.contains(&"total".to_string()), "{got:?}");
+    let (patched, prefix) = splice_sentinel("fn f()\n  end\n", 9).expect("splice");
+    assert_eq!(prefix, "");
+    assert_eq!(patched, format!("fn f()\n  {SENTINEL} end\n"));
+}

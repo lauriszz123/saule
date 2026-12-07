@@ -245,6 +245,20 @@ impl Backend {
             Some(d) => self.import_seed_at(abs_path, module, d),
             None => saule_semantic::ModuleSeed::default(),
         };
+        // A name asked of a file that does not export it: renamed there,
+        // deleted, or never exported. `saule run` refuses the program over
+        // it; in the editor it is an error at the `import`, the moment the
+        // other file changes.
+        for missing in &seed.unexported {
+            let e = saule_runtime::RuntimeError::ImportError {
+                message: format!(
+                    "`{}` is not exported from `{}`",
+                    missing.name, missing.from
+                ),
+                span: missing.span.clone(),
+            };
+            out.push(diag_from(&e, source, &line_index));
+        }
         // Read here and nowhere else. The seed walk resolves import paths
         // against the *project*, which lives in thread-local state, so a
         // revision asked for outside this window — different worker, whatever

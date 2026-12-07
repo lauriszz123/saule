@@ -27,6 +27,14 @@ The wordmark is real outlines (Avenir Next Bold, converted to paths), not a
 installed. To change the word the path has to be regenerated, not a
 string edited.
 
+## The social preview
+
+[`png/saule-social.png`](png/saule-social.png) is the 1280×640 card a link
+to the repository or the website unfolds into. It is the one asset with a
+background. `node brand/social.mjs` redraws it; the website serves a copy as
+`www/public/social.png`, and GitHub takes it by hand, under Settings →
+Social preview.
+
 ## Where each asset is installed
 
 Copies, because the repositories are independent. Change a drawing here, then

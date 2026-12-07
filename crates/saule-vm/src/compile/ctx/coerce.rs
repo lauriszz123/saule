@@ -292,7 +292,7 @@ impl Compiler<'_> {
         let ba = self.reg8(base, span)?;
         self.emit(Instruction::abc(Op::CALLSTAT, ba, 2, 2), span);
         self.emit(
-            Instruction::ax_of(Op::EXTRAARG, (sclass << 16) | sslot as u32),
+            Instruction::ax_of(Op::EXTRAARG, crate::op::pack_static(sclass, sslot as u32)),
             span,
         );
         self.move_result(base, r, span)?;

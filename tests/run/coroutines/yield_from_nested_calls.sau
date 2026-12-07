@@ -67,9 +67,9 @@ class Main
     check("inside try", drainStrings(Coroutine.create(fn(co)
       try
         co.yield("in try")
-        throw "after resume"
-      catch e: string
-        co.yield("caught " .. e)
+        throw Error("after resume")
+      catch e: Error
+        co.yield("caught " .. e.message)
       end
     end)), "in try,caught after resume,")
 

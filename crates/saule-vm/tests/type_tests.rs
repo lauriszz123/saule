@@ -213,8 +213,16 @@ fn a_cast_and_a_catch_follow_interfaces_as_is_does() {
                  local greeter = who as Greeter\n\
                  local heavy = who as Heavy\n\
                  println(greeter != nil, heavy == nil)\n\
+                 class Trouble extends Error implements Greeter\n\
+                 \x20 fn name() -> string\n\
+                 \x20   return \"Tim\"\n\
+                 \x20 end\n\
+                 \x20 fn greet() -> string\n\
+                 \x20   return \"hello\"\n\
+                 \x20 end\n\
+                 end\n\
                  try\n\
-                 \x20 throw who\n\
+                 \x20 throw Trouble(\"oops\")\n\
                  catch h: Heavy\n\
                  \x20 println(\"heavy\")\n\
                  catch g: Greeter\n\

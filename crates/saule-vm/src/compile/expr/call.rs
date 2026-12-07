@@ -202,7 +202,7 @@ impl Compiler<'_> {
                     self.expr_to(arg, base + i as u16)?;
                 }
                 let a = self.reg8(base, span)?;
-                let packed = (cls << 16) | slot as u32;
+                let packed = crate::op::pack_static(cls, slot as u32);
                 // `class Main` / `static fn` is the idiomatic shape of a
                 // Saule program, so this is the commonest tail-recursive
                 // function in the language. The tree-walker tail-calls it:
@@ -493,7 +493,7 @@ impl Compiler<'_> {
             }
             // The *declaring* class, so an inherited `static fn` reached
             // through a subclass name still loads the parent's proto.
-            let packed = ((s.class) << 16) | s.slot as u32;
+            let packed = crate::op::pack_static(s.class, s.slot as u32);
             // A function of a few early returns, called with what it needs
             // known here: its body, in place of the call.
             if want == Want::Fixed(1)
@@ -953,7 +953,7 @@ impl Compiler<'_> {
         }
         let class = self.class_named_by(obj)?;
         let s = self.chunk.classes[class as usize].smindex.get(name)?;
-        Some((s.class << 16) | s.slot as u32)
+        Some(crate::op::pack_static(s.class, s.slot as u32))
     }
 
     /// Whether `e` is a call of a static function that is compiled in

@@ -14,6 +14,12 @@ local name: string? = nil       -- ok, nullable
 local name: string = nil        -- ERROR, string is never nil
 ```
 
+The one `nil` the compiler cannot see coming is a table element that is not
+there. That is settled when the element is read: a read used as the element
+type fails on a missing key, so the `nil` never reaches a variable that was
+not declared to hold one. See
+[Reading an Element That Is Not There](/saule/language/tables/#reading-an-element-that-is-not-there).
+
 ### Safe Access
 
 Use `?.` to access a member that may be nil. Returns nil instead of crashing:
@@ -72,6 +78,27 @@ println(grid.rows?[1]?[2] ?? -1)        -- -1, nothing to index
 grid.rows = {{7, 8}}
 println(grid.rows?[1]?[2] ?? -1)        -- 8
 ```
+
+### Safe Assignment
+
+`?.` and `?[...]` work on the left of `=` too, and with compound assignment.
+When the receiver is nil nothing happens, and the value on the right is not
+evaluated either:
+
+```saule
+class Settings
+    volume: integer = 5
+end
+
+local settings: Settings? = Settings()
+settings?.volume = 8            -- written
+settings?.volume += 1           -- 9
+
+local missing: Settings? = nil
+missing?.volume = loud()        -- does nothing; `loud` is not called
+```
+
+The receiver is evaluated once, so `find()?.volume = 3` calls `find` once.
 
 ### Null Coalescing
 

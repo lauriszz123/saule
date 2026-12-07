@@ -139,7 +139,7 @@ fn annotate(c: &Chunk, p: &Proto, op: Op, ins: Instruction, pc: usize) -> Option
             Some(format!("immediate {}", ins.sc()))
         }
         Op::LOADK | Op::JEQK => c.constants.get(ins.bx() as usize).map(quote),
-        Op::GETMAPK => c.constants.get(ins.c() as usize).map(quote),
+        Op::GETMAPK | Op::GETMAPKS => c.constants.get(ins.c() as usize).map(quote),
         Op::SETMAPK => c.constants.get(ins.b() as usize).map(quote),
         Op::CLOSURE => {
             let idx = *p.protos.get(ins.bx() as usize)?;

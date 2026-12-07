@@ -3,12 +3,16 @@
 -- Roughly one call in five fails, which is the interesting case: a `try`
 -- whose body usually succeeds measures only the cost of entering the block,
 -- and one that always fails measures nothing else. Two `catch` clauses, so
--- the thrown value has to be type-tested in source order, and one of the
--- throws carries an object rather than a string.
-class ParseError
+-- the thrown error has to be type-tested in source order, and one of the
+-- throws carries a field of its own besides the message.
+class BadToken extends Error
+end
+
+class ParseError extends Error
 	code: integer
 
 	fn init(code: integer)
+		self.super("parse error")
 		self.code = code
 	end
 end
@@ -16,7 +20,7 @@ end
 class Main
 	static fn parse(tok: integer) -> integer
 		if tok % 7 == 0 then
-			throw "bad token"
+			throw BadToken("bad token")
 		end
 		if tok % 11 == 0 then
 			throw ParseError(tok % 100)
@@ -33,7 +37,7 @@ class Main
 		for i: integer = 1, n do
 			try
 				ok = ok + Main.parse(i)
-			catch e: string
+			catch e: BadToken
 				strs = strs + 1
 			catch e: ParseError
 				objs = objs + e.code

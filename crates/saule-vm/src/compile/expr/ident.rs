@@ -103,6 +103,19 @@ impl Compiler<'_> {
                         self.emit(Instruction::abx(Op::LOADK, a, k), span);
                         Ok(())
                     }
+                    // `Error` and `RuntimeError` are in the class table, not
+                    // in the prelude: there is no object to load for one.
+                    None if self.layouts.get(name).is_some() => Err(CompileError::Rejected(
+                        saule_runtime::RuntimeError::native(
+                            format!(
+                                "`{name}` is a built-in class, and cannot be held as a value; \
+                                 construct one with `{name}(\"...\")`, or name it as a type"
+                            ),
+                            None,
+                            span.clone(),
+                        )
+                        .relabel(format!("`{name}` used as a value")),
+                    )),
                     None => Err(CompileError::unsupported(
                         "a prelude name outside a call",
                         span.clone(),
@@ -151,10 +164,7 @@ impl Compiler<'_> {
                 // lives in the cell its declaring class owns, so a sibling
                 // reading the bare name sees the same value
                 // (`declaring_static_field`).
-                self.emit(
-                    Instruction::abc(Op::GETSTAT, a, s.class as u8, s.slot as u8),
-                    span,
-                );
+                self.emit_getstat(a, s, span);
                 Ok(())
             }
             Some(Binding::SelfRef) => Err(CompileError::unsupported("`self`", span.clone())),

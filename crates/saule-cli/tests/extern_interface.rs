@@ -133,7 +133,7 @@ fn a_client_and_a_server_call_each_other() {
          client: got window 1\n\
          client: callbacks ran: configure 640x480, key a/true\n\
          client: echo a,b,c\n\
-         client: caught: the server refused\n\
+         client: caught: Error: the server refused\n\
          client: windows 1, pings 55\n\
          client: done\n"
     );
@@ -198,13 +198,13 @@ fn a_server_that_has_gone_is_a_failure_the_client_can_catch() {
                  q.poke()\n\
                  try\n\
                  \x20 println(q.hello())\n\
-                 catch e: string\n\
-                 \x20 println(\"caught: \" .. e)\n\
+                 catch e: RuntimeError\n\
+                 \x20 println(\"caught: \" .. e.message)\n\
                  end\n\
                  try\n\
                  \x20 local again = Quitter.connect(\"test.quitter\")\n\
-                 catch e: string\n\
-                 \x20 println(\"caught: \" .. e)\n\
+                 catch e: RuntimeError\n\
+                 \x20 println(\"caught: \" .. e.message)\n\
                  end\n",
             ),
         ],

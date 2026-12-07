@@ -331,8 +331,8 @@ println(Os.exists(path))             -- false again
 The names of a directory's children — names only, not full paths.
 
 **It is the one call here that fails hard.** When the path cannot be read it
-raises a runtime error that ends the program; `try` / `catch` does not
-intercept it, because this is not a `throw` of a value. Its neighbours answer
+raises a runtime error, which ends the program unless a
+`catch e: RuntimeError` takes it. Its neighbours answer
 `false` or `nil` instead, so check with `Os.exists` or `Os.fsInfo` first when
 the path might not be there. That inconsistency is a known rough edge — see
 [Failure conventions](/saule/stdlib/os/#failure-conventions).
@@ -352,7 +352,7 @@ for name in names do
     println(Os.exists(dir .. Os.sep .. name))   -- true, twice
 end
 
--- Guard rather than catch: an unreadable path ends the program.
+-- Guard rather than catch: an unreadable path is a runtime error.
 if Os.exists("/no/such/dir") then
     println(#Os.list("/no/such/dir"))
 else
@@ -1062,7 +1062,7 @@ knowing which is which before writing the error handling:
 
 - `Os.remove` / `Os.rename` / `Os.chdir` / `Os.mkdir` return `boolean`.
 - `Os.fsInfo` and `Os.getenv` return `T?`.
-- `Os.list` **throws**.
+- `Os.list` raises a runtime error, caught as a [`RuntimeError`](/saule/stdlib/prelude-always-in-scope/#runtimeerror).
 
 None of the first two carry the operating system's reason, so a failed call
 can't tell "not found" from "permission denied". That is a known rough edge,

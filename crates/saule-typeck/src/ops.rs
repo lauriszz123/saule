@@ -111,6 +111,19 @@ pub(super) fn check_binary(
     // `a + b` with "expected `integer` or `float`" — true of the parameter
     // and useless to the author, who said in the bound what it can do.
     if let Some(bound) = operand_bound(lhs, scope).or_else(|| operand_bound(rhs, scope)) {
+        // Equality is the exception, as it is for class instances below.
+        // `x == nil` on a `T?` is a nullability test, not a use of `OpEq`,
+        // and a `T` bounded by a *class* is an instance of that class, so
+        // with no `OpEq` it compares by identity exactly as the class
+        // would. Only an interface bound has nothing to fall back on.
+        if !bound_honours(&bound, &contract)
+            && matches!(op, BinOp::Eq | BinOp::NotEq)
+            && (matches!(lhs.value, Expr::Nil)
+                || matches!(rhs.value, Expr::Nil)
+                || !crate::state::is_interface(&bound.name))
+        {
+            return false;
+        }
         if !bound_honours(&bound, &contract) {
             errors.push(TypeCheckError::OperatorNotInBound {
                 op: contract.symbol,

@@ -1,6 +1,6 @@
 //! One compiled function body, and the per-function tables that describe it.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use saule_runtime::value::ClassObject;
@@ -8,6 +8,12 @@ use saule_runtime::value::ClassObject;
 use crate::op::Instruction;
 
 use super::{ClassIdx, ProtoIdx, TypeIdx};
+
+thread_local! {
+    /// The proto and pc of the last [`Proto::span_at`]. See
+    /// [`Proto::last_asked`].
+    static LAST_ASKED: Cell<(usize, u32)> = const { Cell::new((0, 0)) };
+}
 
 /// A compiled function body: the direct replacement for `FunctionObject`'s
 /// `FunctionBody::Block(Arc<[Spanned<Stmt>]>)`.
@@ -87,6 +93,12 @@ impl Proto {
     /// over the line table; an empty table yields `0..0`, which renders as
     /// a spanless error rather than pointing at the wrong text.
     pub fn span_at(&self, pc: u32) -> std::ops::Range<usize> {
+        LAST_ASKED.set((self as *const Proto as usize, pc));
+        self.span_of(pc)
+    }
+
+    /// [`span_at`](Self::span_at), without it counting as the last asked.
+    pub fn span_of(&self, pc: u32) -> std::ops::Range<usize> {
         if self.lines.is_empty() {
             return 0..0;
         }
@@ -98,6 +110,49 @@ impl Proto {
         };
         let e = &self.lines[i];
         e.span_start as usize..e.span_end as usize
+    }
+
+    /// The pc whose span was asked for last, if it was asked of this
+    /// proto.
+    ///
+    /// An instruction that fails asks for its span to say where, so right
+    /// after a failure this is the instruction that failed: the one thing
+    /// the dispatch loop does not otherwise leave behind, since it keeps
+    /// the pc in a register (see `Vm::catch_fault`). Whoever uses it has to
+    /// check it against the error, because a stack trace asks for spans
+    /// too.
+    pub fn last_asked(&self) -> Option<u32> {
+        let (proto, pc) = LAST_ASKED.get();
+        (proto == self as *const Proto as usize).then_some(pc)
+    }
+
+    /// Whether a failure at source `offset` happened inside handler `h`'s
+    /// `try` body, going by the source alone. For when the pc is not known.
+    ///
+    /// The instructions in question are the ones compiled from the
+    /// innermost piece of source around the offset. The same source can be
+    /// compiled more than once into a function (a `finally` body is, and so
+    /// is a function compiled in place where it is called), so there may
+    /// be several, and the answer is yes only when **all** of them are in
+    /// the handler's range. A failure that cannot be placed is not caught:
+    /// it ends the program as it did before it could be caught at all,
+    /// where the other mistake would run a `catch` whose `try` was never
+    /// entered.
+    pub fn handler_holds(&self, h: &Handler, offset: usize) -> bool {
+        let around = |e: &LineEntry| {
+            let (start, end) = (e.span_start as usize, e.span_end as usize);
+            (start < end && start <= offset && offset < end).then(|| end - start)
+        };
+        let Some(innermost) = self.lines.iter().filter_map(around).min() else {
+            return false;
+        };
+        self.lines.iter().enumerate().all(|(k, e)| {
+            if around(e) != Some(innermost) {
+                return true;
+            }
+            let next = self.lines.get(k + 1).map_or(self.code.len() as u32, |n| n.pc);
+            e.pc >= h.pc_start && next <= h.pc_end
+        })
     }
 
     /// The pc to enter at for a call with `n_args` arguments (§19's entry

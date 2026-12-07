@@ -1,0 +1,126 @@
+-- `Error` is in every program, and is what an error is: a program's own
+-- errors extend it, `RuntimeError` is the one the program did not throw,
+-- and `catch e: Error` takes any of them.
+
+class Refused extends Error
+	code: integer
+
+	fn init(reason: string, code: integer)
+		self.super(reason)
+		self.code = code
+	end
+end
+
+-- No constructor of its own: `Error`'s is inherited.
+class Missing extends Error
+end
+
+-- Two levels down.
+class Frozen extends Refused
+	fn init()
+		self.super("the account is frozen", 423)
+	end
+end
+
+fn check(label: string, got: string, want: string)
+	assert(got == want, label .. ": got `" .. got .. "`, want `" .. want .. "`")
+end
+
+fn raise(which: integer)
+	if which == 1 then
+		throw Error("plain")
+	elseif which == 2 then
+		throw Refused("not today", 7)
+	elseif which == 3 then
+		throw Missing("no such thing")
+	elseif which == 4 then
+		throw Frozen()
+	elseif which == 5 then
+		local none: integer[] = {}
+		local first: integer = none[1]
+		println(first)
+	end
+end
+
+-- The clause that takes each, with the narrow ones first.
+fn sort(which: integer) -> string
+	try
+		raise(which)
+		return "nothing"
+	catch e: Frozen
+		return "frozen " .. e.code
+	catch e: Refused
+		return "refused " .. e.code
+	catch e: Missing
+		return "missing"
+	catch e: RuntimeError
+		return "runtime"
+	catch e: Error
+		return "error"
+	end
+end
+
+-- One clause for all of them.
+fn message(which: integer) -> string
+	try
+		raise(which)
+		return "nothing"
+	catch e: Error
+		return e.message
+	end
+end
+
+-- The checker cannot place an `any`; the value is still an `Error`.
+fn again(e: any)
+	throw e
+end
+
+class Main
+	static fn main()
+		check("none", sort(0), "nothing")
+		check("plain", sort(1), "error")
+		check("refused", sort(2), "refused 7")
+		check("missing", sort(3), "missing")
+		check("frozen", sort(4), "frozen 423")
+		check("runtime", sort(5), "runtime")
+
+		check("plain message", message(1), "plain")
+		check("refused message", message(2), "not today")
+		check("missing message", message(3), "no such thing")
+		check("frozen message", message(4), "the account is frozen")
+		check("runtime message", message(5), "the table has no element at 1")
+
+		-- An error is a value like any other until it is thrown.
+		local kept: Error = Refused("kept", 1)
+		check("as its base", kept.message, "kept")
+		assert(kept is Error)
+		assert(kept is Refused)
+		assert(not (kept is RuntimeError))
+		assert(not (kept is Missing))
+
+		-- It prints as its class and its message.
+		check("prints", tostring(kept), "Refused: kept")
+		check("prints plain", tostring(Error("plain")), "Error: plain")
+		check("named argument", Error(message: "named").message, "named")
+
+		-- Caught as `any`, thrown again, and still what it was.
+		local said: string = ""
+		try
+			try
+				throw Missing("twice")
+			catch e: any
+				again(e)
+			end
+		catch e: Missing
+			said = e.message
+		end
+		check("rethrown", said, "twice")
+
+		-- A field of an error can be written, like any field.
+		local e: Error = Error("first")
+		e.message = "second"
+		check("written", e.message, "second")
+
+		println("error base class ok")
+	end
+end

@@ -153,6 +153,8 @@ saule run -- input.txt --verbose
 
 ## Next steps
 
-- **[Language Guide](/saule/language/types/)** — the full tour.
+- **[A Tour of Saule](/saule/guides/tour/)** — the rest of the language in twenty minutes.
+- **[Saule for Lua Programmers](/saule/guides/from-lua/)** — if Lua is where you are coming from.
+- **[Language Guide](/saule/language/types/)** — the complete reference.
 - **[Project Configuration](/saule/language/project-configuration/)** — what `saule.config` accepts.
-- **[CLI Reference](/saule/reference/cli/)** — `run`, `fmt`, `init`.
+- **[CLI Reference](/saule/reference/cli/)** — `run`, `check`, `fmt`, `test`, `build`.

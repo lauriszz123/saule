@@ -497,7 +497,8 @@ converts at those sites and only those, so relaxing the checker anywhere else
 would typecheck a value that never gets built — leaving a raw `string` inside
 a `table<Text>` for the first `Text` member call to trip over.
 
-See [`wrapper-types`](/saule/examples/wrapper-types/) for all three
-working together.
+The [`bank`](/saule/examples/bank/) example is a program built on these: a
+`Money` class that a whole number converts into, and a `Bank` that is indexed
+by an account's name.
 
 ---

@@ -1,15 +1,21 @@
--- Nested try: the inner catch only handles strings; the inner block
--- throws an integer, which falls through to the outer integer-catch.
+-- Nested try: the inner catch only handles `Missing`; the inner block
+-- throws a `Denied`, which falls through to the outer clause for it.
+class Missing extends Error
+end
+
+class Denied extends Error
+end
+
 class Main
 	static fn main()
 		try
 			try
-				throw 7
-			catch s: string
-				println("inner string: " .. s)
+				throw Denied("no entry")
+			catch m: Missing
+				println("inner missing: " .. m.message)
 			end
-		catch i: integer
-			println("outer int: " .. i)
+		catch d: Denied
+			println("outer denied: " .. d.message)
 		end
 	end
 end

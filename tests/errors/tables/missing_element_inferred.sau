@@ -1,0 +1,9 @@
+-- `local v = xs[10]` with no type written takes the element type, so the
+-- read has to find an element: an index past the end stops the run here.
+class Main
+	static fn main()
+		local xs: table<integer> = {1, 2, 3}
+		local v = xs[10]
+		println(v)
+	end
+end

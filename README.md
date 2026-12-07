@@ -5,8 +5,18 @@
 A statically typed, class-oriented scripting language with Lua's simplicity and
 runtime model — minimal to write, checked before it runs.
 
+Saule is for writing **whole programs** (tools, apps, games) in a language
+that reads like Lua, with a compiler, formatter, test runner, package
+installer and language server in one install. It is its own language and
+runtime, not a type layer over Lua: it does not run Lua code. If your code
+has to live inside a Lua host, Luau or Teal is the better fit;
+[Why Saule](https://lauriszz123.github.io/saule/guides/why-saule/) goes
+through the difference.
+
 **[Website](https://lauriszz123.github.io/saule/)** ·
 **[Playground](https://lauriszz123.github.io/saule/play/)** ·
+**[Tour](https://lauriszz123.github.io/saule/guides/tour/)** ·
+**[Coming from Lua](https://lauriszz123.github.io/saule/guides/from-lua/)** ·
 **[Language guide](./LANGUAGE.md)** ·
 **[Standard library](./DOCS.md)** ·
 **[Changelog](./CHANGELOG.md)**
@@ -91,6 +101,22 @@ local nickname: string? = nil
 local display: string = nickname ?? "no nickname"
 ```
 
+That holds for tables too. A read that finds no element fails where it is
+read, unless the code says what a missing one should be, and a failure at
+run time can be caught:
+
+```luau
+local ages: table<string, integer> = { arthur: 30 }
+
+println(ages["merlin"] ?? 0)        -- 0
+
+try
+    local n: integer = ages["merlin"]
+catch e: RuntimeError
+    println(e.message)              -- the table has no element at "merlin"
+end
+```
+
 The [language guide](./LANGUAGE.md) covers classes, interfaces, enums, pattern
 matching, generics, error handling and the module system.
 
@@ -102,7 +128,7 @@ matching, generics, error handling and the module system.
 | `saule build` | Build a project into one executable |
 | `saule check` | Typecheck without executing |
 | `saule test` | Run every `fn test_*` in `tests/` and `*_test.sau` |
-| `saule fmt` | Format source in place |
+| `saule fmt -w <file>` | Format source in place (without `-w` it prints the result) |
 | `saule init [--lib]` | Scaffold a project or a library |
 | `saule install` / `update` / `remove` / `list` | Manage dependencies |
 | `saule disasm` | Show the bytecode |
@@ -147,14 +173,23 @@ Saule is young and still changing. **Do not build something that cannot easily
 be updated on it yet** — see [STABILITY.md](./STABILITY.md) for what may change and
 [CHANGELOG.md](./CHANGELOG.md) for what already has.
 
-Programs run on a bytecode VM at 0.8×–4.8× the speed of PUC Lua. The tree-walking
-interpreter is kept in-tree as a differential-testing oracle: every fixture and
-example project runs under both engines and the output is compared.
+Programs run on a bytecode VM. Over the [benchmark suite](./benchmarks/),
+thirty-two programs each written once in Saule and once in Lua, it is level
+with PUC Lua 5.4 overall: about twice as fast on some (closures, sorting,
+string functions), up to about a third slower on others (coroutines, some
+of the larger programs). There is no JIT.
+
+What is planned, and what is known to be missing, is in the
+[roadmap](./ROADMAP.md).
 
 ## Contributing
 
 Bug reports and pull requests are welcome — see
-[CONTRIBUTING.md](./CONTRIBUTING.md). For a security problem, read
+[CONTRIBUTING.md](./CONTRIBUTING.md). Questions and ideas go in
+[Discussions](https://github.com/lauriszz123/saule/discussions), and issues
+labelled
+[`good first issue`](https://github.com/lauriszz123/saule/labels/good%20first%20issue)
+are a place to start. For a security problem, read
 [SECURITY.md](./SECURITY.md) instead. Everyone taking part follows the
 [Code of Conduct](./CODE_OF_CONDUCT.md).
 

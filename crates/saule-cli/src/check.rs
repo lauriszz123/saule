@@ -15,6 +15,7 @@
 //!     before it is imported.
 
 use std::{
+    io::{self, Read},
     path::{Path, PathBuf},
     process,
 };
@@ -184,6 +185,9 @@ pub(crate) fn cmd_check(target: Option<PathBuf>, dump_type_coverage: bool, json:
 
     let reports = match target {
         None => check_project(&mut db, Path::new("."), dump_type_coverage, json),
+        Some(t) if t == Path::new("-") => {
+            vec![check_stdin(&mut db, dump_type_coverage, json)]
+        }
         Some(t) if t.is_dir() => check_project(&mut db, &t, dump_type_coverage, json),
         Some(t) => {
             if !t.exists() {
@@ -268,6 +272,27 @@ fn check_project(
         .collect()
 }
 
+/// Read source from stdin into an overlay rooted at the current directory and
+/// run the full front-end over it.
+fn check_stdin(db: &mut saule_db::Db, dump_type_coverage: bool, json: bool) -> FileReport {
+    let mut source = String::new();
+    if let Err(err) = io::stdin().read_to_string(&mut source) {
+        fatal(json, Phase::Io, format!("error reading from stdin: {err}"));
+    }
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let cwd = cwd.canonicalize().unwrap_or(cwd);
+    let virtual_path = cwd.join("<stdin>");
+    db.set_overlay(&virtual_path, source);
+    check_loaded(
+        db,
+        &virtual_path,
+        Path::new("-"),
+        "<stdin>".to_string(),
+        dump_type_coverage,
+        json,
+    )
+}
+
 /// Run the front-end over one file and collect everything it complains about.
 fn check_file(
     db: &mut saule_db::Db,
@@ -279,8 +304,22 @@ fn check_file(
     // it when some *other* file imports it — otherwise the two spellings
     // are two entries and neither reuses the other's work.
     let abs = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let name = path
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string());
+    check_loaded(db, &abs, path, name, dump_type_coverage, json)
+}
 
-    let Some(source) = db.text(&abs) else {
+fn check_loaded(
+    db: &mut saule_db::Db,
+    abs: &Path,
+    path: &Path,
+    name: String,
+    dump_type_coverage: bool,
+    json: bool,
+) -> FileReport {
+    let Some(source) = db.text(abs) else {
         fatal(
             json,
             Phase::Io,
@@ -288,10 +327,6 @@ fn check_file(
         );
     };
 
-    let name = path
-        .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string());
     let make_src = || NamedSource::new(&name, source.to_string());
 
     let mut file = FileReport {
@@ -310,7 +345,7 @@ fn check_file(
     //
     // It is still a hard stop: the recovered tree has holes in it, and a hole
     // makes the later passes report on the repair rather than on the code.
-    let parsed = db.parsed(&abs);
+    let parsed = db.parsed(abs);
     if !parsed.is_clean() {
         for e in &parsed.lex {
             file.record(e.clone(), Phase::Lex, make_src());
@@ -334,7 +369,25 @@ fn check_file(
         file.record(e, Phase::Import, make_src());
     }
 
-    let seed = (*db.seed(&abs)).clone();
+    let seed = (*db.seed(abs)).clone();
+
+    // A name asked of a file that does not export it. `run` refuses the
+    // program over this when it links the two files; here it is one more
+    // error at the `import`, and the passes below go on, since every other
+    // name the statement binds is still good.
+    for missing in &seed.unexported {
+        file.record(
+            saule_runtime::RuntimeError::ImportError {
+                message: format!(
+                    "`{}` is not exported from `{}`",
+                    missing.name, missing.from
+                ),
+                span: missing.span.clone(),
+            },
+            Phase::Import,
+            make_src(),
+        );
+    }
 
     // Semantic first — typeck reads the registries it installs. Unlike `run`,
     // both passes report their full error list, and typeck runs even when

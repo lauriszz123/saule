@@ -166,8 +166,8 @@ println(definite)                     -- present
 -- It answers the value, so it composes inline.
 println(String.upper(assert(maybe)))  -- PRESENT
 
--- A failure ends the program. It is *not* a catchable `throw`: `try` /
--- `catch` does not intercept it, so use `assert` where failing is the
+-- A failure is a runtime error: it ends the program unless a
+-- `catch e: RuntimeError` takes it. Use `assert` where failing is the
 -- intended outcome, and `??` or a `nil` check where it is not.
 local fallback: string = maybe ?? "default"
 println(fallback)                     -- present
@@ -175,9 +175,9 @@ println(fallback)                     -- present
 
 #### `error(msg: string, level: integer?) -> nil`
 
-Raises `msg` as a runtime error, ending the program. The message is shown
-exactly as written, followed by the stack trace. Present for familiarity
-with Lua.
+Raises `msg` as a runtime error. Uncaught, it ends the program: the message
+is shown exactly as written, followed by the stack trace. Present for
+familiarity with Lua.
 
 `level` says whose line the error points at, as in Lua: `1` (the default)
 is the `error` call itself, `2` the call into the function that raised it,
@@ -198,26 +198,93 @@ end
 println(sqrtOf(4.0))             -- 2.0
 ```
 
-**It is not the same as `throw`.** A thrown value can be caught by a
-`catch` clause of the matching type; an `error` cannot be caught at all. Use
-`throw` for a failure the program is meant to handle, and `error` only where
-stopping is the point.
+**It is not the same as `throw`.** `throw` takes an [`Error`](#error) the
+program made, of whatever class it chose, and a `catch` for that class takes
+it. `error` raises a [`RuntimeError`](#runtimeerror) whose `message` is
+`msg`. Use `throw` for a failure the program is meant to handle, and `error`
+where something is wrong with the program itself.
 
 ```saule
--- `throw` is catchable.
-try
-    throw "handled"
-catch e: string
-    println(e)                   -- handled
+class Refused extends Error
 end
 
--- `error` is not, so this guard is the only thing standing between the
--- example and an ended program.
-local shouldFail: boolean = false
-if shouldFail then
-    error("stops everything")
+-- `throw` is caught as the error thrown.
+try
+    throw Refused("handled")
+catch e: Refused
+    println(e.message)           -- handled
+end
+
+-- `error` is caught as a `RuntimeError`.
+try
+    error("stops here")
+catch e: RuntimeError
+    println(e.message)           -- stops here
 end
 println("still running")         -- still running
+```
+
+#### `Error`
+
+The class of everything that is thrown. It is in every program, with nothing
+to import.
+
+| Member | Type | |
+| --- | --- | --- |
+| `message` | `string` | What went wrong |
+| `Error(message: string)` | constructor | An error saying `message` |
+
+A program's own errors extend it, and `catch e: Error` takes any of them.
+`tostring(e)` is the error's class, `: `, and the message. The name cannot be
+declared again, and neither can `RuntimeError`. See
+[Language guide §The Error Class](./LANGUAGE.md#the-error-class).
+
+```saule
+class NotFound extends Error
+end
+
+class Refused extends Error
+    code: integer
+
+    fn init(reason: string, code: integer)
+        self.super(reason)
+        self.code = code
+    end
+end
+
+try
+    throw Refused("the account is frozen", 423)
+catch e: NotFound
+    println("missing: " .. e.message)
+catch e: Refused
+    println(e.message .. " (" .. e.code .. ")")   -- the account is frozen (423)
+catch e: Error
+    println(e)
+end
+```
+
+#### `RuntimeError`
+
+What a `catch` receives for a failure the program did not `throw`: `error`,
+a failed `assert`, an integer divided by zero, a `!` on `nil`, a read of a
+table element that is not there, a built-in function refusing its argument.
+It extends [`Error`](#error), so `catch e: Error` takes it too.
+
+| Field | Type | |
+| --- | --- | --- |
+| `message` | `string` | What went wrong, as the first line of the uncaught error would say it |
+
+The runtime makes one; a program catches it. `tostring(e)` is
+`RuntimeError: ` followed by the message. See
+[Language guide §Runtime Errors](./LANGUAGE.md#runtime-errors).
+
+```saule
+try
+    local xs: integer[] = {1, 2, 3}
+    println(xs[10] + 1)
+catch e: RuntimeError
+    println(e.message)           -- the table has no element at 10
+end
 ```
 
 Conversion between types is the `as` cast, not a function — `3.9 as integer`,
@@ -2511,18 +2578,19 @@ println(gen.status())          -- dead
 #### `gen.error() -> string?`
 
 Why the coroutine failed, or `nil` if it has not. For an uncaught `throw` it
-is the thrown value; for any other failure, the runtime error's message.
+is the error as it prints, its class and its message; for any other failure,
+the runtime error's message.
 
 ```saule
 local gen: Coroutine<integer> = Coroutine.create(fn(co)
     co.yield(1)
-    throw "out of data"
+    throw Error("out of data")
 end)
 
 gen.resume()                   -- 1
 println(gen.resume() == nil)   -- true: it failed
 println(gen.status())          -- dead
-println(gen.error() ?? "")     -- out of data
+println(gen.error() ?? "")     -- Error: out of data
 ```
 
 #### `gen.iter() -> fn() -> T?`
@@ -3192,8 +3260,8 @@ println(Os.exists(path))             -- false again
 The names of a directory's children — names only, not full paths.
 
 **It is the one call here that fails hard.** When the path cannot be read it
-raises a runtime error that ends the program; `try` / `catch` does not
-intercept it, because this is not a `throw` of a value. Its neighbours answer
+raises a runtime error, which ends the program unless a
+`catch e: RuntimeError` takes it. Its neighbours answer
 `false` or `nil` instead, so check with `Os.exists` or `Os.fsInfo` first when
 the path might not be there. That inconsistency is a known rough edge — see
 [Failure conventions](#failure-conventions).
@@ -3213,7 +3281,7 @@ for name in names do
     println(Os.exists(dir .. Os.sep .. name))   -- true, twice
 end
 
--- Guard rather than catch: an unreadable path ends the program.
+-- Guard rather than catch: an unreadable path is a runtime error.
 if Os.exists("/no/such/dir") then
     println(#Os.list("/no/such/dir"))
 else
@@ -3751,7 +3819,7 @@ knowing which is which before writing the error handling:
 
 - `Os.remove` / `Os.rename` / `Os.chdir` / `Os.mkdir` return `boolean`.
 - `Os.fsInfo` and `Os.getenv` return `T?`.
-- `Os.list` **throws**.
+- `Os.list` raises a runtime error, caught as a [`RuntimeError`](#runtimeerror).
 
 None of the first two carry the operating system's reason, so a failed call
 can't tell "not found" from "permission denied". That is a known rough edge,

@@ -23,7 +23,7 @@ saule run [TARGET] [-- ARGS...]
 
 | Argument | Description |
 |---|---|
-| `TARGET` | A project directory or a `.sau` file. Defaults to the current directory. |
+| `TARGET` | A project directory, a `.sau` file, or `-` for standard input. Defaults to the current directory. |
 | `ARGS` | Everything after `--`, forwarded verbatim to the script's `Os.args()` |
 
 | Option | Description |
@@ -37,6 +37,7 @@ Whether `TARGET` is a directory is the **only** thing that picks the mode:
 | `saule run` | The project in the current directory |
 | `saule run <dir>` | The project rooted at `<dir>` |
 | `saule run <file.sau>` | That file, on its own |
+| `saule run -` | The program read from standard input, as a single file |
 | `saule run -- a b` | The current project, with `Os.args() == ["a", "b"]` |
 | `saule run <file> -- a b` | That file, with `Os.args() == ["a", "b"]` |
 
@@ -57,6 +58,14 @@ saule run -- input.bf          # project in the cwd, Os.args() = ["input.bf"]
 saule run tool.sau -- -v file  # single file; script args may start with `-`
 ```
 
+`-` reads the program from standard input and runs it in single-file mode.
+Its imports resolve against the current directory, and diagnostics name it
+`<stdin>`:
+
+```sh
+echo 'println("hi")' | saule run -
+```
+
 ## `saule check`
 
 Type-check a project or a source file without running it.
@@ -67,7 +76,7 @@ saule check [OPTIONS] [TARGET]
 
 | Argument | Description |
 |---|---|
-| `TARGET` | A project directory or a `.sau` file. Defaults to the current directory. |
+| `TARGET` | A project directory, a `.sau` file, or `-` for standard input. Defaults to the current directory. |
 
 | Option | Description |
 |---|---|
@@ -75,7 +84,8 @@ saule check [OPTIONS] [TARGET]
 | `--dump-type-coverage` | Report how much of each file the type checker proved a type for |
 
 `TARGET` follows exactly the same rule as `run`: a directory (or no argument at
-all) means project mode, a file means that file alone. Two differences from
+all) means project mode, a file means that file alone, and `-` reads one file
+from standard input. Two differences from
 `run` are deliberate:
 
 - **Every diagnostic, not just the first.** `run` stops at the first because it

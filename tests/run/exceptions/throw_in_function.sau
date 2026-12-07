@@ -1,7 +1,7 @@
 -- A throw inside a function should propagate to the caller's `try`.
 fn validate(n: integer)
 	if n < 0 then
-		throw "negative not allowed"
+		throw Error("negative not allowed")
 	end
 end
 
@@ -12,8 +12,8 @@ class Main
 			println("ok 10")
 			validate(-1)
 			println("never reached")
-		catch e: string
-			println("caught: " .. e)
+		catch e: Error
+			println("caught: " .. e.message)
 		end
 	end
 end

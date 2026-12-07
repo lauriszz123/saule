@@ -1,8 +1,11 @@
--- `error` is not `throw`: a `catch` of the matching type does not intercept
--- it, and the program ends with "boom".
+-- `error` raises a `RuntimeError`. A clause for another class of error does
+-- not take it, and with no clause that does the program ends with "boom".
+class Refused extends Error
+end
+
 try
   error("boom")
-catch e: string
-  println("caught " .. e)
+catch e: Refused
+  println("caught " .. e.message)
 end
 println("unreachable")

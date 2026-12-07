@@ -1,8 +1,7 @@
--- ERROR: thrown value escapes with no surrounding try / catch
+-- ERROR: a thrown `Error` escapes with no surrounding try / catch
 
 class Main
   static fn main()
-    throw "boom"
+    throw Error("boom")
   end
 end
-

@@ -2,11 +2,17 @@
 #
 # Runs every project under `examples/` and checks its **exit status**.
 #
-# The projects themselves are the tests: `examples/bf`, `examples/todo-app`,
-# `examples/json_usage` — ordinary multi-module Saule programs that can be read
-# and run by hand. There is nothing else to look at; the recorded outputs this
-# script used to compare against were removed deliberately, so what a project
-# prints is no longer gated, only whether it ran.
+# The projects themselves are the tests: `examples/calculator`,
+# `examples/bank`, `examples/todo` — ordinary multi-module Saule programs that
+# can be read and run by hand. Each reads what is typed at a prompt, so it is
+# run from its own folder with its `demo.txt` as the typing: a session that
+# goes through what the program does. A project without one is run with no
+# input.
+#
+# Only whether a project ran is checked here; the recorded outputs this
+# script used to compare against were removed deliberately. What a demo
+# prints is pinned next to it, in `demo.out`, and `examples/run-demos.sh`
+# compares that: run it after a change that is meant to alter output.
 #
 # `run_tests.sh` covers `tests/run/` and `tests/errors/`: small, single-file,
 # side-effect-free fixtures. This runs the *example projects* instead — multi-module programs
@@ -41,6 +47,11 @@ if [ ! -x "$SAULE_BIN" ]; then
   echo "error: $SAULE_BIN not found — run 'cargo build -p saule-cli' first" >&2
   exit 1
 fi
+# Each project runs from its own folder, so the path has to hold from there.
+case "$SAULE_BIN" in
+  /*) ;;
+  *) SAULE_BIN="$(cd "$(dirname "$SAULE_BIN")" && pwd)/$(basename "$SAULE_BIN")" ;;
+esac
 TIMEOUT="${SAULE_EXAMPLE_TIMEOUT:-20}"
 
 # GNU `timeout` is not on a stock macOS, and without a shim every project
@@ -86,25 +97,17 @@ expected_exit() {
 
 skip_reason() {
   case "$1" in
-    # Both open a window and loop until it is closed, so neither has a
-    # terminating run to compare. Covered by the UI Project's own manual
-    # workflow instead.
-    */UI\ Project) echo "interactive: opens a window and loops until closed" ;;
-    */toying) echo "interactive: opens a window and loops until closed" ;;
-    # Libraries have no entry point, so `saule run` refuses them — which
-    # `json` is kept to pin, since it has a recording. `uikit` is exercised
-    # through the UI Project instead.
-    */uikit) echo "library: no entry point to run" ;;
-    */markdown) echo "library: no entry point to run" ;;
-    */md-viewer) echo "interactive: opens a window and loops until closed" ;;
+    # A game in a window: it loops until the window is closed, so it has no
+    # run that ends, and it needs the Shine package installed.
     */roguelike) echo "interactive: opens a window and loops until closed" ;;
     *) return 1 ;;
   esac
 }
 
-# Some examples write files. Each run must start from the same state or it
-# reports different output for a reason that has nothing to do with the
-# program — so the project is restored after it runs.
+# Some examples write files (`todo` saves its list beside itself). Each run
+# must start from the same state or it does something different for a reason
+# that has nothing to do with the program — so the project is restored after
+# it runs.
 snapshot() {
   local d="$1"
   rm -rf "$SNAP"
@@ -133,8 +136,14 @@ while IFS= read -r cfg; do
     continue
   fi
 
+  # What a person would type, when the project has a session written down.
+  typed=/dev/null
+  if [ -f "$d/demo.txt" ]; then
+    typed="$PWD/$d/demo.txt"
+  fi
+
   snapshot "$d"
-  out=$(run_limited "$TIMEOUT" "$SAULE_BIN" run "$d" 2>&1 </dev/null)
+  out=$(cd "$d" && run_limited "$TIMEOUT" "$SAULE_BIN" run . 2>&1 <"$typed")
   rc=$?
   restore "$d"
 

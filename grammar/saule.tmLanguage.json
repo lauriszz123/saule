@@ -7,6 +7,7 @@
     { "include": "#comments" },
     { "include": "#strings" },
     { "include": "#numbers" },
+    { "include": "#members" },
     { "include": "#keywords" },
     { "include": "#constants" },
     { "include": "#generics" },
@@ -59,6 +60,21 @@
         { "name": "constant.numeric.integer.saule", "match": "\\b\\d+\\b" }
       ]
     },
+    "members": {
+      "comment": "A word written straight after a `.` or a `?.` is a member's name, whatever it spells: `String.match(s, p)` calls a function and starts no `match`, and `range.end` closes nothing. The parser reads it the same way (`Parser::member_name`), and only when nothing stands between the dot and the word, which is what the lookbehind asks for; its `[^.]` keeps the second dot of `..` out. Listed ahead of `#keywords` so that it gets there first. `super` is left to `#keywords`: `self.super(...)` is the parent's constructor, not a field. A capitalised member (`Shape.Circle`) is left to `#types`.",
+      "patterns": [
+        {
+          "match": "(?<=[^.]\\.|^\\.)(?!super\\b)([a-z_][A-Za-z0-9_]*)\\b(?=\\s*\\()",
+          "captures": {
+            "1": { "name": "entity.name.function.call.saule" }
+          }
+        },
+        {
+          "name": "variable.other.saule",
+          "match": "(?<=[^.]\\.|^\\.)(?!super\\b)[a-z_][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
     "keywords": {
       "patterns": [
         {
@@ -101,8 +117,8 @@
           "patterns": [{ "include": "#generic-body" }]
         },
         {
-          "comment": "Generic call `f<T>(...)`. The trailing `(` is what distinguishes this from `a < b`: the lookahead requires the whole `<...>` window to be type-shaped and to be followed by a call's open paren. One level of nesting is allowed, which covers `filter<table<integer>>(xs)`. The genuinely ambiguous `a < b, c > (d)` still matches — the real parser resolves that by speculative parse (`Parser::try_eat_generic_call_args`), which a regex grammar cannot do.",
-          "begin": "\\b([a-z_][A-Za-z0-9_]*)[ \\t]*(<)(?=(?:[A-Za-z0-9_,?()\\t ]|->)*(?:<(?:[A-Za-z0-9_,?()\\t ]|->)*>(?:[A-Za-z0-9_,?()\\t ]|->)*)*>[ \\t]*\\()",
+          "comment": "Generic call `f<T>(...)`. The trailing `(` is what distinguishes this from `a < b`: the lookahead requires the whole `<...>` window to be type-shaped and to be followed by a call's open paren. One level of nesting is allowed, which covers `filter<table<integer>>(xs)`. The genuinely ambiguous `a < b, c > (d)` still matches — the real parser resolves that by speculative parse (`Parser::try_eat_generic_call_args`), which a regex grammar cannot do. What it can do is refuse a window with `and`, `or` or `not` in it before its first `>`: those are an expression's words and never a type's, so `a < b and c > (d)` stays two comparisons, as it is to the parser.",
+          "begin": "\\b([a-z_][A-Za-z0-9_]*)[ \\t]*(<)(?![^>\\n]*\\b(?:and|or|not)\\b)(?=(?:[A-Za-z0-9_,?()\\t ]|->)*(?:<(?:[A-Za-z0-9_,?()\\t ]|->)*>(?:[A-Za-z0-9_,?()\\t ]|->)*)*>[ \\t]*\\()",
           "beginCaptures": {
             "1": { "name": "entity.name.function.call.saule" },
             "2": { "name": "punctuation.definition.generic.begin.saule" }

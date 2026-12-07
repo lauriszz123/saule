@@ -93,7 +93,61 @@ pub fn collect_import_seed_io(
     let mut visited = HashSet::new();
     let mut seed = collect_import_seed_inner(module, dir, &mut visited, 0, io);
     seed.wildcard_names = collect_wildcard_names(module, dir, io);
+    seed.unexported = collect_unexported(module, dir, io);
     seed
+}
+
+/// The names `module` imports from another file that the file does not
+/// export: `from "shapes" import twice` once `twice` is renamed or deleted.
+///
+/// The program driver refuses these when it links the two modules, with
+/// this wording. Nothing short of a run did, so a file whose import had
+/// just been broken checked clean, and the editor showed nothing until the
+/// program was started.
+///
+/// Only a module whose exports can be listed is judged. One that does not
+/// parse, or passes names on through more re-exports than the walk
+/// follows, exports nobody knows what, and is left to the driver. A
+/// built-in package is `unresolved_imports`' to report, from its export
+/// list, and an installed one is known only once it is loaded.
+fn collect_unexported(
+    module: &Module,
+    dir: &Path,
+    io: SeedIo<'_>,
+) -> Vec<saule_semantic::UnexportedImport> {
+    let mut out = Vec::new();
+    for stmt in &module.stmts {
+        let Stmt::Decl(d) = &stmt.value else { continue };
+        let Decl::Import {
+            path,
+            names: ImportNames::List(names),
+            ..
+        } = &d.value
+        else {
+            continue;
+        };
+        if crate::native_packages::lookup(path).is_some()
+            || crate::dynamic_packages::is_dynamic_package(path)
+        {
+            continue;
+        }
+        let Some(abs) = resolve_import_path(dir, path) else {
+            continue;
+        };
+        let Some(exports) = static_export_names(dir, path, 0, io) else {
+            continue;
+        };
+        for (name, _) in names {
+            if !exports.contains(name) {
+                out.push(saule_semantic::UnexportedImport {
+                    name: name.clone(),
+                    from: abs.display().to_string(),
+                    span: d.span.clone(),
+                });
+            }
+        }
+    }
+    out
 }
 
 /// A module's tree: from the caller's cache if it has one, otherwise read

@@ -12,9 +12,11 @@ type, `nil` is a thing a type opts into rather than a value any slot can hold,
 and the compiler reports what it found before anything runs.
 
 This page is the index. Starting from nothing, read
-[Introduction](/saule/guides/introduction/) and then
-[A First Program](/saule/guides/first-program/) — about fifteen minutes
-together. To look one thing up, the
+[A First Program](/saule/guides/first-program/) and then
+[A Tour of Saule](/saule/guides/tour/) — about half an hour together, and
+the whole language once over. Coming from Lua,
+[Saule for Lua Programmers](/saule/guides/from-lua/) is shorter. To look one
+thing up, the
 [Quick Reference](/saule/reference/quick-reference/) and the
 [Grammar](/saule/reference/grammar/) are the two pages that answer most
 questions without reading prose.
@@ -28,6 +30,11 @@ questions without reading prose.
 		description="What the language is for, what it borrows from Lua, and what it does differently."
 	/>
 	<LinkCard
+		title="Why Saule"
+		href="/saule/guides/why-saule/"
+		description="Who it is for, what it is not, and how it differs from Luau and Teal."
+	/>
+	<LinkCard
 		title="Installation"
 		href="/saule/guides/installation/"
 		description="Install the toolchain on Linux, macOS or Windows, and check it works."
@@ -36,6 +43,16 @@ questions without reading prose.
 		title="A First Program"
 		href="/saule/guides/first-program/"
 		description="From an empty file to a running program, with the type checker explained as it speaks."
+	/>
+	<LinkCard
+		title="A Tour of Saule"
+		href="/saule/guides/tour/"
+		description="The whole language in about twenty minutes, one runnable program at a time."
+	/>
+	<LinkCard
+		title="Saule for Lua Programmers"
+		href="/saule/guides/from-lua/"
+		description="What carries over from Lua, what is spelled differently, and what Saule refuses."
 	/>
 	<LinkCard
 		title="Playground"
@@ -54,7 +71,7 @@ reference.
 	<LinkCard
 		title="Types"
 		href="/saule/language/types/"
-		description="integer, float, string, bytes, byte, boolean, any — and why integer and float never mix implicitly."
+		description="integer, float, string, boolean, any — why integer and float never mix implicitly — then casts, and bytes."
 	/>
 	<LinkCard
 		title="Variables"

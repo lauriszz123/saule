@@ -542,21 +542,15 @@ fn build_one(
     built: &[ClassProto],
     span: &std::ops::Range<usize>,
 ) -> Result<ClassProto, CompileError> {
-    // A class with no `init` promotes its *private* defaulted fields to
-    // statics, evaluated once at class-declaration time — the rule
-    // `README.md` states under Static Members, and what lets a class stand
-    // in for a small module.
+    // Only `static` makes a field a static. Every other field, private or
+    // public, with a default or without, is an instance field whose default
+    // runs at construction.
     //
-    // `is_private` is the half that used to be missing. Promoting a public
-    // `n: integer = 5` too made the plainest class there is — fields with
-    // defaults, no constructor — silently share them between instances and
-    // refuse `c.n = 9`, reported as "class `C` declares no instance field
-    // `n`" about a field declared one line up. A public field with a default
-    // is an ordinary instance field whose default runs at construction,
-    // which is what writing it that way says.
-    let has_init = members
-        .iter()
-        .any(|m| matches!(&m.value, ClassMember::Method(me) if me.name == "init" && !me.is_static));
+    // A class with no `init` used to promote its *private* defaulted fields
+    // to statics. That shared them between instances behind the back of a
+    // checker that typed them as instance fields: a base class with
+    // `local synced: float = 0.0` and no constructor had every instance
+    // reading and writing one cell. Shared state is spelled `static local`.
 
     let mut own_fields: Vec<Rc<str>> = Vec::new();
     let mut statics: Vec<Rc<str>> = Vec::new();
@@ -567,12 +561,10 @@ fn build_one(
         match &m.value {
             ClassMember::Field {
                 is_static,
-                is_private,
                 name: fname,
-                default,
                 ..
             } => {
-                if *is_static || (!has_init && *is_private && default.is_some()) {
+                if *is_static {
                     statics.push(Rc::from(fname.as_str()));
                 } else {
                     own_fields.push(Rc::from(fname.as_str()));
@@ -653,6 +645,13 @@ fn build_one(
             span.clone(),
         ));
     }
+    // What a packed class-and-static operand can name (`op::pack_static`).
+    if self_idx >= crate::op::MAX_STATIC_CLASSES {
+        return Err(CompileError::unsupported(
+            "a program with more than 16384 classes",
+            span.clone(),
+        ));
+    }
 
     // Inherited entries keep naming the class that declared them, so a
     // subclass finds a parent's `static fn` in one probe and still loads it
@@ -692,6 +691,15 @@ fn build_one(
             },
         );
         n_statics += 1;
+    }
+
+    if static_slots.len() as u32 > crate::op::MAX_STATIC_SLOTS
+        || n_statics as u32 > crate::op::MAX_STATIC_SLOTS
+    {
+        return Err(CompileError::unsupported(
+            "a class with more than 1024 static fields or static methods",
+            span.clone(),
+        ));
     }
 
     let init = vindex.get("init").copied();

@@ -124,18 +124,22 @@ fn init_is_found_through_the_chain() {
 }
 
 #[test]
-fn a_defaulted_private_field_becomes_a_static_when_there_is_no_init() {
-    // The rule `README.md` states under Static Members: with no `init` there
-    // is nowhere to assign a private field, so its default is evaluated once
-    // at class-declaration time and the field is a static. That is what lets
-    // a class stand in for a small module.
+fn a_defaulted_private_field_is_an_instance_field_with_no_init() {
+    // Only `static` shares a field. A private default used to be promoted
+    // to a static when the class had no `init`, which shared it between
+    // instances while the checker typed it as an instance field.
     let (protos, idx) = build("class C\n  local count: integer = 0\nend");
     let c = &protos[idx.get("C").unwrap() as usize];
-    assert_eq!(
-        c.layout.len(),
-        0,
-        "the field should not be an instance slot"
-    );
+    assert_eq!(c.layout.slot("count"), Some(0));
+    assert_eq!(c.n_statics, 0);
+    assert!(!c.sindex.contains_key("count"));
+}
+
+#[test]
+fn a_static_local_field_is_a_static_with_no_init() {
+    let (protos, idx) = build("class C\n  static local count: integer = 0\nend");
+    let c = &protos[idx.get("C").unwrap() as usize];
+    assert_eq!(c.layout.len(), 0, "a static takes no instance slot");
     assert_eq!(c.n_statics, 1);
     assert!(c.sindex.contains_key("count"));
 }
@@ -154,11 +158,14 @@ fn a_defaulted_public_field_is_an_instance_field_with_no_init() {
 }
 
 #[test]
-fn the_two_kinds_of_default_coexist_in_one_class() {
-    let (protos, idx) = build("class C\n  n: integer = 1\n  local shared: integer = 2\nend");
+fn instance_and_static_defaults_coexist_in_one_class() {
+    let (protos, idx) = build(
+        "class C\n  n: integer = 1\n  local own: integer = 2\n  static local shared: integer = 3\nend",
+    );
     let c = &protos[idx.get("C").unwrap() as usize];
     assert_eq!(c.layout.slot("n"), Some(0));
-    assert_eq!(c.layout.len(), 1, "only the public field takes a slot");
+    assert_eq!(c.layout.slot("own"), Some(1));
+    assert_eq!(c.layout.len(), 2, "both non-static fields take a slot");
     assert_eq!(c.n_statics, 1);
     assert!(c.sindex.contains_key("shared"));
 }

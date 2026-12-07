@@ -2,10 +2,11 @@
 -- run time — the checked `as`, a `catch` clause — it behaves as the type it
 -- stands for. Nothing called `Count` or `Failure` exists when this runs.
 
-class Failure
+class Failure extends Error
 	reason: string
 
 	fn init(reason: string)
+		self.super(reason)
 		self.reason = reason
 	end
 end

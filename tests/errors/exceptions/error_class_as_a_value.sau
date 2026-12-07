@@ -1,0 +1,9 @@
+-- ERROR: `Error` is a class in the program's class table, not a value in
+-- the prelude: it is constructed and named as a type, not held.
+
+class Main
+  static fn main()
+    local kind = Error
+    println(kind)
+  end
+end

@@ -502,9 +502,9 @@ fn go() -> string
   local body: any = fn(co: any) -> string
     try
       co.yield("in try")
-      throw "after resume"
-    catch e: string
-      co.yield("caught " .. e)
+      throw Error("after resume")
+    catch e: Error
+      co.yield("caught " .. e.message)
     end
     return "end"
   end
@@ -1026,7 +1026,7 @@ fn a_throw_in_the_body_is_reported_and_the_coroutine_is_dead() {
 fn go() -> string
   local gen: any = Coroutine.create(fn(co: any) -> nil
     co.yield("before")
-    throw "boom"
+    throw Error("boom")
   end)
   local log: string = tostring(gen.resume()) .. ","
   log = log .. tostring(gen.error()) .. ","
@@ -1039,7 +1039,7 @@ end
 go()
 "#
         ),
-        "before,nil,nil,dead,true,boom,nil,boom"
+        "before,nil,nil,dead,true,Error: boom,nil,Error: boom"
     );
 }
 
@@ -1090,9 +1090,9 @@ fn a_throw_caught_inside_the_coroutine_is_not_a_failure() {
 fn go() -> string
   local body: any = fn(co: any) -> string
     try
-      throw "handled"
-    catch e: string
-      co.yield(e)
+      throw Error("handled")
+    catch e: Error
+      co.yield(e.message)
     end
     return "fine"
   end
@@ -1130,7 +1130,7 @@ fn go() -> string
       return mine + n
     end
     n = 5
-    throw "stop"
+    throw Error("stop")
   end)
   local r: any? = gen.resume()
   n = n + 1
@@ -1141,7 +1141,7 @@ end
 go()
 "#
         ),
-        "nil|6|6|48|stop"
+        "nil|6|6|48|Error: stop"
     );
 }
 
@@ -1163,7 +1163,7 @@ fn go() -> string
       escaped = fn() -> integer
         return mine
       end
-      throw "stop"
+      throw Error("stop")
     end)
   end)
   gen.resume()
@@ -1207,7 +1207,7 @@ fn a_failure_does_not_leave_a_stale_stack_trace_behind() {
         r#"
 fn go() -> string
   local gen: any = Coroutine.create(fn(co: any) -> nil
-    throw "handled by resume"
+    throw Error("handled by resume")
   end)
   gen.resume()
   return "ok"
@@ -1554,7 +1554,7 @@ fn fresh_and_dead_coroutines_are_freed_too() {
     for src in [
         "local gen: any = Coroutine.create(fn(co: any) -> nil\nend)\ngen",
         "local gen: any = Coroutine.create(fn(co: any) -> nil\nend)\ngen.resume()\ngen",
-        "local gen: any = Coroutine.create(fn(co: any) -> nil\n  throw \"x\"\nend)\ngen.resume()\ngen",
+        "local gen: any = Coroutine.create(fn(co: any) -> nil\n  throw Error(\"x\")\nend)\ngen.resume()\ngen",
     ] {
         let co = coroutine_of(eval(src));
         let weak = Rc::downgrade(&co);

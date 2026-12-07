@@ -350,7 +350,7 @@ fn operands(ins: Instruction, consts: &[Value], casts: &[Cast]) -> Option<Operan
         Op::FORLOOP_F => counted(Float, On::Named)?,
         // With `!` or without: an element that is there is the same
         // either way, and one that is not is the main loop's.
-        Op::GETIDXU | Op::GETIDX => Operands {
+        Op::GETIDXU | Op::GETIDXS | Op::GETIDX => Operands {
             element: Some(a),
             ..of([Some((b, Table)), Some((c, Int)), None], [None; 2])
         },
@@ -558,7 +558,7 @@ impl Plan {
                 }
                 // Which of the four it is waits on what the result is read
                 // as, below.
-                Op::GETIDXU | Op::GETIDX => (plain(Does::GetI, 0), through),
+                Op::GETIDXU | Op::GETIDXS | Op::GETIDX => (plain(Does::GetI, 0), through),
                 Op::SETIDX => (plain(Does::Put, 0), through),
                 Op::LEN => (plain(Does::Len, 0), through),
                 _ => return None,

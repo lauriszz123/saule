@@ -6,29 +6,34 @@
 -- handled a throw, a throw nothing handled, and a `return` / `break` /
 -- `continue` from inside.
 
-class Oops
-	msg: string = "oops"
+class Oops extends Error
+	code: integer = 7
+end
+
+class Other extends Error
 end
 
 fn classify(which: integer) -> string
 	try
 		if which == 1 then
-			throw "text"
+			throw Other("text")
 		elseif which == 2 then
-			throw 42
+			local none: integer[] = {}
+			local first: integer = none[1]
+			return tostring(first)
 		elseif which == 3 then
-			throw Oops()
+			throw Oops("oops")
 		elseif which == 4 then
 			-- Matched by none of the clauses above, so the `any` one takes it.
-			throw 3.5
+			throw Error("plain")
 		end
 		return "nothing thrown"
-	catch e: string
-		return "string: " .. e
-	catch e: integer
-		return "integer: " .. e
+	catch e: Other
+		return "other: " .. e.message
+	catch e: RuntimeError
+		return "runtime: " .. e.message
 	catch e: Oops
-		return "class: " .. e.msg
+		return "class: " .. e.message .. " " .. e.code
 	catch e: any
 		return "anything else"
 	end
@@ -37,12 +42,12 @@ end
 fn onEveryPath(which: integer) -> string
 	try
 		if which == 1 then
-			throw "thrown"
+			throw Error("thrown")
 		elseif which == 2 then
 			return "returned from the body"
 		end
 		return "fell through"
-	catch e: string
+	catch e: Error
 		return "handled"
 	finally
 		println("  finally(" .. which .. ")")
@@ -86,12 +91,12 @@ end
 fn propagates() -> string
 	try
 		try
-			throw "inner"
+			throw Error("inner")
 		finally
 			println("  finally before propagating")
 		end
-	catch e: string
-		return "outer caught " .. e
+	catch e: Error
+		return "outer caught " .. e.message
 	end
 end
 
@@ -127,11 +132,11 @@ class Main
 		-- A clause's binding is scoped to that clause, so the name is free
 		-- to repeat.
 		try
-			throw 7
-		catch e: string
+			throw Oops("seven")
+		catch e: Other
 			println("unreachable")
-		catch e: integer
-			println("second clause: " .. e)
+		catch e: Oops
+			println("second clause: " .. e.message)
 		end
 	end
 end

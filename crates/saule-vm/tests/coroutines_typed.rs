@@ -423,7 +423,7 @@ fn for_in_raises_when_the_coroutine_fails_part_way() {
 fn go() -> string
   local gen: Coroutine<integer> = Coroutine.create(fn(co)
     co.yield(1)
-    throw "mid-loop"
+    throw Error("mid-loop")
   end)
   local seen: integer = 0
   for v in gen do
