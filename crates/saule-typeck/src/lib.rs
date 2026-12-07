@@ -31,16 +31,18 @@
 //! | [`ops`]     | Operator overloading via the built-in `Op*` interfaces |
 //! | [`sigs`]    | Native-function signature registry (consumed by `expr`, populated by embedders) |
 
-use saule_ast::Module;
+use std::collections::HashMap;
+
 pub(crate) use saule_ast::to_source_span;
+use saule_ast::{Module, Stmt, Type};
 
 mod bounds;
 pub mod casts;
 mod coerce_sites;
 pub mod coverage;
 mod error;
-mod extern_iface;
 pub(crate) mod expr;
+mod extern_iface;
 mod funcs;
 mod matches;
 pub mod ops;
@@ -54,6 +56,24 @@ mod vars;
 pub use coverage::Coverage;
 pub use error::TypeCheckError;
 pub use table::TypeTable;
+
+/// Format a [`Type`] as Saule source syntax (e.g. `integer`, `table<string>`, `Point?`).
+pub fn type_to_string(ty: &Type) -> String {
+    expr::type_to_string(ty)
+}
+
+/// Output of [`check_and_resolve_for_repl`]: everything the incremental REPL
+/// driver needs from a single typecheck pass.
+pub struct ReplCheck {
+    pub errors: Vec<TypeCheckError>,
+    pub types: TypeTable,
+    /// Top-level `local` bindings declared in this turn with their declared
+    /// (un-narrowed) static types, so the REPL can seed subsequent turns.
+    pub locals: HashMap<String, Type>,
+    /// Static type of the final expression statement, when the turn ends with
+    /// one and inference proved a type for it.
+    pub last_expr_ty: Option<Type>,
+}
 
 /// Run the static type checks on a parsed module. Returns *all* errors
 /// found so the user sees everything in one pass.
@@ -127,6 +147,23 @@ pub fn check_and_resolve_with_types(module: &mut Module) -> (Vec<TypeCheckError>
     (errors, types)
 }
 
+/// [`check_and_resolve_with_types`], plus the top-level `local` types and the
+/// final expression statement's inferred type for the incremental REPL.
+pub fn check_and_resolve_for_repl(module: &mut Module) -> ReplCheck {
+    saule_semantic::aliases::expand_installed(module);
+    let prev_casts = casts::begin();
+    let prev_types = table::begin();
+    let (errors, locals, last_expr_ty) = check_inner_repl(module);
+    let types = table::end(prev_types);
+    stamp_casts(module, casts::end(prev_casts));
+    ReplCheck {
+        errors,
+        types,
+        locals,
+        last_expr_ty,
+    }
+}
+
 /// Write the decided [`CastKind`](saule_ast::CastKind)s back into the tree.
 ///
 /// Skipped outright when nothing was recorded, which is most modules: the
@@ -165,6 +202,30 @@ fn check_inner(module: &Module) -> Vec<TypeCheckError> {
     vars::clear();
     stmt::forget_alias_names();
     errors
+}
+
+fn check_inner_repl(module: &Module) -> (Vec<TypeCheckError>, HashMap<String, Type>, Option<Type>) {
+    let _restore = state::set_current_class(None);
+    funcs::install(module);
+    vars::install(module);
+    stmt::note_alias_names(module);
+
+    let mut errors = Vec::new();
+    let mut scope = state::Scope::default();
+    for s in &module.stmts {
+        stmt::check_stmt(s, &mut scope, &mut errors);
+    }
+
+    let last_expr_ty = match module.stmts.last().map(|s| &s.value) {
+        Some(Stmt::Expr(e)) => expr::infer(e, &scope),
+        _ => None,
+    };
+    let locals = scope.take_declared();
+
+    funcs::clear();
+    vars::clear();
+    stmt::forget_alias_names();
+    (errors, locals, last_expr_ty)
 }
 
 /// Type-check `module` and report how much of it the resulting table covers.

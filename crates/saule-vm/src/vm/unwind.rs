@@ -242,6 +242,7 @@ impl Vm {
 
         let class = self
             .shared
+            .tables()
             .classes
             .get(crate::compile::builtin::RUNTIME_ERROR as usize)
             .filter(|c| c.name == errors::RUNTIME_ERROR)?;
@@ -317,7 +318,7 @@ impl Vm {
 
     /// Whether `class` is `want` or descends from it.
     pub(crate) fn is_a(&self, class: &Rc<saule_runtime::value::ClassObject>, want: u32) -> bool {
-        let Some(target) = self.shared.classes.get(want as usize) else {
+        let Some(target) = self.shared.tables().classes.get(want as usize) else {
             return false;
         };
         let mut cur = Some(Rc::clone(class));

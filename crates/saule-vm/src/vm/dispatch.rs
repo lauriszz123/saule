@@ -157,14 +157,14 @@ impl Vm {
         let items: Vec<Value> = (0..n)
             .map(|i| (*self.reg(base + a + 1 + i)).clone())
             .collect();
-        let Some(e) = self.shared.enums.get(e_idx) else {
+        let Some(e) = self.shared.tables().enums.get(e_idx) else {
             return Err(RuntimeError::Internal {
                 message: format!("internal: no enum {e_idx}"),
                 span: site.span(),
             });
         };
         // Prebuilt once per engine — see `build_variant_names`.
-        let names = &self.shared.variant_names[e_idx];
+        let names = &self.shared.tables().variant_names[e_idx];
         let v = saule_runtime::value::EnumVariantObject::carrying(
             names.enum_name.clone(),
             names.variants[tag as usize].clone(),
@@ -397,7 +397,7 @@ impl Vm {
             return e;
         };
         // Post-order: the entry is the program's last module.
-        if frame.chunk.module_index + 1 >= self.shared.chunks.len() {
+        if frame.chunk.module_index + 1 >= self.shared.tables().chunks.len() {
             return e;
         }
         let src = &frame.chunk.source;
@@ -1752,7 +1752,7 @@ impl Vm {
                         let packed = self.extra_arg(code.as_ptr(), &mut pc);
                         let (tm, target) = ((packed >> 16) as usize, packed & 0xFFFF);
                         let n_args = self.arg_count(ins.b(), base + a);
-                        let tc = Rc::clone(&self.shared.chunks[tm]);
+                        let tc = Rc::clone(&self.shared.tables().chunks[tm]);
                         // SAFETY: held from the closure cache, which outlives
                         // the frame — see `Frame::owns_func`.
                         let handle = unsafe { super::frame::hold(self.closure_for(&tc, target)) };
@@ -1763,8 +1763,10 @@ impl Vm {
                     Op::TAILCALLS => {
                         let packed = self.extra_arg(code.as_ptr(), &mut pc);
                         let (cls, slot) = crate::op::unpack_static(packed);
-                        let (tm, target) = match self.shared.chunks[0]
-                            .classes
+                        let (tm, target) = match self
+                            .shared
+                            .tables()
+                            .class_protos
                             .get(cls)
                             .and_then(|c| c.static_methods.get(slot).map(|t| (c.module, *t)))
                         {
@@ -1779,7 +1781,7 @@ impl Vm {
                             }
                         };
                         let n_args = self.arg_count(ins.b(), base + a);
-                        let tc = Rc::clone(&self.shared.chunks[tm]);
+                        let tc = Rc::clone(&self.shared.tables().chunks[tm]);
                         // SAFETY: held from the closure cache, which outlives
                         // the frame — see `Frame::owns_func`.
                         let handle = unsafe { super::frame::hold(self.closure_for(&tc, target)) };
@@ -1906,7 +1908,7 @@ impl Vm {
                     // ---- §15.10 classes and instances --------------------
                     Op::NEW => {
                         let idx = ins.bx() as usize;
-                        let Some(class) = self.shared.classes.get(idx) else {
+                        let Some(class) = self.shared.tables().classes.get(idx) else {
                             return Err(RuntimeError::Internal {
                                 message: format!("internal: no class {idx} in this chunk"),
                                 span: proto.span_at(here),
@@ -2039,6 +2041,7 @@ impl Vm {
                         };
                         let v = self
                             .shared
+                            .tables()
                             .statics
                             .get(cls)
                             .and_then(|s| s.borrow().get(slot).cloned());
@@ -2059,7 +2062,7 @@ impl Vm {
                             (ins.b() as usize, ins.c() as usize)
                         };
                         let v = (*self.reg(base + a)).clone();
-                        match self.shared.statics.get(cls).map(|s| {
+                        match self.shared.tables().statics.get(cls).map(|s| {
                             let mut s = s.borrow_mut();
                             match s.get_mut(slot) {
                                 Some(d) => {
@@ -2188,8 +2191,10 @@ impl Vm {
                         let (cls, slot) = crate::op::unpack_static(packed);
                         // Resolved against the program-global class table, and
                         // loaded from the module that declared the class.
-                        let (tm, target) = match self.shared.chunks[0]
-                            .classes
+                        let (tm, target) = match self
+                            .shared
+                            .tables()
+                            .class_protos
                             .get(cls)
                             .and_then(|c| c.static_methods.get(slot).map(|t| (c.module, *t)))
                         {
@@ -2222,6 +2227,7 @@ impl Vm {
                         let (e_idx, tag) = chunk.variant_refs[ins.bx() as usize];
                         let v = self
                             .shared
+                            .tables()
                             .enums
                             .get(e_idx as usize)
                             .and_then(|e| e.variant_by_tag(tag).cloned());

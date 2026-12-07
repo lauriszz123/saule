@@ -232,7 +232,7 @@ impl Failure {
 /// `diag` as a problem in `unit`: plain for the entry file, whose snippet
 /// the caller already has, and otherwise anchored at the entry's `import`
 /// that reached `unit`.
-fn in_unit(unit: &Unit, diag: &dyn miette::Diagnostic) -> ProgramError {
+pub(crate) fn in_unit(unit: &Unit, diag: &dyn miette::Diagnostic) -> ProgramError {
     let local = ImportedDiagnostic::from_inner(diag, unit.label.clone(), unit.source.clone());
     match &unit.via {
         None => ProgramError::Entry(Box::new(local)),
@@ -370,19 +370,19 @@ fn compile_loaded(mut units: Vec<Unit>, entry_idx: usize) -> Result<Program, Pro
 /// compiling on would emit a `GETMOD` against a slot nothing ever writes —
 /// `nil`, silently.
 /// What a module's `import`s resolve to.
-struct Imported {
+pub(crate) struct Imported {
     /// The layouts the imported types bring into scope.
-    layouts: crate::compile::layout::Layouts,
+    pub(crate) layouts: crate::compile::layout::Layouts,
     /// Value bindings to copy in before the body runs.
-    values: Vec<ImportBinding>,
+    pub(crate) values: Vec<ImportBinding>,
     /// Native-package exports, folded at compile time.
-    natives: HashMap<String, saule_runtime::Value>,
+    pub(crate) natives: HashMap<String, saule_runtime::Value>,
     /// Dynamic packages this module imports, in source order — see
     /// [`Chunk::dynamic_imports`], which this becomes.
-    dynamic: Vec<(String, std::ops::Range<usize>)>,
+    pub(crate) dynamic: Vec<(String, std::ops::Range<usize>)>,
     /// Imported classes and enums, by this module's *local* slot for the
     /// name — see [`Chunk::type_slots`].
-    type_slots: Vec<(u16, crate::chunk::TypeSlot)>,
+    pub(crate) type_slots: Vec<(u16, crate::chunk::TypeSlot)>,
 }
 
 /// The language's error for `import { name } from x` when `x` exports no
@@ -425,7 +425,7 @@ fn fold_native(
     Ok(())
 }
 
-fn imported_layouts(
+pub(crate) fn imported_layouts(
     unit: &Unit,
     paths: &[PathBuf],
     exports: &[HashMap<String, Export>],
@@ -596,8 +596,8 @@ fn export_of(
 /// Statements are walked in source order, imports included, because that is
 /// the order the tree-walker resolves collisions in — a module that both
 /// declares `X` and imports one publishes whichever came last.
-struct Exported {
-    names: HashMap<String, Export>,
+pub(crate) struct Exported {
+    pub(crate) names: HashMap<String, Export>,
     /// `(destination, source)` global slot pairs for values a module
     /// re-published under a slot of its own.
     ///
@@ -611,10 +611,10 @@ struct Exported {
     ///
     /// Classes need no equivalent: `Tables::method_params` is keyed on a
     /// program-global `ClassIdx`, which a re-export does not change.
-    value_aliases: Vec<(u16, u16)>,
+    pub(crate) value_aliases: Vec<(u16, u16)>,
 }
 
-fn collect_exports(
+pub(crate) fn collect_exports(
     unit: &Unit,
     slot_base: usize,
     layouts: &crate::compile::layout::Layouts,
@@ -738,7 +738,7 @@ fn load_units_inner(entry: &Path) -> Result<(Vec<Unit>, usize), Failure> {
     let mut units: Vec<Unit> = Vec::new();
     let mut index: HashMap<PathBuf, usize> = HashMap::new();
     let mut in_flight: HashSet<PathBuf> = HashSet::new();
-    let entry_idx = load_one(entry, None, &mut units, &mut index, &mut in_flight)?;
+    let entry_idx = load_one(entry, None, 0, &mut units, &mut index, &mut in_flight)?;
     Ok((units, entry_idx))
 }
 
@@ -758,6 +758,7 @@ fn load_units_from_source(
         source,
         base,
         None,
+        0,
         &mut units,
         &mut index,
         &mut in_flight,
@@ -775,6 +776,7 @@ fn load_units_from_source(
 fn load_one(
     path: &Path,
     via: Option<Range<usize>>,
+    unit_offset: usize,
     units: &mut Vec<Unit>,
     index: &mut HashMap<PathBuf, usize>,
     in_flight: &mut HashSet<PathBuf>,
@@ -790,7 +792,17 @@ fn load_one(
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from("."));
-    load_source_unit(abs, label, source, dir, via, units, index, in_flight)
+    load_source_unit(
+        abs,
+        label,
+        source,
+        dir,
+        via,
+        unit_offset,
+        units,
+        index,
+        in_flight,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -800,6 +812,7 @@ fn load_source_unit(
     source: String,
     dir: PathBuf,
     via: Option<Range<usize>>,
+    unit_offset: usize,
     units: &mut Vec<Unit>,
     index: &mut HashMap<PathBuf, usize>,
     in_flight: &mut HashSet<PathBuf>,
@@ -909,8 +922,15 @@ fn load_source_unit(
             // The entry file's own `import`s are where a failure below it is
             // reported; deeper modules inherit the one that reached them.
             let child_via = via.clone().or_else(|| Some(d.span.clone()));
-            let i = load_one(&target_path, child_via, units, index, in_flight)
-                .map_err(|f| f.at_import(d.span.clone()))?;
+            let i = load_one(
+                &target_path,
+                child_via,
+                unit_offset,
+                units,
+                index,
+                in_flight,
+            )
+            .map_err(|f| f.at_import(d.span.clone()))?;
             Target::Module(i)
         };
         imports.push(Edge {
@@ -931,7 +951,93 @@ fn load_source_unit(
         imports,
         via,
     });
-    let i = units.len() - 1;
+    let i = unit_offset + units.len() - 1;
     index.insert(abs, i);
     Ok(i)
+}
+
+/// Resolve every `import` statement in an already-parsed AST (such as a REPL
+/// turn), recursively loading any modules not already present in `index`.
+/// Newly loaded modules are appended to `new_units` in post-order with indices
+/// starting at `unit_offset`.
+pub(crate) fn load_ast_imports(
+    ast: &Module,
+    label: &str,
+    source: &str,
+    dir: &Path,
+    unit_offset: usize,
+    new_units: &mut Vec<Unit>,
+    index: &mut HashMap<PathBuf, usize>,
+) -> Result<Vec<Edge>, ProgramError> {
+    let mut in_flight: HashSet<PathBuf> = HashSet::new();
+    let here = |e: &dyn miette::Diagnostic| Failure::Local {
+        diag: Box::new(ImportedDiagnostic::from_inner(
+            e,
+            label.to_string(),
+            source.to_string(),
+        )),
+        label: label.to_string(),
+    };
+    let mut imports = Vec::new();
+    for stmt in &ast.stmts {
+        let Stmt::Decl(d) = &stmt.value else { continue };
+        let Decl::Import {
+            names, path: raw, ..
+        } = &d.value
+        else {
+            continue;
+        };
+        let Some(target_path) = saule_runtime::module::resolve_import_path(dir, raw) else {
+            return Err(ProgramError::Import(RuntimeError::ImportError {
+                message: saule_runtime::module::unresolved_import_message(raw),
+                span: d.span.clone(),
+            }));
+        };
+        let target = if let Some(pkg) =
+            saule_runtime::native_packages::name_from_sentinel(&target_path)
+                .and_then(saule_runtime::native_packages::lookup)
+        {
+            let values = saule_runtime::native_packages::build_exports(pkg).values;
+            crate::bytecode::origin::register_package(pkg.name, &values);
+            Target::Native(values)
+        } else if let Some(pkg) = saule_runtime::dynamic_packages::name_from_sentinel(&target_path)
+        {
+            match saule_runtime::dynamic_packages::build_exports_deferred(pkg) {
+                Some(e) => {
+                    crate::bytecode::origin::register_package(pkg, &e.values);
+                    Target::Dynamic {
+                        package: pkg.to_string(),
+                        exports: e.values,
+                    }
+                }
+                None => {
+                    let e = saule_runtime::dynamic_packages::build_exports(pkg, d.span.clone())
+                        .err()
+                        .unwrap_or_else(|| RuntimeError::ImportError {
+                            message: format!("native package `{pkg}` could not be loaded"),
+                            span: d.span.clone(),
+                        });
+                    return Err(here(&e).into_error());
+                }
+            }
+        } else {
+            let i = load_one(
+                &target_path,
+                Some(d.span.clone()),
+                unit_offset,
+                new_units,
+                index,
+                &mut in_flight,
+            )
+            .map_err(|f| f.at_import(d.span.clone()).into_error())?;
+            Target::Module(i)
+        };
+        imports.push(Edge {
+            target,
+            names: names.clone(),
+            span: d.span.clone(),
+            raw: raw.clone(),
+        });
+    }
+    Ok(imports)
 }

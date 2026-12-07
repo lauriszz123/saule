@@ -31,6 +31,7 @@
 //!   compile/      AST → chunk, in four passes (§17)
 //!   vm/           the register machine that executes one (§5.3, §6)
 //!   program.rs    resolving an import graph into a runnable set of chunks
+//!   repl.rs       incremental REPL session over a persistent VM
 //!   disasm.rs     reading a chunk back as text
 //!   profile.rs    opt-in bytecode profiling (§16), off in shipped binaries
 //!   sampling.rs   `--profile`: which Saule functions the time goes to
@@ -42,8 +43,9 @@ pub mod compile;
 pub mod disasm;
 pub mod op;
 pub mod profile;
-pub mod sampling;
 pub mod program;
+pub mod repl;
+pub mod sampling;
 pub mod vm;
 
 use std::rc::Rc;
@@ -213,7 +215,7 @@ fn load_program(program: program::Program) -> Result<Vm, RuntimeError> {
     // native package folds its exports from the manifest and deliberately
     // does *not* `dlopen` the library behind them, so the load happens here
     // — per module, immediately before that module's body runs, so a package
-    // that fails to load fails at its `import`.
+    // that fails to load fails at its `import`
     let dynamic: Vec<Vec<(String, std::ops::Range<usize>)>> = program
         .modules
         .iter()
@@ -248,7 +250,7 @@ fn load_program(program: program::Program) -> Result<Vm, RuntimeError> {
 
 /// `e`, raised while the top level of the module `src` ran, as an
 /// `ImportFailed` at the entry file's `import` on `span`.
-fn imported_failure(
+pub(crate) fn imported_failure(
     e: RuntimeError,
     src: &miette::NamedSource<String>,
     span: std::ops::Range<usize>,

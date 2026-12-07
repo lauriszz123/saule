@@ -316,7 +316,7 @@ pub fn compile_with(
 /// codegen keep working unchanged. Moving rather than sharing is what keeps
 /// the refcount at one, so [`Chunk::classes_mut`]'s `Rc::get_mut` never
 /// fails and no table is ever mutated while someone else can see it.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Tables {
     pub classes: Vec<crate::chunk::ClassProto>,
     pub interfaces: Vec<crate::chunk::InterfaceProto>,
@@ -357,6 +357,25 @@ pub struct Tables {
     pub builtins_seeded: bool,
 }
 
+/// Extra compilation context used by the incremental REPL driver so a turn
+/// can share live module slots, parameter lists, and shadowing state with
+/// earlier turns without changing the ordinary compilation path.
+#[derive(Default)]
+pub(crate) struct CompileExtras {
+    /// Per-module slot -> existing program-global slot for session bindings
+    /// referenced without redeclaration.
+    pub slot_overrides: std::collections::HashMap<u16, u16>,
+    /// Prior-turn variable names that shadow a class, enum, or stdlib name.
+    pub shadowed_names: std::collections::HashSet<String>,
+    /// Names already defined in an earlier turn that are redeclared in this
+    /// turn, so an initializer like `local x = x + 1` is not rejected as a
+    /// forward reference.
+    pub pre_seen_decls: std::collections::HashSet<String>,
+    /// Prior-turn top-level function parameters for named/default argument
+    /// binding across turns.
+    pub fn_params: std::collections::HashMap<String, Vec<saule_ast::Param>>,
+}
+
 /// Compile one module of a program, appending its types to `tables`.
 ///
 /// `imported` is what this module's `import` statements bring into scope,
@@ -385,10 +404,44 @@ pub(crate) fn compile_into(
     // Names bound to a native package's exports, folded at compile time.
     native_imports: std::collections::HashMap<String, saule_runtime::Value>,
 ) -> Result<(Chunk, layout::Layouts), CompileError> {
+    compile_into_with_extras(
+        module,
+        name,
+        source,
+        bindings,
+        types,
+        imported,
+        tables,
+        imports_bound,
+        import_bindings,
+        module_index,
+        native_imports,
+        CompileExtras::default(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn compile_into_with_extras(
+    module: &Module,
+    name: &str,
+    source: &str,
+    bindings: &saule_semantic::Bindings,
+    types: &saule_typeck::TypeTable,
+    imported: &layout::Layouts,
+    tables: &mut Tables,
+    imports_bound: bool,
+    import_bindings: Vec<ctx::ImportBinding>,
+    module_index: usize,
+    native_imports: std::collections::HashMap<String, saule_runtime::Value>,
+    extras: CompileExtras,
+) -> Result<(Chunk, layout::Layouts), CompileError> {
     let mut c = ctx::Compiler::new(name, source, bindings, types);
     c.imports_bound = imports_bound;
     c.import_bindings = import_bindings;
     c.native_imports = native_imports;
+    c.slot_overrides = extras.slot_overrides;
+    c.shadowed_names.extend(extras.shadowed_names);
+    c.module_decls_seen.extend(extras.pre_seen_decls);
     c.module_slot_base = tables.module_slots;
     c.chunk.module_slot_base = tables.module_slots;
     c.chunk.module_index = module_index;
@@ -480,7 +533,7 @@ pub(crate) fn compile_into(
         };
         if let Some(ty) = ty
             && let Some(local) = c.module_slot_of(name)
-            && let Ok(global) = u16::try_from(c.module_slot_base + local as usize)
+            && let Ok(global) = c.mod_slot(local, &d.span)
         {
             c.chunk.type_slots.push((global, ty));
         }
@@ -517,6 +570,12 @@ pub(crate) fn compile_into(
             params.clone(),
         );
     }
+    // Prior-turn REPL top-level `fn`s; imports and this turn's declarations
+    // below overwrite them in shadowing order.
+    for (fn_name, params) in extras.fn_params {
+        c.callee_params
+            .insert(ctx::CalleeKey::Function(fn_name), params);
+    }
     // Imported top-level `fn`s, by the slot they were exported from. Done
     // before the module's own declarations below, so a local `fn` of the same
     // name overwrites the import rather than the other way round — which is
@@ -544,7 +603,7 @@ pub(crate) fn compile_into(
                 // the flat slot space, so this is the same number an
                 // importer's `ImportBinding::from` will carry.
                 if let Some(local) = c.module_slot_of(name)
-                    && let Ok(global) = u16::try_from(c.module_slot_base + local as usize)
+                    && let Ok(global) = c.mod_slot(local, &d.span)
                 {
                     tables.fn_params_by_slot.insert(global, params.clone());
                 }

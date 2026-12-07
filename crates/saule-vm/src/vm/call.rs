@@ -274,22 +274,23 @@ impl Vm {
         // dynamic dispatch. The borrow ends with the statement; the error
         // path re-borrows, because it is the path that is allowed to be slow.
         let key = Rc::as_ptr(&inst.borrow().class) as usize;
-        let idx =
-            self.shared
-                .class_of
-                .get(&key)
-                .copied()
-                .ok_or_else(|| RuntimeError::Internal {
-                    message: format!(
-                        "internal: `{}` was not built from this chunk",
-                        inst.borrow().class.name
-                    ),
-                    span: proto.span_at(here),
-                })?;
+        let idx = self
+            .shared
+            .tables()
+            .class_of
+            .get(&key)
+            .copied()
+            .ok_or_else(|| RuntimeError::Internal {
+                message: format!(
+                    "internal: `{}` was not built from this chunk",
+                    inst.borrow().class.name
+                ),
+                span: proto.span_at(here),
+            })?;
         // The prefix invariant at work: a slot resolved against a parent's
         // vtable indexes the subclass's override, because a subclass's
         // vtable extends its parent's rather than reordering it (§8.3).
-        let table = &self.shared.chunks[0].classes;
+        let table = &self.shared.tables().class_protos;
         let cp = &table[idx as usize];
         cp.vtable
             .get(slot)
@@ -325,19 +326,20 @@ impl Vm {
             return Err(operand_err(&self.stack[recv], "instance", proto, here));
         };
         let key = Rc::as_ptr(&inst.borrow().class) as usize;
-        let idx =
-            self.shared
-                .class_of
-                .get(&key)
-                .copied()
-                .ok_or_else(|| RuntimeError::Internal {
-                    message: format!(
-                        "internal: `{}` was not built from this chunk",
-                        inst.borrow().class.name
-                    ),
-                    span: proto.span_at(here),
-                })?;
-        let table = &self.shared.chunks[0].classes;
+        let idx = self
+            .shared
+            .tables()
+            .class_of
+            .get(&key)
+            .copied()
+            .ok_or_else(|| RuntimeError::Internal {
+                message: format!(
+                    "internal: `{}` was not built from this chunk",
+                    inst.borrow().class.name
+                ),
+                span: proto.span_at(here),
+            })?;
+        let table = &self.shared.tables().class_protos;
         let cp = &table[idx as usize];
         let vslot = cp
             .itables
@@ -1079,8 +1081,8 @@ impl Vm {
     /// `(module, proto)`'s [`StaticTarget`], built on first use.
     #[inline]
     pub(crate) fn static_target(&self, tm: usize, idx: u32) -> &super::StaticTarget {
-        self.shared.closure_cache[tm][idx as usize].get_or_init(|| {
-            let chunk = &self.shared.chunks[tm];
+        self.shared.tables().closure_cache[tm][idx as usize].get_or_init(|| {
+            let chunk = &self.shared.tables().chunks[tm];
             super::StaticTarget {
                 closure: VmFunctionRef::new(Closure::bound(
                     Rc::clone(chunk.proto(idx)),

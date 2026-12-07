@@ -11,7 +11,7 @@ use saule_runtime::Value;
 use saule_runtime::fxhash::FxHashMap;
 use saule_runtime::value::VmFunctionRef;
 
-use crate::chunk::Chunk;
+use crate::chunk::{Chunk, ClassProto, EnumProto};
 
 use super::{Closure, VmShared};
 
@@ -34,20 +34,40 @@ use super::{Closure, VmShared};
 #[allow(clippy::type_complexity)]
 pub(crate) fn build_classes(
     chunks: &[Rc<Chunk>],
+    table: &Rc<Vec<ClassProto>>,
     weak: &std::rc::Weak<VmShared>,
 ) -> (
     Vec<Rc<saule_runtime::value::ClassObject>>,
     FxHashMap<usize, u32>,
     Vec<Rc<RefCell<Vec<Value>>>>,
 ) {
-    use saule_runtime::value::{ClassObject, MethodRef, SlotStatics};
-
-    // Every chunk of a program shares one class table, so reading it through
-    // the first is not a choice of module.
-    let table = Rc::clone(&chunks[0].classes);
-    let mut classes: Vec<Rc<ClassObject>> = Vec::with_capacity(table.len());
+    let mut classes = Vec::with_capacity(table.len());
     let mut class_of = saule_runtime::fxhash::fxmap();
     let mut statics = Vec::with_capacity(table.len());
+    build_classes_from(
+        chunks,
+        table,
+        weak,
+        0,
+        &mut classes,
+        &mut class_of,
+        &mut statics,
+    );
+    (classes, class_of, statics)
+}
+
+/// Append runtime `ClassObject`s for `table[start..]` onto existing tables,
+/// leaving earlier entries (and their `Rc` identities and statics) untouched.
+pub(crate) fn build_classes_from(
+    chunks: &[Rc<Chunk>],
+    table: &Rc<Vec<ClassProto>>,
+    weak: &std::rc::Weak<VmShared>,
+    start: usize,
+    classes: &mut Vec<Rc<saule_runtime::value::ClassObject>>,
+    class_of: &mut FxHashMap<usize, u32>,
+    statics: &mut Vec<Rc<RefCell<Vec<Value>>>>,
+) {
+    use saule_runtime::value::{ClassObject, MethodRef, SlotStatics};
 
     // A method proto captures nothing — it reaches module slots through
     // `GETMOD` and statics through `GETSTAT` — so an upvalue-free closure is
@@ -67,7 +87,7 @@ pub(crate) fn build_classes(
         })
     };
 
-    for proto in table.iter() {
+    for proto in &table[start..] {
         let parent = proto.parent.map(|p| Rc::clone(&classes[p as usize]));
 
         // `vindex` and `vtable` are both prefix-extensions of the parent's,
@@ -132,8 +152,6 @@ pub(crate) fn build_classes(
         classes.push(class);
         statics.push(values);
     }
-
-    (classes, class_of, statics)
 }
 
 /// Every enum's name and its variants' names, as the `SauleStr`s a variant
@@ -143,20 +161,28 @@ pub(crate) fn build_classes(
 /// names afresh: a `String` from the enum table and a `SauleStr` box around
 /// it, twice. That was four of the seven allocations each construction made,
 /// for strings that never change. Cloning these is a refcount bump each.
-pub(crate) fn build_variant_names(chunks: &[Rc<Chunk>]) -> Vec<VariantNames> {
+pub(crate) fn build_variant_names(table: &Rc<Vec<EnumProto>>) -> Vec<VariantNames> {
+    let mut out = Vec::with_capacity(table.len());
+    build_variant_names_from(table, 0, &mut out);
+    out
+}
+
+pub(crate) fn build_variant_names_from(
+    table: &Rc<Vec<EnumProto>>,
+    start: usize,
+    out: &mut Vec<VariantNames>,
+) {
     use saule_runtime::value::SauleStr;
-    chunks[0]
-        .enums
-        .iter()
-        .map(|proto| VariantNames {
+    out.extend(table[start..].iter().map(|proto| {
+        VariantNames {
             enum_name: SauleStr::from(&*proto.name),
             variants: proto
                 .variants
                 .iter()
                 .map(|v| SauleStr::from(&*v.name))
                 .collect(),
-        })
-        .collect()
+        }
+    }));
 }
 
 /// One enum's names — see [`build_variant_names`].
@@ -175,76 +201,85 @@ pub(crate) struct VariantNames {
 /// fresh object carrying its own payload, stamped with the same tag.
 pub(crate) fn build_enums(
     chunks: &[Rc<Chunk>],
+    table: &Rc<Vec<EnumProto>>,
     weak: &std::rc::Weak<VmShared>,
 ) -> Vec<Rc<saule_runtime::value::EnumObject>> {
-    use saule_runtime::value::{EnumObject, EnumVariantObject, MethodRef};
-    let table = Rc::clone(&chunks[0].enums);
     let mut enums = Vec::with_capacity(table.len());
-    {
-        for proto in table.iter() {
-            // A variant's value indexes the *declaring* module's pool.
-            let chunk = &chunks[proto.module];
-            let mut variants = saule_runtime::fxhash::FxHashMap::default();
-            let mut by_tag = Vec::with_capacity(proto.variants.len());
-            let mut tags = saule_runtime::fxhash::FxHashMap::default();
-            let mut tuple_variants = saule_runtime::fxhash::FxHashMap::default();
-
-            for (tag, v) in proto.variants.iter().enumerate() {
-                tags.insert(v.name.to_string(), tag as u32);
-                if v.arity > 0 {
-                    tuple_variants.insert(v.name.to_string(), v.arity as usize);
-                    by_tag.push(None);
-                    continue;
-                }
-                let obj = Rc::new(EnumVariantObject::valued(
-                    proto.name.to_string().into(),
-                    v.name.to_string().into(),
-                    tag as u32,
-                    // A variant whose value is an expression has none yet;
-                    // its declaration sets it when it runs.
-                    v.value.map(|k| chunk.constants[k as usize].clone()),
-                    None,
-                ));
-                variants.insert(v.name.to_string(), Rc::clone(&obj));
-                by_tag.push(Some(obj));
-            }
-
-            // An enum method captures nothing — module slots through
-            // `GETMOD`, statics through `GETSTAT` — so an upvalue-free
-            // closure over the *declaring* module's chunk is the whole of
-            // it, exactly as a class method's is. A proto index only means
-            // something within its own chunk, which is why this reads
-            // `proto.module` rather than the running one.
-            let methods = proto
-                .methods
-                .iter()
-                .filter(|&(_, &target)| target != u32::MAX)
-                .map(|(name, &target)| {
-                    (
-                        name.to_string(),
-                        MethodRef(VmFunctionRef::new(Closure {
-                            proto: Rc::clone(chunk.proto(target)),
-                            chunk: Rc::clone(chunk),
-                            upvals: Vec::new(),
-                            shared: weak.clone(),
-                        })),
-                    )
-                })
-                .collect();
-
-            let e = Rc::new(EnumObject {
-                name: proto.name.to_string(),
-                variants: variants.clone(),
-                by_tag,
-                tags,
-                tuple_variants,
-                methods,
-            });
-            for v in variants.values() {
-                *v.enum_obj.borrow_mut() = Some(Rc::clone(&e));
-            }
-            enums.push(e);
-        }
-    }
+    build_enums_from(chunks, table, weak, 0, &mut enums);
     enums
+}
+
+/// Append runtime `EnumObject`s for `table[start..]` onto `enums`.
+pub(crate) fn build_enums_from(
+    chunks: &[Rc<Chunk>],
+    table: &Rc<Vec<EnumProto>>,
+    weak: &std::rc::Weak<VmShared>,
+    start: usize,
+    enums: &mut Vec<Rc<saule_runtime::value::EnumObject>>,
+) {
+    use saule_runtime::value::{EnumObject, EnumVariantObject, MethodRef};
+    for proto in &table[start..] {
+        // A variant's value indexes the *declaring* module's pool.
+        let chunk = &chunks[proto.module];
+        let mut variants = saule_runtime::fxhash::FxHashMap::default();
+        let mut by_tag = Vec::with_capacity(proto.variants.len());
+        let mut tags = saule_runtime::fxhash::FxHashMap::default();
+        let mut tuple_variants = saule_runtime::fxhash::FxHashMap::default();
+
+        for (tag, v) in proto.variants.iter().enumerate() {
+            tags.insert(v.name.to_string(), tag as u32);
+            if v.arity > 0 {
+                tuple_variants.insert(v.name.to_string(), v.arity as usize);
+                by_tag.push(None);
+                continue;
+            }
+            let obj = Rc::new(EnumVariantObject::valued(
+                proto.name.to_string().into(),
+                v.name.to_string().into(),
+                tag as u32,
+                // A variant whose value is an expression has none yet;
+                // its declaration sets it when it runs.
+                v.value.map(|k| chunk.constants[k as usize].clone()),
+                None,
+            ));
+            variants.insert(v.name.to_string(), Rc::clone(&obj));
+            by_tag.push(Some(obj));
+        }
+
+        // An enum method captures nothing — module slots through
+        // `GETMOD`, statics through `GETSTAT` — so an upvalue-free
+        // closure over the *declaring* module's chunk is the whole of
+        // it, exactly as a class method's is. A proto index only means
+        // something within its own chunk, which is why this reads
+        // `proto.module` rather than the running one.
+        let methods = proto
+            .methods
+            .iter()
+            .filter(|&(_, &target)| target != u32::MAX)
+            .map(|(name, &target)| {
+                (
+                    name.to_string(),
+                    MethodRef(VmFunctionRef::new(Closure {
+                        proto: Rc::clone(chunk.proto(target)),
+                        chunk: Rc::clone(chunk),
+                        upvals: Vec::new(),
+                        shared: weak.clone(),
+                    })),
+                )
+            })
+            .collect();
+
+        let e = Rc::new(EnumObject {
+            name: proto.name.to_string(),
+            variants: variants.clone(),
+            by_tag,
+            tags,
+            tuple_variants,
+            methods,
+        });
+        for v in variants.values() {
+            *v.enum_obj.borrow_mut() = Some(Rc::clone(&e));
+        }
+        enums.push(e);
+    }
 }

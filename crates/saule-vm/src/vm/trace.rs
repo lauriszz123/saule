@@ -120,6 +120,8 @@ impl Vm {
         self.close_upvalues(0);
         self.frames.clear();
         self.results.clear();
+        self.dead_from = None;
+        self.fault = None;
     }
 }
 

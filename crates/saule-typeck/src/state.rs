@@ -49,6 +49,12 @@ impl Scope {
         self.declared.get(name)
     }
 
+    /// All bindings declared in this scope with their declared (un-narrowed)
+    /// types. Used by the REPL to persist top-level `local` types across turns.
+    pub(super) fn take_declared(self) -> HashMap<String, Type> {
+        self.declared
+    }
+
     /// Introduce a binding: both its declared type and its current one.
     pub(super) fn bind(&mut self, name: String, ty: Type) {
         self.checked_reads.remove(&name);
