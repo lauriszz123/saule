@@ -9,8 +9,8 @@ saule [OPTIONS] [COMMAND]
 
 Running bare `saule` prints help and exits successfully.
 
-| Option | Description |
-|---|---|
+| Option            | Description                |
+| ----------------- | -------------------------- |
 | `-v`, `--version` | Print the version and exit |
 
 ## `saule run`
@@ -21,24 +21,25 @@ Run a project or a single source file.
 saule run [TARGET] [-- ARGS...]
 ```
 
-| Argument | Description |
-|---|---|
+| Argument | Description                                                              |
+| -------- | ------------------------------------------------------------------------ |
 | `TARGET` | A project directory or a `.sau` file. Defaults to the current directory. |
-| `ARGS` | Everything after `--`, forwarded verbatim to the script's `Os.args()` |
+| `ARGS`   | Everything after `--`, forwarded verbatim to the script's `Os.args()`    |
 
-| Option | Description |
-|---|---|
+| Option               | Description                                                                                                           |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `--profile-bytecode` | Count what the bytecode VM executes and print an opcode and opcode-pair histogram to stderr when the program finishes |
 
 Whether `TARGET` is a directory is the **only** thing that picks the mode:
 
-| Invocation | What runs |
-|---|---|
-| `saule run` | The project in the current directory |
-| `saule run <dir>` | The project rooted at `<dir>` |
-| `saule run <file.sau>` | That file, on its own |
-| `saule run -- a b` | The current project, with `Os.args() == ["a", "b"]` |
-| `saule run <file> -- a b` | That file, with `Os.args() == ["a", "b"]` |
+| Invocation                | What runs                                           |
+| ------------------------- | --------------------------------------------------- |
+| `saule run`               | The project in the current directory                |
+| `saule run <dir>`         | The project rooted at `<dir>`                       |
+| `saule run <file.sau>`    | That file, on its own                               |
+| `saule run -`             | Read from stdin                                     |
+| `saule run -- a b`        | The current project, with `Os.args() == ["a", "b"]` |
+| `saule run <file> -- a b` | That file, with `Os.args() == ["a", "b"]`           |
 
 **Project mode** requires the file named by `entry:` in `saule.config` to
 declare a `Main` class with a `static fn main()`. Top-level statements in that
@@ -65,14 +66,14 @@ Type-check a project or a source file without running it.
 saule check [OPTIONS] [TARGET]
 ```
 
-| Argument | Description |
-|---|---|
+| Argument | Description                                                              |
+| -------- | ------------------------------------------------------------------------ |
 | `TARGET` | A project directory or a `.sau` file. Defaults to the current directory. |
 
-| Option | Description |
-|---|---|
-| `--json` | Write the diagnostics to stdout as JSON instead of rendering them |
-| `--dump-type-coverage` | Report how much of each file the type checker proved a type for |
+| Option                 | Description                                                       |
+| ---------------------- | ----------------------------------------------------------------- |
+| `--json`               | Write the diagnostics to stdout as JSON instead of rendering them |
+| `--dump-type-coverage` | Report how much of each file the type checker proved a type for   |
 
 `TARGET` follows exactly the same rule as `run`: a directory (or no argument at
 all) means project mode, a file means that file alone. Two differences from
@@ -90,7 +91,7 @@ status 1 when anything is reported, so it can gate CI.
 
 ### `--json`
 
-For anything that has to *act* on the error list rather than read it: a build
+For anything that has to _act_ on the error list rather than read it: a build
 script, an editor not using the language server, a CI job, or a harness running
 the compiler over a great many programs. The rendered form is for a person, and
 screen-scraping it fails quietly the moment the layout changes.
@@ -122,14 +123,14 @@ saule check src/main.sau --json
 }
 ```
 
-| Field | Meaning |
-|---|---|
+| Field                     | Meaning                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `saule_version`, `commit` | Which toolchain issued these verdicts. A binary on `PATH` can lag the tree it was built from, so a stored result can always be attributed. |
-| `ok` | True when nothing was reported; mirrors the exit status |
-| `files` | Every file examined, **including the clean ones** |
-| `path` | The file as given — a bare basename is ambiguous once two `src_dirs` each hold a `main.sau` |
-| `span` | Byte offsets into the source, half-open. Absent when the error carries no label. |
-| `help`, `code` | Absent rather than `null` when the error has none |
+| `ok`                      | True when nothing was reported; mirrors the exit status                                                                                    |
+| `files`                   | Every file examined, **including the clean ones**                                                                                          |
+| `path`                    | The file as given — a bare basename is ambiguous once two `src_dirs` each hold a `main.sau`                                                |
+| `span`                    | Byte offsets into the source, half-open. Absent when the error carries no label.                                                           |
+| `help`, `code`            | Absent rather than `null` when the error has none                                                                                          |
 
 `phase` says which pass produced the diagnostic — one of `io`, `lex`, `parse`,
 `import`, `semantic`, `type`, `compile` or `runtime`. It is the classification
@@ -150,12 +151,12 @@ Format one or more source files.
 saule fmt [OPTIONS] <FILE>...
 ```
 
-| Option | Description |
-|---|---|
+| Option          | Description                                                |
+| --------------- | ---------------------------------------------------------- |
 | `-w`, `--write` | Overwrite the files in place instead of printing to stdout |
-| `--indent <N>` | Columns per indent level, 1–16 |
-| `--tabs` | Indent with hard tabs |
-| `--spaces` | Indent with spaces |
+| `--indent <N>`  | Columns per indent level, 1–16                             |
+| `--tabs`        | Indent with hard tabs                                      |
+| `--spaces`      | Indent with spaces                                         |
 
 At least one `FILE` is required. `--tabs` and `--spaces` override each other, so
 the last one on the command line wins and a wrapper script can safely append
@@ -182,23 +183,23 @@ Compile to bytecode and print the disassembly.
 saule disasm [OPTIONS] [TARGET]
 ```
 
-| Argument | Description |
-|---|---|
+| Argument | Description                                                              |
+| -------- | ------------------------------------------------------------------------ |
 | `TARGET` | A project directory or a `.sau` file. Defaults to the current directory. |
 
-| Option | Description |
-|---|---|
+| Option   | Description                                                                                                    |
+| -------- | -------------------------------------------------------------------------------------------------------------- |
 | `--deps` | Also disassemble the modules the target imports. Ignored in project mode, which emits every module either way. |
 
 `TARGET` follows the same rule as `run` and `check`: a directory, or no
 argument at all, means project mode; a file means that file.
 
-| Invocation | What is disassembled |
-|---|---|
-| `saule disasm` | Every module in the project in the current directory |
-| `saule disasm <dir>` | Every module in the project rooted at `<dir>` |
-| `saule disasm <file.sau>` | That file's chunk |
-| `saule disasm <file.sau> --deps` | That file, plus the modules it imports |
+| Invocation                       | What is disassembled                                 |
+| -------------------------------- | ---------------------------------------------------- |
+| `saule disasm`                   | Every module in the project in the current directory |
+| `saule disasm <dir>`             | Every module in the project rooted at `<dir>`        |
+| `saule disasm <file.sau>`        | That file's chunk                                    |
+| `saule disasm <file.sau> --deps` | That file, plus the modules it imports               |
 
 A debugging aid for the bytecode compiler, not a user-facing format: the
 listing shows one line per instruction with registers, constants and resolved
@@ -243,8 +244,8 @@ Run a project's tests.
 saule test [OPTIONS] [TARGET]
 ```
 
-| Option | Description |
-|---|---|
+| Option            | Description                                  |
+| ----------------- | -------------------------------------------- |
 | `--filter <TEXT>` | Only run tests whose name contains this text |
 
 A test is a top-level function named `test_...` with no parameters. In a project
@@ -264,8 +265,8 @@ Scaffold a new project in `./<name>`.
 saule init [--lib] <NAME>
 ```
 
-| Option | Description |
-|---|---|
+| Option  | Description                                                            |
+| ------- | ---------------------------------------------------------------------- |
 | `--lib` | Scaffold a library — importable by other projects, with no entry point |
 
 `NAME` is both the directory that gets created and the project's `name:` in
@@ -297,8 +298,8 @@ Move this project's packages to their newest tagged version.
 saule update [--check] [PACKAGE]
 ```
 
-| Option | Description |
-|---|---|
+| Option    | Description                                                                                                            |
+| --------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `--check` | Report what is out of date and install nothing; exit 1 when something is behind, 2 when a package could not be reached |
 
 A package pinned to a tag moves to the newest tag; one tracking a branch is
@@ -313,8 +314,8 @@ Remove a package from this project's `dependencies:`.
 saule remove [--purge] <PACKAGE>
 ```
 
-| Option | Description |
-|---|---|
+| Option    | Description                                                                      |
+| --------- | -------------------------------------------------------------------------------- |
 | `--purge` | Also delete the globally installed copy, not just this project's reference to it |
 
 The installed copy is otherwise kept, because other projects may use it. The
@@ -329,6 +330,6 @@ List this project's dependencies and what is installed for each.
 saule list [--global]
 ```
 
-| Option | Description |
-|---|---|
+| Option     | Description                                                             |
+| ---------- | ----------------------------------------------------------------------- |
 | `--global` | Every package installed on this machine, whichever project asked for it |
