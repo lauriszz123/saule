@@ -387,7 +387,7 @@ fn an_import_of_a_name_the_module_does_not_export_is_an_error() {
     // Renamed on disk, by another program or a `git checkout`.
     project.write("tools.sau", &TOOLS.replace("twice", "thrice"));
     server.disk_event(&tools, CHANGED);
-    assert_eq!(server.errors(&main), [missing.clone()]);
+    assert_eq!(server.errors(&main), std::slice::from_ref(&missing));
     project.write("tools.sau", TOOLS);
     server.disk_event(&tools, CHANGED);
     assert_eq!(server.errors(&main), Vec::<String>::new());
@@ -395,7 +395,7 @@ fn an_import_of_a_name_the_module_does_not_export_is_an_error() {
     // Still there, and no longer exported: an edit not yet saved.
     server.open(&tools);
     server.change(&tools, &TOOLS.replace("export fn", "fn"));
-    assert_eq!(server.errors(&main), [missing.clone()]);
+    assert_eq!(server.errors(&main), std::slice::from_ref(&missing));
     server.change(&tools, TOOLS);
     assert_eq!(server.errors(&main), Vec::<String>::new());
 

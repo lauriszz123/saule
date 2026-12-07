@@ -236,10 +236,10 @@ pub(crate) fn record<'a>(frames: impl DoubleEndedIterator<Item = (&'a Proto, &'a
     if !PENDING.swap(false, Relaxed) || !ENABLED.load(Relaxed) {
         return;
     }
-    if NAPPING.swap(false, Relaxed) {
-        if let Some(ticker) = TICKER.lock().ok().and_then(|t| t.clone()) {
-            ticker.unpark();
-        }
+    if NAPPING.swap(false, Relaxed)
+        && let Some(ticker) = TICKER.lock().ok().and_then(|t| t.clone())
+    {
+        ticker.unpark();
     }
     let weight = TICKS.swap(0, Relaxed);
     let native = NATIVE_AT_TICK.swap(0, Relaxed);
