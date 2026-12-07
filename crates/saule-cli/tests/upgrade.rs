@@ -3,6 +3,10 @@
 //! speaks the installer's protocol: `SAULE_RESOLVE_ONLY=1` prints the version
 //! it would install, and otherwise it writes `saule` and `saule-lsp` into
 //! `SAULE_HOME/bin` as scripts that report that version.
+//!
+//! It writes them beside the target and renames them into place, as the real
+//! installer does: the `saule` being replaced is the one running, and Linux
+//! refuses to open a running program's file for writing ("Text file busy").
 #![cfg(unix)]
 
 use std::fs;
@@ -20,8 +24,9 @@ if [ "${SAULE_RESOLVE_ONLY:-}" = "1" ]; then
 fi
 mkdir -p "$SAULE_HOME/bin"
 for b in saule saule-lsp; do
-    printf '#!/bin/sh\necho "saule %s"\n' "$version" > "$SAULE_HOME/bin/$b"
-    chmod +x "$SAULE_HOME/bin/$b"
+    printf '#!/bin/sh\necho "saule %s"\n' "$version" > "$SAULE_HOME/bin/.$b.new"
+    chmod +x "$SAULE_HOME/bin/.$b.new"
+    mv -f "$SAULE_HOME/bin/.$b.new" "$SAULE_HOME/bin/$b"
 done
 printf '%s\n' "${SAULE_CHANNEL:-}" > "$SAULE_HOME/installed-with-channel"
 echo "saule: installed $version"
@@ -55,16 +60,30 @@ impl Scratch {
     }
 
     fn upgrade(&self, exe: &Path, newest: &str, args: &[&str]) -> Output {
-        Command::new(exe)
+        run(Command::new(exe)
             .arg("upgrade")
             .args(args)
             .env("SAULE_HOME", self.home())
             .env("SAULE_INSTALLER", self.root.join("install.sh"))
             .env("FAKE_NEWEST", newest)
-            .stdin(Stdio::null())
-            .output()
-            .expect("run saule upgrade")
+            .stdin(Stdio::null()))
     }
+}
+
+/// Run `cmd`, waiting out "Text file busy". On Linux a binary this test just
+/// copied can still be open in a process another test is starting, between
+/// its fork and its exec, and exec then fails for that instant.
+fn run(cmd: &mut Command) -> Output {
+    const ETXTBSY: i32 = 26;
+    for _ in 0..100 {
+        match cmd.output() {
+            Err(e) if e.raw_os_error() == Some(ETXTBSY) => {
+                std::thread::sleep(std::time::Duration::from_millis(20))
+            }
+            result => return result.expect("run saule"),
+        }
+    }
+    cmd.output().expect("run saule")
 }
 
 impl Drop for Scratch {
@@ -82,7 +101,7 @@ fn text(out: &Output) -> String {
 }
 
 fn reports(exe: &Path) -> String {
-    let out = Command::new(exe).arg("--version").output().unwrap();
+    let out = run(Command::new(exe).arg("--version"));
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
