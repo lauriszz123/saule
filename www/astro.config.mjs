@@ -23,6 +23,16 @@ export default defineConfig({
 				replacesTitle: false,
 			},
 			favicon: '/favicon.svg',
+			// The card a link to the site unfolds into. Drawn by
+			// `brand/social.mjs`; the same picture is the repository's
+			// social preview on GitHub.
+			head: [
+				{ tag: 'meta', attrs: { property: 'og:image', content: `${site}${base}/social.png` } },
+				{ tag: 'meta', attrs: { property: 'og:image:width', content: '1280' } },
+				{ tag: 'meta', attrs: { property: 'og:image:height', content: '640' } },
+				{ tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
+				{ tag: 'meta', attrs: { name: 'twitter:image', content: `${site}${base}/social.png` } },
+			],
 			social: [{ icon: 'github', label: 'GitHub', href: repo }],
 			editLink: {
 				baseUrl: editBase,
@@ -83,8 +93,11 @@ export default defineConfig({
 					collapsed: true,
 					items: [
 						{ label: 'Introduction', slug: 'guides/introduction' },
+						{ label: 'Why Saule', slug: 'guides/why-saule' },
 						{ label: 'Installation', slug: 'guides/installation' },
 						{ label: 'A First Program', slug: 'guides/first-program' },
+						{ label: 'A Tour of Saule', slug: 'guides/tour' },
+						{ label: 'Saule for Lua Programmers', slug: 'guides/from-lua' },
 					],
 				},
 				{

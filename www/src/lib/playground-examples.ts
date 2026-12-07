@@ -496,19 +496,25 @@ println(port + 1)
 		id: 'errors',
 		group: 'Intermediate',
 		label: 'Error handling',
-		blurb: 'throw with typed catch clauses and finally — and when a nullable return is the better answer.',
+		blurb: 'The Error class, errors of your own, catch clauses and finally — and when a nullable return is the better answer.',
 		source: `-- Two ways a Saule function can fail, and when each one is right.
 
 -- 1. \`throw\` plus \`try\` / \`catch\`, for the unexpected: bad data from outside,
 --    a contract violation, an I/O failure.
-class ParseError
-    detail: string = ""
-    line: integer = 0
+--
+--    What is thrown is an \`Error\`: a class every program has, with a
+--    \`message\`. A program's own errors extend it.
+class ParseError extends Error
+    line: integer
 
     fn init(detail: string, line: integer)
-        self.detail = detail
+        self.super(detail)
         self.line = line
     end
+end
+
+-- Nothing to add but the name: the constructor is \`Error\`'s.
+class OutOfRange extends Error
 end
 
 fn parsePort(text: string) -> integer
@@ -518,29 +524,39 @@ fn parsePort(text: string) -> integer
 
     local value: integer? = String.sub(text, (String.indexOf(text, "=") ?? 0) + 1) as integer
     if value == nil then
-        throw "port is not a number"
+        throw Error("port is not a number")
     end
-    if value! < 1 or value! > 65535 then
-        throw value!                       -- the thrown value can be anything
+    if value < 1 or value > 65535 then
+        throw OutOfRange(value .. " is outside 1..65535")
     end
 
-    return value!
+    return value
 end
 
--- Clauses are tried in source order, and the first whose type matches the
--- thrown value wins. \`catch e: any\` matches everything, so it belongs last.
-local inputs: table<string> = {"port=8080", "port", "port=abc", "port=99999"}
+-- Clauses are tried in source order, and the first whose class the error is
+-- an instance of wins. \`catch e: Error\` takes every error, so it goes last.
+local inputs: string[] = {"port=8080", "port", "port=abc", "port=99999"}
 
 for input in inputs do
     try
         println(input .. " -> " .. parsePort(input))
     catch e: ParseError
-        println(input .. " -> parse error on line " .. e.line .. ": " .. e.detail)
-    catch e: integer
-        println(input .. " -> " .. e .. " is outside 1..65535")
-    catch e: any
-        println(input .. " -> " .. tostring(e))
+        println(input .. " -> parse error on line " .. e.line .. ": " .. e.message)
+    catch e: OutOfRange
+        println(input .. " -> " .. e.message)
+    catch e: Error
+        println(input .. " -> " .. e.message)
     end
+end
+
+-- A failure the program did not throw is a \`RuntimeError\`, which is an
+-- \`Error\` too: an integer divided by zero, a read of an element that is
+-- not there.
+try
+    local ports: integer[] = {80, 443}
+    println(ports[5] + 1)
+catch e: RuntimeError
+    println("a bug: " .. e.message)
 end
 
 -- \`finally\` runs on every way out: a clean finish, a handled throw, an
@@ -548,11 +564,11 @@ end
 fn withCleanup(fail: boolean) -> string
     try
         if fail then
-            throw "boom"
+            throw Error("boom")
         end
         return "worked"
-    catch e: string
-        return "handled: " .. e
+    catch e: Error
+        return "handled: " .. e.message
     finally
         println("  (cleanup ran)")
     end
@@ -1205,11 +1221,11 @@ println(launch.status())          -- dead
 -- A failure inside a coroutine is reported, not fatal.
 local risky: Coroutine<integer> = Coroutine.create(fn(co)
     co.yield(1)
-    throw "sensor offline"
+    throw Error("sensor offline")
 end)
 println(risky.resume())           -- 1
 println(risky.resume())           -- nil
-println(risky.error() ?? "")      -- sensor offline
+println(risky.error() ?? "")      -- Error: sensor offline
 `,
 	},
 	{
@@ -1782,7 +1798,7 @@ fn scan(co: Yielder<string>, source: string)
         else
             -- A throw the coroutine does not catch kills *it*, not the
             -- program: resume() answers nil and error() carries this message.
-            throw "unexpected '" .. c .. "' at column " .. i
+            throw Error("unexpected '" .. c .. "' at column " .. i)
         end
     end
 end
@@ -1888,7 +1904,7 @@ end)
 
 spawn("sensor", fn(co)
     co.yield("reading 21.4C")
-    throw "sensor offline"
+    throw Error("sensor offline")
 end)
 
 -- A \`yield\` inside a \`try\` resumes *inside the same try*, so a task can pause
@@ -1898,11 +1914,11 @@ spawn("retry", fn(co)
         try
             co.yield("attempt " .. attempt)
             if attempt < 3 then
-                throw "timed out"
+                throw Error("timed out")
             end
             co.yield("connected")
-        catch e: string
-            co.yield("recovered from: " .. e)
+        catch e: Error
+            co.yield("recovered from: " .. e.message)
         end
     end
 end)

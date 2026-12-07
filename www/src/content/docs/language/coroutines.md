@@ -193,19 +193,19 @@ end
 
 A runtime error or an uncaught `throw` inside a coroutine does **not** end the
 program. The coroutine becomes dead, `resume()` answers `nil`, and `error()`
-says what went wrong — the thrown value for a `throw`, the message for anything
-else:
+says what went wrong — the error as it prints for a `throw`, the message for
+anything else:
 
 ```saule
 local job: Coroutine<integer> = Coroutine.create(fn(co)
     co.yield(1)
-    throw "disk full"
+    throw Error("disk full")
 end)
 
 println(job.resume())            -- 1
 println(job.resume())            -- nil
 println(job.status())            -- dead
-println(job.error() ?? "")       -- disk full
+println(job.error() ?? "")       -- Error: disk full
 ```
 
 A `throw` the coroutine catches itself is ordinary control flow and does not
@@ -252,11 +252,10 @@ println(gen.resume(10))       -- 10
 println(gen.resume("back"))   -- got back
 ```
 
-A worked tour of all of this — lazy stream combinators that are themselves
-coroutines, a tokenizer that yields from inside the functions it calls, a
-parser that pulls one token at a time, and a cooperative scheduler whose tasks
-interleave on one thread — is in
-[`coroutines`](/saule/examples/coroutines/).
+A program built on all of this — a cooperative scheduler whose tasks
+interleave on one thread and are stepped by hand, a generator that never
+ends, and a task that fails without taking the others with it — is the
+[`scheduler`](/saule/examples/scheduler/) example.
 
 See the [`Coroutine` reference](/saule/stdlib/coroutine/) for every method.
 

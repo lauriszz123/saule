@@ -1,8 +1,8 @@
 ---
 title: "Brainfuck Interpreter"
-description: "An interpreter for another language, in about 240 lines. Tables as a tape, a dispatch loop, and a program that takes its source file from Os.args()."
+description: "An interpreter for another language, with a prompt: type a program and it runs, on a tape kept from one line to the next. With a file name it runs the file."
 sidebar:
-  order: 6
+  order: 7
   badge:
     text: "Intermediate"
     variant: note
@@ -10,7 +10,7 @@ sidebar:
 
 <!-- Generated from examples/bf by `npm run sync-docs`. Edit the example, not this file. -->
 
-An interpreter for another language, in about 240 lines. Tables as a tape, a dispatch loop, and a program that takes its source file from `Os.args()`.
+An interpreter for another language, with a prompt: type a program and it runs, on a tape kept from one line to the next. With a file name it runs the file.
 
 [Browse this example on GitHub](https://github.com/lauriszz123/saule-examples/tree/main/bf)
 
@@ -19,280 +19,384 @@ An interpreter for another language, in about 240 lines. Tables as a tape, a dis
 ```sh
 git clone https://github.com/lauriszz123/saule-examples.git
 cd saule-examples/bf
-saule run -- -d          # embedded hello world
-saule run -- test.bf     # or a .bf file
-saule run -- 400quine.bf
+saule run
 ```
 
-## `saule.config`
+Then type at the prompt. `help` lists what it understands.
+
+## A session
+
+```text
+BRAINFUCK  (type help)
+bf> help
+  Type Brainfuck and it runs:  + - < > . , [ ]
+  The tape is kept from one line to the next.
+  hello          run a hello world
+  load <file>    run a file: try `load test.bf`
+  tape           the cells around the pointer
+  reset          clear the tape
+  quit           leave
+bf> +++
+0 0 0 0 [3] 0 0 0 0
+bf> tape
+0 0 0 0 [3] 0 0 0 0
+bf> >++++[<++++++++>-]<.
+#
+0 0 0 0 [35] 0 0 0 0
+bf> tape
+0 0 0 0 [35] 0 0 0 0
+bf> reset
+0 0 0 0 [0] 0 0 0 0
+bf> ++[>++<
+…
+```
+
+## What it shows
+
+- An enum of instructions, some with data: `Add(by)`, `JumpIfZero(target)`
+- A constructor that can fail, by throwing a `BfError`, which extends `Error`
+- A nested `match`, on a pair of values
+- Private methods: `local fn`
+- A sparse table: a cell that was never written reads as 0 through `??`
+
+## The source
+
+In reading order. `src/main.sau` is last: it is the prompt, and the program is in the files before it.
+
+### `src/program.sau`
+
+```saule title="src/program.sau"
+-- Turning Brainfuck source into instructions.
+--
+-- The eight commands are read once, up front. Runs of `+ -` and of `< >`
+-- become one instruction with a count, and each bracket learns where its
+-- partner is, so running a program is a flat loop with nothing to search
+-- for.
+
+-- What is wrong with a program, or with running it. An `Error` like any
+-- other that is thrown; a class of its own so the prompt can catch it.
+export class BfError extends Error
+end
+
+export enum Op
+  Add(by: integer),
+  Move(by: integer),
+  Print,
+  Read,
+  JumpIfZero(target: integer),
+  JumpIfNonZero(target: integer)
+end
+
+export class Program
+  ops: Op[]
+
+  -- Throws a `BfError` for a bracket with no partner, naming the column.
+  fn init(source: string)
+    self.ops = {}
+    local open: integer[] = {}
+    local columns: integer[] = {}
+
+    for ch, col in String.iter(source) do
+      match ch
+        case "+" then self.push(Op.Add(1))
+        case "-" then self.push(Op.Add(-1))
+        case ">" then self.push(Op.Move(1))
+        case "<" then self.push(Op.Move(-1))
+        case "." then Table.insert(self.ops, Op.Print)
+        case "," then Table.insert(self.ops, Op.Read)
+
+        case "[" then
+
+          -- Where it jumps to is not known yet: filled in at the `]`.
+          Table.insert(self.ops, Op.JumpIfZero(0))
+          Table.insert(open, #self.ops)
+          Table.insert(columns, col)
+
+        case "]" then
+          local partner: integer? = Table.remove(open)
+          Table.remove(columns)
+          if partner == nil then
+            throw BfError("the `]` at column " .. col .. " has no `[`")
+          end
+          Table.insert(self.ops, Op.JumpIfNonZero(partner))
+          self.ops[partner] = Op.JumpIfZero(#self.ops)
+
+        -- Anything else is a comment.
+        case _ then nil
+      end
+    end
+
+    if #columns > 0 then
+      throw BfError("the `[` at column " .. columns[#columns] .. " is never closed")
+    end
+  end
+
+  -- Add an instruction, merging it into the one before when both are the
+  -- same kind: `+++` is one `Add(3)`.
+  local fn push(op: Op)
+    local last: Op? = self.ops[#self.ops]
+    if last != nil then
+      local merged: Op? = Program.merge(last, op)
+      if merged != nil then
+        self.ops[#self.ops] = merged
+        return
+      end
+    end
+    Table.insert(self.ops, op)
+  end
+
+  -- A `match` on a pair: both have to be the same variant to merge.
+  static fn merge(a: Op, b: Op) -> Op?
+    return match a
+      case Op.Add(x) then match b
+        case Op.Add(y) then Op.Add(x + y)
+        case _ then nil
+      end
+      case Op.Move(x) then match b
+        case Op.Move(y) then Op.Move(x + y)
+        case _ then nil
+      end
+      case _ then nil
+    end
+  end
+end
+```
+
+### `src/machine.sau`
+
+```saule title="src/machine.sau"
+from "program" import Program, Op, BfError
+
+-- The tape and the pointer. They outlive a program: at the prompt, each
+-- line carries on from where the last one left the machine.
+export class Machine
+  pointer: integer = 0
+  steps: integer = 0
+  local tape: table<integer, integer>
+  local pending: string = ""
+  local at: integer = 1
+
+  fn init()
+    self.tape = {}
+  end
+
+  fn reset()
+    self.tape = {}
+    self.pointer = 0
+    self.steps = 0
+  end
+
+  -- A cell nobody has written reads as 0: the tape is a map with only the
+  -- cells that were touched in it.
+  fn cell(i: integer) -> integer
+    return self.tape[i] ?? 0
+  end
+
+  -- Run a program, writing what it prints as it goes. Stops with a
+  -- `BfError` after `limit` instructions, so a loop that never ends gives
+  -- the prompt back.
+  fn run(program: Program, limit: integer = 5000000)
+    local ops: Op[] = program.ops
+    local ip: integer = 1
+    local count: integer = #ops
+    local budget: integer = limit
+
+    while ip <= count do
+      budget -= 1
+      if budget < 0 then
+        throw BfError("still running after " .. limit .. " steps, so it was stopped")
+      end
+
+      match ops[ip]
+        case Op.Add(by) then
+          -- `%` keeps the sign of the left side, so -1 % 256 is -1. Adding
+          -- 256 first makes it a cell value again.
+          self.tape[self.pointer] = ((self.cell(self.pointer) + by) % 256 + 256) % 256
+
+        case Op.Move(by) then
+          self.pointer += by
+        case Op.Print then Io.write(String.char(self.cell(self.pointer)))
+        case Op.Read then
+          self.tape[self.pointer] = self.readByte()
+
+        case Op.JumpIfZero(target) then
+          if self.cell(self.pointer) == 0 then
+            ip = target
+          end
+
+        case Op.JumpIfNonZero(target) then
+          if self.cell(self.pointer) != 0 then
+            ip = target
+          end
+      end
+
+      ip += 1
+    end
+
+    self.steps += limit - budget
+  end
+
+  -- `,` takes one byte of what was typed. Input comes a line at a time and
+  -- is handed out a byte at a time; when there is no more, `,` reads 0.
+  local fn readByte() -> integer
+    if self.at > #self.pending then
+      local line: string? = Io.read("L")
+      if line == nil then
+        return 0
+      end
+      self.pending = line
+      self.at = 1
+    end
+
+    local byte: integer = String.byte(self.pending, self.at) ?? 0
+    self.at += 1
+    return byte
+  end
+
+  -- The cells around the pointer, with the pointer's own in brackets.
+  fn show(span: integer = 4) -> string
+    local cells: string[] = {}
+    for i: integer = self.pointer - span, self.pointer + span do
+      if i == self.pointer then
+        Table.insert(cells, "[" .. self.cell(i) .. "]")
+      else
+        Table.insert(cells, tostring(self.cell(i)))
+      end
+    end
+    return String.join(" ", cells)
+  end
+end
+```
+
+### `src/main.sau`
+
+```saule title="src/main.sau"
+from "program" import Program, BfError
+from "machine" import Machine
+
+class Main
+  static local hello: string = "++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++."
+
+  static fn ask(prompt: string) -> string?
+    Io.write(prompt)
+    local line: string? = Io.read("l")
+    if line == nil then
+      println("")
+    end
+    return line
+  end
+
+  static fn help()
+    println("  Type Brainfuck and it runs:  + - < > . , [ ]")
+    println("  The tape is kept from one line to the next.")
+    println("  hello          run a hello world")
+    println("  load <file>    run a file: try `load test.bf`")
+    println("  tape           the cells around the pointer")
+    println("  reset          clear the tape")
+    println("  quit           leave")
+  end
+
+  -- Compile and run, and report what goes wrong instead of ending.
+  static fn run(machine: Machine, source: string)
+    try
+      machine.run(Program(source))
+    catch e: BfError
+      println("error: " .. e.message)
+    end
+  end
+
+  static fn read(path: string) -> string?
+    local file: File? = Io.open(path, IoMode.Read)
+    if file == nil then
+      return nil
+    end
+    local source: string? = file.read("a")
+    file.close()
+    return source
+  end
+
+  static fn prompt()
+    println("BRAINFUCK  (type help)")
+
+    local machine = Machine()
+
+    while true do
+      local typed: string? = Main.ask("bf> ")
+      if typed == nil then
+        break
+      end
+
+      local line: string = String.trim(typed)
+      local words: string[] = String.split(line, " ")
+
+      match words[1] ?? ""
+        case "" then
+          continue
+        case "quit" then
+          break
+        case "exit" then
+          break
+        case "help" then Main.help()
+        case "tape" then println(machine.show())
+
+        case "reset" then
+          machine.reset()
+          println(machine.show())
+
+        case "hello" then
+          Main.run(machine, Main.hello)
+          println("")
+
+        case "load" then
+          local path: string = words[2] ?? ""
+          local source: string? = Main.read(path)
+          if source == nil then
+            println("Cannot read \"" .. path .. "\".")
+          else
+            Main.run(machine, source)
+            println("")
+          end
+
+        case _ then
+          Main.run(machine, line)
+
+          -- Whatever the program printed has no newline of its own.
+
+          if String.contains(line, ".") then
+            println("")
+          end
+          println(machine.show())
+      end
+    end
+  end
+
+  static fn main()
+    local args: string[] = Os.args()
+    local path: string? = args[1]
+
+    -- With a file name, run it and stop. With none, open the prompt.
+    if path == nil then
+      Main.prompt()
+      return
+    end
+
+    local source: string? = Main.read(path)
+    if source == nil then
+      println("Cannot read \"" .. path .. "\".")
+      Os.exit(1)
+    else
+      Main.run(Machine(), source)
+    end
+  end
+end
+```
+
+### `saule.config`
 
 ```
 name: "bf"
 version: "0.1.0"
 entry: "src/main.sau"
 src_dirs: ["src"]
-min_saule_version: "26.1"
-```
-
-## `src/main.sau`
-
-```saule title="src/main.sau"
-from interpreter import *
-
-class Main
-	static fn usage()
-		println("Usage:")
-		println("bf <file> -- Runs the BF program.")
-		println("bf -d     -- Runs a hello world embeeded in this program.")
-		println("bf -h     -- Shows this screen.")
-		println("bf -v     -- Prints the version.")
-	end
-
-	static fn version()
-		printf("%s %s\n", Project.name, Project.version)
-	end
-
-	static fn main()
-		local args = Os.args()
-
-		if #args == 0 then
-			usage()
-		else
-			match args[1]
-				case "-h" then usage()
-
-				case "-v" then version()
-
-				case "-d" then runEmbeeded()
-
-				case _ then runFile(args[1])
-			end
-		end
-	end
-
-	static local fn runFile(path: string)
-		if Os.exists(path) then
-			local file = Io.open(path, IoMode.Read)!
-			runFromSource(file.read("a"))
-			file.close()
-		else
-			printf("File '%s' does not exist.\n", path)
-		end
-	end
-
-	static local fn runEmbeeded()
-		local bf_helloworld: string = "++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++."
-		runFromSource(bf_helloworld)
-	end
-
-	static local fn runFromSource(src: string)
-		local interpreter: Interpreter = Interpreter(src)
-		interpreter.run()
-	end
-end
-```
-
-## `src/interpreter.sau`
-
-```saule title="src/interpreter.sau"
--- Brainfuck interpreter.
---
--- Full BF support: every command works, output streams as it's produced,
--- input is line-buffered from stdin, and unbalanced brackets are caught
--- up-front with a thrown error pointing at the offending column.
---
--- The pre-pass coalesces runs of `+ - < >` into single ops with a signed
--- delta, so tight loops in larger programs (mandelbrot, hanoi, quines)
--- don't pay per-character dispatch costs.
-
--- One decoded instruction. Bracket targets are resolved up-front in
--- `precompute`, so the run loop is a flat `match` with no extra state.
-enum Op
-	Inc(by: integer),  -- coalesced + / -
-	Move(by: integer),  -- coalesced > / <
-	Print,
-	Read,
-	JumpIfZero(target: integer),
-	JumpIfNonZero(target: integer)
-end
-
--- Lazy line-buffered byte queue over stdin. Saule's `Io.read` has no
--- byte-count form, so we pull a full line and dispense its bytes one
--- `,` at a time; on EOF every subsequent `,` yields 0 (the most common
--- BF convention).
-class InputBuffer
-	local pending: string
-	local pos: integer
-	local eof: boolean
-
-	fn init()
-		self.pending = ""
-		self.pos = 1
-		self.eof = false
-	end
-
-	fn next() -> integer
-		if self.eof then
-			return 0
-		end
-
-		if self.pos > String.len(self.pending) then
-			local line: string? = Io.read("L")
-
-			if line == nil then
-				self.eof = true
-				return 0
-			end
-
-			self.pending = line!
-			self.pos = 1
-		end
-
-		local b: integer = String.byte(self.pending, self.pos) ?? 0
-		self.pos = self.pos + 1
-
-		return b
-	end
-end
-
-export class Interpreter
-	local source: string
-
-	fn init(source: string)
-		self.source = source
-	end
-
-	-- Decode source into a flat op vector with bracket targets resolved.
-	-- Throws on unmatched brackets, citing the source column.
-	local fn precompute() -> table<Op>
-		local code: table<Op> = {}
-		local stack: table<integer> = {}
-		local n: integer = 0
-
-		for ch, col in String.iter(self.source) do
-			match ch
-				case "+" then
-					n = self.pushDelta(code, n, Op.Inc(1))
-
-				case "-" then
-					n = self.pushDelta(code, n, Op.Inc(-1))
-
-				case ">" then
-					n = self.pushDelta(code, n, Op.Move(1))
-
-				case "<" then
-					n = self.pushDelta(code, n, Op.Move(-1))
-
-				case "." then
-					n = n + 1
-					code[n] = Op.Print
-
-				case "," then
-					n = n + 1
-					code[n] = Op.Read
-
-				case "[" then
-					n = n + 1
-					code[n] = Op.JumpIfZero(0)  -- target patched at `]`
-					Table.insert(stack, n)
-
-				case "]" then
-					local open: integer? = Table.remove(stack)
-					if open == nil then
-						throw "unmatched `]` at column " .. tostring(col)
-					end
-					local openIdx: integer = open!
-					n = n + 1
-					code[n] = Op.JumpIfNonZero(openIdx)
-					code[openIdx] = Op.JumpIfZero(n)
-
-				case _ then nil  -- comment byte, ignored
-			end
-		end
-
-		if #stack > 0 then
-			throw "unmatched `[` (opened by op #" .. tostring(stack[1]) .. ")"
-		end
-
-		return code
-	end
-
-	-- Coalesce consecutive Inc / Move ops by summing their deltas.
-	local fn pushDelta(code: table<Op>, n: integer, op: Op) -> integer
-		if n > 0 then
-			local fused: Op? = self.fuse(code[n]!, op)
-			if fused != nil then
-				code[n] = fused!
-				return n
-			end
-		end
-
-		code[n + 1] = op
-
-		return n + 1
-	end
-
-	-- Returns the merged op when `prev` and `next` are the same `Inc` /
-	-- `Move` family; `nil` when they can't be coalesced.
-	local fn fuse(prev: Op, next: Op) -> Op?
-		return match prev
-			case Op.Inc(a) then match next
-				case Op.Inc(b) then Op.Inc(a + b)
-
-				case _ then nil
-			end
-
-			case Op.Move(a) then match next
-				case Op.Move(b) then Op.Move(a + b)
-
-				case _ then nil
-			end
-
-			case _ then nil
-		end
-	end
-
-	fn run()
-		local tape: table<integer> = {}
-		local code = self.precompute()
-		local input = InputBuffer()
-		local ip = 1
-		local dp = 0
-
-		while code[ip] != nil do
-			local cell = tape[dp] ?? 0
-
-			match code[ip]!
-				case Op.Inc(by) then
-					tape[dp] = self.wrap(cell + by)
-
-				case Op.Move(by) then
-					dp = dp + by
-
-				case Op.Print then Io.write(String.char(cell))
-
-				case Op.Read then
-					tape[dp] = self.wrap(input.next())
-
-				case Op.JumpIfZero(target) then
-					if cell == 0 then
-						ip = target
-					end
-
-				case Op.JumpIfNonZero(t) then
-					if cell != 0 then
-						ip = t
-					end
-			end
-
-			ip = ip + 1
-		end
-	end
-
-	-- Saule's `%` follows Rust semantics (sign of dividend), so a naive
-	-- `(cell + by) % 256` would map `-1` to `-1`. Force into `0..255`.
-	local fn wrap(value: integer) -> integer
-		return (value % 256 + 256) % 256
-	end
-end
+min_saule_version: "26.35"
 ```

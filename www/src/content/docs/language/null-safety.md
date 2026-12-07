@@ -14,6 +14,12 @@ local name: string? = nil       -- ok, nullable
 local name: string = nil        -- ERROR, string is never nil
 ```
 
+The one `nil` the compiler cannot see coming is a table element that is not
+there. That is settled when the element is read: a read used as the element
+type fails on a missing key, so the `nil` never reaches a variable that was
+not declared to hold one. See
+[Reading an Element That Is Not There](/saule/language/tables/#reading-an-element-that-is-not-there).
+
 ### Safe Access
 
 Use `?.` to access a member that may be nil. Returns nil instead of crashing:

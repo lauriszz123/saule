@@ -172,8 +172,8 @@ println(definite)                     -- present
 -- It answers the value, so it composes inline.
 println(String.upper(assert(maybe)))  -- PRESENT
 
--- A failure ends the program. It is *not* a catchable `throw`: `try` /
--- `catch` does not intercept it, so use `assert` where failing is the
+-- A failure is a runtime error: it ends the program unless a
+-- `catch e: RuntimeError` takes it. Use `assert` where failing is the
 -- intended outcome, and `??` or a `nil` check where it is not.
 local fallback: string = maybe ?? "default"
 println(fallback)                     -- present
@@ -188,9 +188,9 @@ println(fallback)                     -- present
 <summary><code class="api-sig"><span class="sig-fn">error</span><span class="sig-punct">(</span><span class="sig-param">msg</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">,</span> <span class="sig-param">level</span><span class="sig-punct">:</span> <span class="sig-type">integer</span><span class="sig-punct">?</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
 
 
-Raises `msg` as a runtime error, ending the program. The message is shown
-exactly as written, followed by the stack trace. Present for familiarity
-with Lua.
+Raises `msg` as a runtime error. Uncaught, it ends the program: the message
+is shown exactly as written, followed by the stack trace. Present for
+familiarity with Lua.
 
 `level` says whose line the error points at, as in Lua: `1` (the default)
 is the `error` call itself, `2` the call into the function that raised it,
@@ -211,26 +211,107 @@ end
 println(sqrtOf(4.0))             -- 2.0
 ```
 
-**It is not the same as `throw`.** A thrown value can be caught by a
-`catch` clause of the matching type; an `error` cannot be caught at all. Use
-`throw` for a failure the program is meant to handle, and `error` only where
-stopping is the point.
+**It is not the same as `throw`.** `throw` takes an [`Error`](/saule/stdlib/prelude-always-in-scope/#error) the
+program made, of whatever class it chose, and a `catch` for that class takes
+it. `error` raises a [`RuntimeError`](/saule/stdlib/prelude-always-in-scope/#runtimeerror) whose `message` is
+`msg`. Use `throw` for a failure the program is meant to handle, and `error`
+where something is wrong with the program itself.
 
 ```saule
--- `throw` is catchable.
-try
-    throw "handled"
-catch e: string
-    println(e)                   -- handled
+class Refused extends Error
 end
 
--- `error` is not, so this guard is the only thing standing between the
--- example and an ended program.
-local shouldFail: boolean = false
-if shouldFail then
-    error("stops everything")
+-- `throw` is caught as the error thrown.
+try
+    throw Refused("handled")
+catch e: Refused
+    println(e.message)           -- handled
+end
+
+-- `error` is caught as a `RuntimeError`.
+try
+    error("stops here")
+catch e: RuntimeError
+    println(e.message)           -- stops here
 end
 println("still running")         -- still running
+```
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="error-2">
+<summary><code class="api-sig"><span class="sig-type">Error</span></code></summary>
+
+
+The class of everything that is thrown. It is in every program, with nothing
+to import.
+
+| Member | Type | |
+| --- | --- | --- |
+| `message` | `string` | What went wrong |
+| `Error(message: string)` | constructor | An error saying `message` |
+
+A program's own errors extend it, and `catch e: Error` takes any of them.
+`tostring(e)` is the error's class, `: `, and the message. The name cannot be
+declared again, and neither can `RuntimeError`. See
+[Language guide §The Error Class](/saule/language/error-handling/#the-error-class).
+
+```saule
+class NotFound extends Error
+end
+
+class Refused extends Error
+    code: integer
+
+    fn init(reason: string, code: integer)
+        self.super(reason)
+        self.code = code
+    end
+end
+
+try
+    throw Refused("the account is frozen", 423)
+catch e: NotFound
+    println("missing: " .. e.message)
+catch e: Refused
+    println(e.message .. " (" .. e.code .. ")")   -- the account is frozen (423)
+catch e: Error
+    println(e)
+end
+```
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="runtimeerror">
+<summary><code class="api-sig"><span class="sig-type">RuntimeError</span></code></summary>
+
+
+What a `catch` receives for a failure the program did not `throw`: `error`,
+a failed `assert`, an integer divided by zero, a `!` on `nil`, a read of a
+table element that is not there, a built-in function refusing its argument.
+It extends [`Error`](/saule/stdlib/prelude-always-in-scope/#error), so `catch e: Error` takes it too.
+
+| Field | Type | |
+| --- | --- | --- |
+| `message` | `string` | What went wrong, as the first line of the uncaught error would say it |
+
+The runtime makes one; a program catches it. `tostring(e)` is
+`RuntimeError: ` followed by the message. See
+[Language guide §Runtime Errors](/saule/language/error-handling/#runtime-errors).
+
+```saule
+try
+    local xs: integer[] = {1, 2, 3}
+    println(xs[10] + 1)
+catch e: RuntimeError
+    println(e.message)           -- the table has no element at 10
+end
 ```
 
 Conversion between types is the `as` cast, not a function — `3.9 as integer`,

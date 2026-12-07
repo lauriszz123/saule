@@ -6,7 +6,7 @@ editUrl: false
 lastUpdated: false
 hero:
   title: Lua's simplicity.<br/>Checked before it runs.
-  tagline: A statically typed, class-oriented scripting language. Familiar to anyone who knows Lua, with mistakes caught while the code is written rather than when it runs.
+  tagline: A statically typed, class-oriented language for writing whole programs. It reads like Lua, and its mistakes are caught while the code is written rather than when it runs.
   image:
     # The full brand lockup, wordmark and all. The header beside it uses
     # `logo.svg`, the text-free mark — they are deliberately different files,
@@ -49,6 +49,11 @@ import { Card, CardGrid, Tabs, TabItem, LinkButton } from '@astrojs/starlight/co
 
 ## Why Saule
 
+Saule is for people who like how Lua reads and want to write complete
+programs in it (tools, apps, games) with a compiler that says no. It is its
+own language and runtime, not a type layer over Lua.
+[Who it is for, and why not Luau or Teal](/saule/guides/why-saule/).
+
 <CardGrid>
 	<Card title="Types that can't be ignored" icon="approve-check">
 		Parameters and fields always state their type, so the boundaries of the
@@ -60,7 +65,9 @@ import { Card, CardGrid, Tabs, TabItem, LinkButton } from '@astrojs/starlight/co
 	<Card title="nil is opt-in" icon="warning">
 		A variable cannot hold `nil` unless its type says so with `?`. When it
 		can, the compiler requires dealing with it — safe access, a coalescing
-		default, or a force unwrap that had to be typed out on purpose.
+		default, or a force unwrap that had to be typed out on purpose. Even a
+		table read that finds nothing fails where it is read, and never hands
+		back a `nil` in an `integer`.
 	</Card>
 	<Card title="Real classes" icon="puzzle">
 		Inheritance, interfaces, generics, access modifiers and static members
@@ -144,9 +151,14 @@ println(found?.getName() ?? "nobody")
 local len: integer = #(found?.getName() ?? "")
 println(len)
 
--- `!` forces, and it had to be typed on purpose
-local sure: User = User("Arthur")
+-- `!` says "this is not nil", and it had to be typed on purpose
+local maybe: User? = User("Arthur")
+local sure: User = maybe!
 println(sure.getName())
+
+-- a table read that finds nothing is not a silent nil either
+local ages: table<string, integer> = { arthur: 30 }
+println(ages["merlin"] ?? 0)
 ```
 	</TabItem>
 	<TabItem label="Pattern matching">
@@ -164,6 +176,31 @@ fn area(s: Shape) -> float
 end
 
 println(area(Shape.Circle(2.0)))
+```
+	</TabItem>
+	<TabItem label="Errors">
+```saule
+class Refused extends Error
+end
+
+fn share(total: integer, people: integer) -> integer
+    if people < 0 then
+        throw Refused("people cannot be negative")
+    end
+    return total / people
+end
+
+for people in {4, 0, -1} do
+    try
+        println(share(100, people))
+    catch e: Refused
+        -- an error the program threw
+        println("refused: " .. e.message)
+    catch e: RuntimeError
+        -- a failure it did not plan for: integer division by zero
+        println("failed: " .. e.message)
+    end
+end
 ```
 	</TabItem>
 	<TabItem label="Interfaces">
@@ -195,8 +232,8 @@ end
 	</TabItem>
 	<TabItem label="Generics">
 ```saule
-fn map<T, U>(items: table<T>, f: fn(T) -> U) -> table<U>
-    local out: table<U> = {}
+fn map<T, U>(items: T[], f: fn(T) -> U) -> U[]
+    local out: U[] = {}
 
     for item: T in items do
         out[#out + 1] = f(item)
@@ -205,7 +242,7 @@ fn map<T, U>(items: table<T>, f: fn(T) -> U) -> table<U>
     return out
 end
 
-local lengths: table<integer> = map<string, integer>({"a", "bb", "ccc"}, s => #s)
+local lengths: integer[] = map<string, integer>({"a", "bb", "ccc"}, s => #s)
 ```
 	</TabItem>
 </Tabs>

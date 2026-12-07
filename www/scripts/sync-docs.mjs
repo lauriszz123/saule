@@ -682,123 +682,207 @@ const TIERS = [
 		name: 'Simple',
 		badge: 'success',
 		intro:
-			'Ordinary programs: arguments, files, tables and `match`, with nothing exotic in them.',
+			'Classes, enums, tables and `match`, in programs short enough to read over a coffee.',
 	},
 	{
 		name: 'Intermediate',
 		badge: 'note',
 		intro:
-			'The type system and the object model doing real work — operators as interfaces, and a bigger program built out of plain features.',
+			'A bigger program built out of plain features: a parser, a file kept between runs, a board packed into integers.',
 	},
 	{
 		name: 'Advanced',
 		badge: 'caution',
 		intro:
-			'What Saule does that its ancestors do not: index overloading, trailing blocks, coroutines, and calling into Rust.',
+			'What Saule does that its ancestors do not: operators as interfaces, generics, and coroutines with types.',
 	},
 ];
 
+/**
+ * Each entry is a program a reader runs and types into.
+ *
+ * `prompts` are the prompts the program prints. A project's `demo.txt` is a
+ * session as someone would type it and `demo.out` what the program prints
+ * for it with that input piped in, where nothing echoes what was typed. The
+ * page shows the two woven back together: each prompt in the output gets
+ * the next typed line after it. `sessionLines` is how much of that to show.
+ *
+ * `shows` is the list of language features, each with where it is used.
+ */
 const EXAMPLES = [
 	// --- Simple --------------------------------------------------------
 	{
-		dir: 'fs-info-example',
+		dir: 'hangman',
 		tier: 'Simple',
-		title: 'Filesystem Info',
+		title: 'Hangman',
 		blurb:
-			'Inspects one path with `Os.fsInfo` and reports what it is. Shows nullable returns for paths that may not exist, and `match` over an enum with a `_` fallback.',
-		run: 'saule run -- .',
-		files: ['src/main.sau'],
+			'Guess a word a letter at a time, against the program or a friend. Three short files: the round, the drawing, and the prompt.',
+		prompts: ['word> ', 'letter> ', 'again? (y/n) '],
+		sessionLines: 40,
+		shows: [
+			'Classes with private fields (`local`) and a default argument',
+			'An enum as the answer to a question: `Hit(times)`, `Miss`, `Repeat`, `NotALetter`',
+			'`match` with a guard: `case Guess.Hit(times) when times > 1`',
+			'An array is `string[]` and a map is `table<string, boolean>`: the map is a set, where a missing entry counts as `false`',
+			'`Io.read` is a `string?`: running out of input is one of the cases',
+		],
+		files: ['src/game.sau', 'src/gallows.sau', 'src/main.sau'],
 	},
-	// `json_usage` is deliberately absent: as of this writing it does not
-	// typecheck (`Json.decode` returns `any?`, which the example assigns
-	// straight to a `table?`). It stays linked under "Also in the repository"
-	// until that is fixed. `todo-app` already covers using a dependency.
 	{
-		dir: 'todo-app',
+		dir: 'adventure',
 		tier: 'Simple',
-		title: 'Todo App',
+		title: 'Text Adventure',
 		blurb:
-			'A complete command-line application: argument parsing with `Os.args()`, JSON persistence through the `json` library declared in `dependencies:`, `match` over subcommands, and rendering split into its own module.',
-		run: 'saule run -- add "write some Saule"\nsaule run -- list',
-		files: ['src/main.sau', 'src/storage.sau', 'src/render.sau'],
+			'Five rooms, a locked gate, a dark cellar and a chest to reach. The words typed become a `Command`, and one exhaustive `match` runs the game.',
+		prompts: ['> '],
+		sessionLines: 46,
+		shows: [
+			'An enum for what the player meant, each variant with what it needs: `Go(direction)`, `Take(what)`',
+			'One exhaustive `match` that runs the game: a new command does not compile until it is handled',
+			'An interface with two implementations',
+			'`Room?`, `Item?`, `string?`: every lookup that can miss says so, and is handled where it is read',
+			'Named arguments: `Room("The cellar", "…", dark: true)`',
+		],
+		files: ['src/commands.sau', 'src/world.sau', 'src/game.sau', 'src/main.sau'],
 	},
 	// --- Intermediate --------------------------------------------------
 	{
-		dir: 'vector-math',
+		dir: 'calculator',
 		tier: 'Intermediate',
-		title: 'Operator Overloading',
+		title: 'Calculator',
 		blurb:
-			'A `Vec2` that adds, negates, compares and prints like a built-in number, plus a `Path` where `#` counts points and concatenation joins two paths. Shows how each operator is an interface whose method supplies both the behaviour and the result type.',
-		run: 'saule run',
-		files: ['src/vec2.sau', 'src/path.sau', 'src/main.sau'],
+			'Arithmetic with the usual precedence, variables and functions, at a prompt. A lexer, a recursive-descent parser and an evaluator, and a mistake in a line is an error message, not the end of the program.',
+		prompts: ['> '],
+		sessionLines: 44,
+		shows: [
+			'A recursive enum: an expression is a tree of `Expr`',
+			'`match` that takes a value apart and must cover every case',
+			'An error of the program\'s own: `class CalcError extends Error`, thrown and caught by its name',
+			'A checked cast out of a string: `text as float` is `nil` when it is not a number',
+			'A table read that may find nothing, kept as a `float?` and dealt with',
+		],
+		files: ['src/errors.sau', 'src/lexer.sau', 'src/parser.sau', 'src/machine.sau', 'src/main.sau'],
 	},
 	{
-		dir: 'bitwise-flags',
+		dir: 'life',
 		tier: 'Intermediate',
-		title: 'Bitwise Operators',
-		// No literal `|` in this blurb: the index page renders it inside a
-		// markdown table cell with backticks stripped, where a pipe would
-		// start a new column.
+		title: 'Game of Life',
 		blurb:
-			'A `Permissions` flag set that unions, intersects and flips with the bitwise operators and prints like `rwx`, plus an RGBA colour packed into one `integer` with shifts and masks. Shows the Lua 5.3 spellings (`~` is xor, because `^` is already exponentiation), the precedence that makes `bits & flag != 0` need no parentheses, and the `Op*` interfaces that put all six operators on a class.',
-		run: 'saule run',
-		files: ['src/permissions.sau', 'src/color.sau', 'src/main.sau'],
+			'Conway\'s Game of Life on a board that wraps at the edges: drop patterns on it, step it, or let it play. A row of the board is one integer and a cell is one bit.',
+		prompts: ['> '],
+		sessionLines: 42,
+		shows: [
+			'The bitwise operators, doing what they are for',
+			'`OpToString`: `println(board)` draws it',
+			'A map from a name to an array of strings, read as a `string[]?`',
+			'`!` where a missing value would be a bug in the program itself',
+		],
+		files: ['src/board.sau', 'src/patterns.sau', 'src/main.sau'],
+	},
+	{
+		dir: 'todo',
+		tier: 'Intermediate',
+		title: 'Todo List',
+		blurb:
+			'A todo list at a prompt, saved to a JSON file after every change. It depends on a JSON library written in Saule, and draws its list with trailing blocks.',
+		prompts: ['> '],
+		sessionLines: 44,
+		shows: [
+			'A dependency on another project, named in `saule.config`',
+			'Reading untyped data safely: every value out of the JSON is cast with `as` and checked',
+			'Files: `Io.open` answers a `File?`',
+			'Catching a library\'s own error: `catch e: JsonError`',
+			'Trailing blocks: `Panel(title: "Todo") do … end` passes the block as the last argument',
+			'`Iter.sortBy`, `Iter.filter` and `Iter.count` with lambdas',
+		],
+		files: ['src/task.sau', 'src/store.sau', 'src/ui.sau', 'src/main.sau'],
 	},
 	{
 		dir: 'bf',
 		tier: 'Intermediate',
 		title: 'Brainfuck Interpreter',
 		blurb:
-			'An interpreter for another language, in about 240 lines. Tables as a tape, a dispatch loop, and a program that takes its source file from `Os.args()`.',
-		run: 'saule run -- -d          # embedded hello world\nsaule run -- test.bf     # or a .bf file\nsaule run -- 400quine.bf',
-		files: ['src/main.sau', 'src/interpreter.sau'],
+			'An interpreter for another language, with a prompt: type a program and it runs, on a tape kept from one line to the next. With a file name it runs the file.',
+		prompts: ['bf> '],
+		sessionLines: 21,
+		shows: [
+			'An enum of instructions, some with data: `Add(by)`, `JumpIfZero(target)`',
+			'A constructor that can fail, by throwing a `BfError`, which extends `Error`',
+			'A nested `match`, on a pair of values',
+			'Private methods: `local fn`',
+			'A sparse table: a cell that was never written reads as 0 through `??`',
+		],
+		files: ['src/program.sau', 'src/machine.sau', 'src/main.sau'],
 	},
 	// --- Advanced ------------------------------------------------------
 	{
-		dir: 'wrapper-types',
+		dir: 'bank',
 		tier: 'Advanced',
-		title: 'Wrapper Types',
-		// No literal `|` in this blurb — the index renders it inside a
-		// markdown table cell with backticks stripped, where a pipe would
-		// start a new column.
+		title: 'Bank',
+		// No literal `|` in a blurb: the index renders it inside a markdown
+		// table cell, where a pipe would start a new column.
 		blurb:
-			'A `Text` built straight from a string literal and a `Settings` with full control of every read and write. Shows `Assignable<T>` target-typed construction and `OpIndex` / `OpNewIndex` as Saule\'s `__index` / `__newindex` — with nothing injected: a wrapper declares every method it exposes, calling the `String` class explicitly.',
-		run: 'saule run',
-		files: ['src/text.sau', 'src/settings.sau', 'src/main.sau'],
+			'Three kinds of account, money that cannot lose a cent, and a bank that refuses what it should. `Money` is a class that adds, compares and prints like a number.',
+		prompts: ['> '],
+		sessionLines: 48,
+		shows: [
+			'Operator overloading: each operator is an interface, `OpAdd`, `OpCompare`, `OpToString`',
+			'`Assignable`: `local fee: Money = 5` builds a `Money` from a whole number',
+			'Inheritance and overriding: `Savings` and `Checking` extend `Account`',
+			'A generic class, `History<T>`, and `Iterable` for `for … in`',
+			'`OpIndex`: `bank["ada"]` finds the account or throws',
+			'A family of errors under `Error`, and a `catch` clause for each, the narrow ones first',
+		],
+		files: [
+			'src/money.sau',
+			'src/errors.sau',
+			'src/history.sau',
+			'src/account.sau',
+			'src/bank.sau',
+			'src/main.sau',
+		],
 	},
 	{
-		dir: 'ui-blocks',
+		dir: 'scheduler',
 		tier: 'Advanced',
-		title: 'Declarative UI',
+		title: 'Coroutine Scheduler',
 		blurb:
-			'A miniature SwiftUI-shaped toolkit drawn to the terminal: every widget is a class, constructing one draws it, and containers take their children as a trailing block (`Panel(title: "…") do … end`). Shows an immediate-mode layout engine that builds no widget tree, and why a block beats a table of children — `if` and `for` work inside one.',
-		run: 'saule run',
-		files: ['src/canvas.sau', 'src/widgets.sau', 'src/main.sau'],
-	},
-	{
-		dir: 'coroutines',
-		tier: 'Advanced',
-		title: 'Coroutines',
-		// No literal `|` in this blurb — the index renders it inside a
-		// markdown table cell with backticks stripped, where a pipe would
-		// start a new column.
-		blurb:
-			'A six-part tour of coroutines: lazy stream combinators over infinite sources, a tokenizer that yields from two frames below the coroutine body, a recursive-descent parser that pulls one token at a time, and a cooperative scheduler whose tasks interleave on one thread — one of which fails without taking the others with it. Shows `Coroutine<T>` and `Yielder<T>`, where `T` is learned from, stackful yielding through ordinary function calls, laziness that is counted rather than claimed, and the dynamic two-way form.',
-		run: 'saule run',
-		files: ['src/stream.sau', 'src/lexer.sau', 'src/calc.sau', 'src/scheduler.sau', 'src/main.sau'],
-	},
-	{
-		dir: 'toying',
-		tier: 'Advanced',
-		title: 'Graphics Window',
-		blurb:
-			'Opens a window and draws a rectangle that follows the mouse, using the Love2D-style Shine2D native package. Shows how Saule calls into a dynamically-loaded Rust library.',
-		note:
-			'This one needs the `shine` native package installed first. Shine2D lives in its own repository — clone [saule-shine](https://github.com/lauriszz123/saule-shine), run `cargo build --release`, and copy the built library into `~/.saule/native_packages/`.',
-		run: 'saule run',
-		files: ['src/main.sau'],
+			'Start a few tasks and step them by hand. Each task is a coroutine, and the scheduler gives every live one a turn per tick. One of the jobs fails on purpose, and takes nothing else with it.',
+		prompts: ['> '],
+		sessionLines: 44,
+		shows: [
+			'Coroutines: a function that stops at `co.yield(v)` and carries on at the next `resume()`',
+			'`Coroutine<T>` and `Yielder<T>` as ordinary types',
+			'A `for` loop over a coroutine, and a generator that never ends',
+			'A failure inside a task ends that task and no other',
+			'Functions that return functions, closing over their arguments',
+		],
+		files: ['src/scheduler.sau', 'src/jobs.sau', 'src/main.sau'],
 	},
 ];
+
+/**
+ * A program's demo as a person would see it: what it printed, with each
+ * typed line put back after the prompt that asked for it.
+ */
+function sessionOf(projectDir, example) {
+	const scriptPath = join(projectDir, 'demo.txt');
+	const outputPath = join(projectDir, 'demo.out');
+	if (!existsSync(scriptPath) || !existsSync(outputPath)) return null;
+
+	const typed = readFileSync(scriptPath, 'utf8').replace(/\n$/, '').split('\n');
+	const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const prompt = new RegExp(`^(${example.prompts.map(escape).join('|')})`, 'gm');
+
+	let next = 0;
+	const woven = readFileSync(outputPath, 'utf8').replace(prompt, (found) =>
+		next < typed.length ? `${found}${typed[next++]}\n` : found
+	);
+
+	const lines = woven.replace(/\s+$/, '').split('\n');
+	if (lines.length <= example.sessionLines) return lines.join('\n');
+	return [...lines.slice(0, example.sessionLines), '…'].join('\n');
+}
 
 function writeExamples() {
 	const examplesRoot = join(repoRoot, 'examples');
@@ -839,25 +923,32 @@ function writeExamples() {
 			'',
 		];
 
-		if (example.note) {
-			parts.push(':::caution[Prerequisite]', example.note, ':::', '');
-		}
-
 		parts.push(
 			'## Run it',
 			'',
 			'```sh',
 			`git clone ${examplesRepo}.git`,
 			`cd ${shellPath(`saule-examples/${example.dir}`)}`,
-			example.run,
+			'saule run',
 			'```',
+			'',
+			'Then type at the prompt. `help` lists what it understands.',
 			''
 		);
 
-		const configPath = join(projectDir, 'saule.config');
-		if (existsSync(configPath)) {
-			parts.push('## `saule.config`', '', '```', readFileSync(configPath, 'utf8').trim(), '```', '');
+		const session = sessionOf(projectDir, example);
+		if (session) {
+			parts.push('## A session', '', '```text', session, '```', '');
 		}
+
+		parts.push('## What it shows', '', ...example.shows.map((line) => `- ${line}`), '');
+
+		parts.push(
+			'## The source',
+			'',
+			'In reading order. `src/main.sau` is last: it is the prompt, and the program is in the files before it.',
+			''
+		);
 
 		for (const file of example.files) {
 			const source = join(projectDir, file);
@@ -866,13 +957,18 @@ function writeExamples() {
 				continue;
 			}
 			parts.push(
-				`## \`${file}\``,
+				`### \`${file}\``,
 				'',
 				`\`\`\`saule title="${file}"`,
 				readFileSync(source, 'utf8').replace(/\s+$/, ''),
 				'```',
 				''
 			);
+		}
+
+		const configPath = join(projectDir, 'saule.config');
+		if (existsSync(configPath)) {
+			parts.push('### `saule.config`', '', '```', readFileSync(configPath, 'utf8').trim(), '```', '');
 		}
 
 		writeFileSync(join(outDir, `${example.dir}.md`), parts.join('\n'), 'utf8');
@@ -891,16 +987,23 @@ function writeExamples() {
 	const index = [
 		'---',
 		'title: Overview',
-		'description: "Complete Saule projects to clone and run, grouped simple to advanced."',
+		'description: "Whole programs written in Saule, to run and type into, grouped simple to advanced."',
 		'sidebar:',
 		'  order: 1',
 		'---',
 		'',
 		'<!-- Generated by `npm run sync-docs`. -->',
 		'',
-		`Every example here is a real project in the [examples repository](${examplesRepo}) —`,
-		'the code on each page is read straight from it, so it always matches what',
-		'a clone gives when it is run.',
+		`Every example is a whole program in the [examples repository](${examplesRepo}):`,
+		'something to run and type into, small enough to read in one sitting. The',
+		'code and the session on each page are read straight from the project, so',
+		'they match what a clone does.',
+		'',
+		'```sh',
+		`git clone ${examplesRepo}.git`,
+		'cd saule-examples/calculator',
+		'saule run',
+		'```',
 		'',
 		'They are grouped by what needs to be known to read one, not by how long it',
 		'is, and each group is in reading order.',
@@ -917,7 +1020,7 @@ function writeExamples() {
 				'',
 				tier.intro,
 				'',
-				'| Example | What it shows |',
+				'| Program | What it is |',
 				'|---|---|',
 				...inTier.map(
 					(e) => `| [${e.title}](${withBase(`/examples/${e.dir}/`)}) | ${plainText(e.blurb)} |`

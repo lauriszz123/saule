@@ -5,7 +5,7 @@
 #
 # This is how the site is published. There is no CI path: the repository has no
 # GitHub Actions workflows, and CircleCI checks the site without publishing it
-# — see CIRCLECI.md. The local machine does the building, and `gh-pages` is the
+# — see docs/internal/CIRCLECI.md. The local machine does the building, and `gh-pages` is the
 # result.
 #
 # Usage:

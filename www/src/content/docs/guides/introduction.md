@@ -13,6 +13,12 @@ real type system in front of them.
 The goal is a language that stays small enough to hold in one's head while
 refusing to let a `nil` reach production.
 
+It is for writing **whole programs**: tools, apps and games that run on their
+own, with the compiler, formatter, test runner and package installer in one
+install. It is not a type layer over Lua and does not run Lua code;
+[Why Saule](/saule/guides/why-saule/) says who it is for and how it differs
+from Luau and Teal.
+
 ## What it looks like
 
 ```saule
@@ -43,7 +49,7 @@ end
 **Lua's ergonomics, without the runtime surprises.** Lua's single `number` type
 is split into [`integer` and `float`](/saule/language/types/#integer-vs-float),
 and mixing them is a compile error rather than a silent coercion. Tables are
-[generically typed](/saule/language/tables/), so `table<string>` cannot quietly
+[generically typed](/saule/language/tables/), so `string[]` cannot quietly
 acquire an integer.
 
 **`nil` is opt-in.** A variable cannot hold `nil` unless its type says so with
@@ -64,8 +70,11 @@ unhandled.
 
 ## Where to go next
 
-- **[Installation](/saule/guides/installation/)** — build the toolchain and put it on the PATH.
+- **[Why Saule](/saule/guides/why-saule/)** — who it is for, and why not Luau or Teal.
+- **[Installation](/saule/guides/installation/)** — one command, on macOS, Linux or Windows.
 - **[A First Program](/saule/guides/first-program/)** — hello world, then a real project.
+- **[A Tour of Saule](/saule/guides/tour/)** — the whole language in twenty minutes.
+- **[Saule for Lua Programmers](/saule/guides/from-lua/)** — what carries over and what does not.
 - **[Playground](/saule/play/)** — run Saule in the browser, nothing to install.
-- **[Language Guide](/saule/language/types/)** — the full tour, starting with the type system.
+- **[Language Guide](/saule/language/types/)** — the complete reference, starting with the type system.
 - **[Standard Library](/saule/stdlib/prelude-always-in-scope/)** — `String`, `Math`, `Table`, `Io`, `Os`.

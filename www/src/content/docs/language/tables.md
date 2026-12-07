@@ -172,10 +172,76 @@ cfg["width"] = 1920          -- same as cfg.width = 1920
 
 print(cfg.title)             -- "My Game"
 print(cfg["width"])          -- 1920
-print(cfg.missing)           -- nil (no error — missing keys yield nil)
+print(cfg.missing ?? "none") -- none: a name the table does not have
 ```
 
 This is plain map sugar, so it only applies to **tables**. Class instances and statics keep their strict `obj.field` semantics: writing a previously-undeclared field on an instance is still a compile error.
+
+### Reading an Element That Is Not There
+
+`t[k]` has the table's element type: on a `table<string, integer>` it is an
+`integer`, not an `integer?`. So the read has to find an element. A key the
+table does not have, or an index past the end, stops the program **at the
+read**, naming the key:
+
+```saule
+local ages: table<string, integer> = { alice: 30 }
+local xs: table<integer> = {1, 2, 3}
+
+local a: integer = ages["alice"]     -- 30
+local b: integer = ages["nobody"]    -- ERROR at run time: the table has no element at "nobody"
+println(xs[10] + 1)                  -- ERROR at run time: the table has no element at 10
+```
+
+That is what keeps the promise the type makes. A variable declared `integer`
+never holds `nil`, because the `nil` a missing key would read as is refused
+where it would have come in, not wherever it happened to be used later.
+
+A read answers `nil` instead, with no error, wherever a `nil` is an answer:
+
+| Written | Meaning |
+|---|---|
+| `t[k] ?? d` | The element, or `d` when it is not there |
+| `t[k] == nil`, `t[k] != nil` | Whether it is there |
+| `t[k]!` | The element; a missing one is the force-unwrap error |
+| `t[k]?.name`, `t?[k]` | Safe access through it |
+| `if seen[k] then`, `not seen[k]` | A condition: `nil` counts as `false` |
+| `local v: V? = t[k]` | Kept as a `nil` in a nullable local, field, parameter or return value |
+| `match t[k] case nil then …` | A `match` with an arm for `nil` |
+| `println(t[k])` | Passed to a parameter of type `any`, which takes whatever it is handed |
+
+```saule
+local ages: table<string, integer> = { alice: 30 }
+
+println(ages["nobody"] ?? 0)         -- 0
+println(ages["nobody"] == nil)       -- true
+
+local found: integer? = ages["nobody"]
+if found != nil then
+    println(found + 1)               -- `found` is an `integer` in here
+end
+```
+
+`t.name` reads the same way as `t["name"]`. A table declared with nullable
+elements, `table<string, integer?>`, says in its type that a read may be
+`nil`, so reading one never fails.
+
+One pattern from Lua needs the type written out. A local with no annotation
+takes the element type, so the read is the kind that has to find something,
+and testing the local for `nil` afterwards is a test that can never pass.
+The compiler reports it instead of letting it fail at run time:
+
+```saule
+local cache: table<string, integer> = {}
+
+local hit = cache["k"]
+if hit == nil then end       -- ERROR: `hit` is never `nil`
+
+local kept: integer? = cache["k"]    -- write the `?`, and the `nil` is kept
+if kept == nil then
+    println("miss")                  -- miss
+end
+```
 
 ### Length
 
@@ -200,6 +266,12 @@ user["draft"] = nil
 print(user["draft"] ?? "no value")   -- no value
 print(#Table.keys(user))             -- 2: the key is still there
 ```
+
+A cleared entry reads like a missing one: `user["draft"]` used as its type
+fails, and `?? d` or `== nil` answer for it. A `for k, v in t` loop still
+visits the key, though, and hands out the `nil` as `v`. On a table that will
+have entries cleared, declare the elements nullable (`table<string,
+integer?>`) so the loop's `v` says what it may be.
 
 There is no function that drops a single map key. `Table.remove(t, i)` takes
 an **integer position** in the array part and shifts the elements after it

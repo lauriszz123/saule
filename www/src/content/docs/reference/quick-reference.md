@@ -26,9 +26,9 @@ of every construct, see the [Grammar](/saule/reference/grammar/).
 | `export` | Make a file member publicly importable |
 | `import` | Import from another file |
 | `return` | Return a value from a function |
-| `throw` | Raise an error |
+| `throw` | Raise an `Error`, or an instance of a class that extends it |
 | `try` | Begin an error-handled block |
-| `catch` | Handle a thrown error; several clauses are tried in order |
+| `catch` | Handle an `Error` of the class named; several clauses are tried in order |
 | `finally` | Run on every way out of a `try` |
 | `for` | Begin a loop |
 | `while` | Begin a while loop |

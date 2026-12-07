@@ -112,7 +112,7 @@ GitHub Actions workflows in this repository, and CI does not deploy: CircleCI
 *checks* the site on every push to `main` — the hand-written samples compile
 against the compiler from that commit, the generated pages are in sync with
 their sources, and Astro builds — but publishing stays a deliberate act. See
-[CIRCLECI.md](../CIRCLECI.md).
+[CIRCLECI.md](../docs/internal/CIRCLECI.md).
 
 Set **Settings → Pages → Source → "Deploy from a branch"**, branch `gh-pages`,
 folder `/ (root)`, once. The installer scripts are served from this site, so

@@ -35,6 +35,8 @@ const HAND_WRITTEN = [
 	'src/content/docs/index.mdx',
 	'src/content/docs/guides/introduction.md',
 	'src/content/docs/guides/first-program.md',
+	'src/content/docs/guides/tour.md',
+	'src/content/docs/guides/from-lua.md',
 ];
 
 /**
@@ -44,6 +46,7 @@ const HAND_WRITTEN = [
  */
 const ALLOW_INCOMPLETE = [
 	'-- entities/Player.sau', // needs project mode to be imported
+	'-- src/items/Item.sau', // ditto, in the tour
 	'import Player from', // ditto, the consumer half
 	'class Main', // project-mode entry point, not a standalone script
 ];
@@ -127,7 +130,7 @@ const divergences = [];
  *
  * `SAULE_ENGINE` rather than a flag, because that is the spelling that also
  * restores the fallback note - which is what makes the fallback count below
- * possible (`VM_TASKS.md`, Phase 4's "the fallback note is printed only when
+ * possible (`docs/internal/VM_TASKS.md`, Phase 4's "the fallback note is printed only when
  * the VM was asked for").
  */
 function runUnder(engine, path) {
