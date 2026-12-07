@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea
+    url: https://github.com/lauriszz123/saule/discussions
+    about: Ask how to do something, or talk an idea through before it is a proposal.
+  - name: Security problem
+    url: https://github.com/lauriszz123/saule/blob/main/SECURITY.md
+    about: Do not open a public issue. SECURITY.md says how to report it.

@@ -1,0 +1,34 @@
+name: Language or library proposal
+description: Something Saule should be able to say, or a function the standard library should have
+labels: ["proposal"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [roadmap](https://github.com/lauriszz123/saule/blob/main/ROADMAP.md) first: it may already be listed, or listed as not planned.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to write
+      description: The program, or the part of one, that is awkward or impossible today.
+      render: lua
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like to write instead
+      description: The syntax or the function, with an example. One idea per issue.
+      render: lua
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How it is done today
+      description: The workaround, if there is one, and what is wrong with it.
+  - type: textarea
+    id: others
+    attributes:
+      label: How other languages do it
+      description: Optional. Lua, Luau, Teal, Kotlin, Swift and others have often been here first.

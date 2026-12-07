@@ -1,7 +1,7 @@
 # CircleCI setup
 
 Everything CI does for Saule, and the one-time setup behind it. The pipeline
-itself is [.circleci/config.yml](.circleci/config.yml), which is commented at
+itself is [.circleci/config.yml](../../.circleci/config.yml), which is commented at
 least as heavily as this file — read it for *why* a job is shaped the way it
 is; this is *what has to be clicked once*.
 
@@ -195,7 +195,7 @@ release" by creation date; stating it keeps the pointer under control.
 Always bless **forward** — blessing an older build than the current stable
 would move users backwards.
 
-What qualifies a build is written down in [STABILITY.md](STABILITY.md), not
+What qualifies a build is written down in [STABILITY.md](../../STABILITY.md), not
 here, because it is a promise to users rather than a pipeline detail.
 
 Neither channel appears in a version number: `26.22` is `26.22` on both. A
@@ -227,7 +227,7 @@ involved**:
    `26.3`. It writes that one string into the pipeline's workspace, so all six
    builds agree on it even if something else lands mid-pipeline.
 2. Each build exports it as `$SAULE_VERSION`, which
-   [crates/saule-version/build.rs](crates/saule-version/build.rs) bakes into
+   [crates/saule-version/build.rs](../../crates/saule-version/build.rs) bakes into
    the binaries. `saule --version`, `saule-lsp --version` and `Saule.version`
    all read it back out of the compiled binary.
 3. The publish job creates the tag. **The tag is where the number is stored**,

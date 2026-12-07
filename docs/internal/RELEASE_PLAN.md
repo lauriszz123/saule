@@ -39,36 +39,36 @@ manager. Design detail that would clutter a step lives in the appendices.
 | Area | State today |
 |---|---|
 | Versioning | **Done.** `26.<build>`, generated on release, readable from the CLI, the LSP, and the language. See step 0. |
-| CI | **CircleCI** — [.circleci/config.yml](.circleci/config.yml): fmt, clippy, tests, `.sau` fixtures under both engines, version agreement, website checks. **The suite runs on Linux, macOS and Windows** and gates both pull requests (`pr-check`) and releases — the `version` job requires all three platforms plus `check-www`, so a red test anywhere means no archives and no release. There are no GitHub Actions workflows; GitHub keeps the code, the Releases, and Pages. |
+| CI | **CircleCI** — [.circleci/config.yml](../../.circleci/config.yml): fmt, clippy, tests, `.sau` fixtures under both engines, version agreement, website checks. **The suite runs on Linux, macOS and Windows** and gates both pull requests (`pr-check`) and releases — the `version` job requires all three platforms plus `check-www`, so a red test anywhere means no archives and no release. There are no GitHub Actions workflows; GitHub keeps the code, the Releases, and Pages. |
 | Releases | **Done.** Every push to `main` publishes six platform archives to GitHub Releases, as a pre-release on the `latest` channel until it is blessed. 22 published to date; `v26.22` is current, and `v26.23`, which changes the import syntax, is next. |
-| Toolchain install | **Done.** [install.sh](www/public/install.sh) and [install.ps1](www/public/install.ps1) are served from the docs site and verify checksums. Two channels: `stable` (default) and `latest` — see step 3. |
+| Toolchain install | **Done.** [install.sh](../../www/public/install.sh) and [install.ps1](../../www/public/install.ps1) are served from the docs site and verify checksums. Two channels: `stable` (default) and `latest` — see step 3. |
 | Package manager | **Done, without `publish`.** `saule install`, `update`, `remove` and `list`, with `saule.lock`. A package is published by pushing a Git tag. |
 | Dependencies | Paths and `owner@repo:version`, pinned to exact commits by `saule.lock`. **Direct only** — a package's own dependencies are not resolved (step 8). |
 | Native packages | `saule install` builds them with Cargo. Prebuilt libraries do not exist yet. |
 | Editor plugins | **Published.** VS Code on the Visual Studio Marketplace (`saule.saule`, 26.21.0 live), JetBrains as plugin 35823 (awaiting approval), `saule-nvim` from its own repository. Open VSX is still worth doing. |
-| Licensing | **Done.** MIT: [LICENSE](LICENSE) at the root, `license = "MIT"` in `[workspace.package]`, and every archive ships a copy. See step 1. |
+| Licensing | **Done.** MIT: [LICENSE](../../LICENSE) at the root, `license = "MIT"` in `[workspace.package]`, and every archive ships a copy. See step 1. |
 
 Four things are already right and shape everything below:
 
 - **`SAULE_HOME` is a well-defined install root**
-  ([dynamic_packages.rs:100](crates/saule-runtime/src/dynamic_packages.rs:100))
+  ([dynamic_packages.rs:100](../../crates/saule-runtime/src/dynamic_packages.rs:100))
   — the natural home for packages, binaries, and docs.
 - **Dependencies are resolved in the CLI, not the interpreter.**
-  [project.rs:resolve_dependencies](crates/saule-cli/src/project.rs:140) turns
+  [project.rs:resolve_dependencies](../../crates/saule-cli/src/project.rs:140) turns
   each `dependencies:` entry into a `Dependency { name, root, src_dirs }` and
   hands it to the interpreter. The interpreter never learns where a dependency
   came from.
 - **A dependency's import name comes from its own `saule.config`**
-  ([project.rs:170](crates/saule-cli/src/project.rs:170)), not from its path.
+  ([project.rs:170](../../crates/saule-cli/src/project.rs:170)), not from its path.
 - **`clap` has landed.** The surface lives in
-  [cli.rs](crates/saule-cli/src/cli.rs) and
-  [main.rs](crates/saule-cli/src/main.rs) is dispatch only, so adding eleven
+  [cli.rs](../../crates/saule-cli/src/cli.rs) and
+  [main.rs](../../crates/saule-cli/src/main.rs) is dispatch only, so adding eleven
   subcommands with flags is now routine.
 
 The middle two are the key lever: **installed packages need no interpreter
 changes at all.** `saule add` puts source in `SAULE_HOME` and `project.rs`
 resolves it into the same `Dependency` a relative path produces today.
-[module.rs](crates/saule-runtime/src/module.rs) is untouched.
+[module.rs](../../crates/saule-runtime/src/module.rs) is untouched.
 
 The third point is what makes an index unnecessary. *Where* a package lives
 (`github.com/lauriszz123/uikit`) is decoupled from *what is typed to import it*
@@ -102,7 +102,7 @@ Nobody types a version number. `scripts/next-version.sh` reads the existing
 `v26.*` tags and prints the next build number; the release workflow tags with
 it and passes it to the build as `$SAULE_VERSION`.
 
-[crates/saule-version](crates/saule-version)'s build script resolves the value
+[crates/saule-version](../../crates/saule-version)'s build script resolves the value
 at compile time, in this order:
 
 | Source | Result |
@@ -113,7 +113,7 @@ at compile time, in this order:
 | No git at all | `26.0-dev`. Build 0 is never carried by a release, so "unknown provenance" can't be mistaken for one. |
 
 The **year of record** is the major component of `version` in the workspace
-[Cargo.toml](Cargo.toml). That is the only place the year is written down, and
+[Cargo.toml](../../Cargo.toml). That is the only place the year is written down, and
 in January it is the only line that changes. Cargo needs three semver
 components; its copy is internal metadata that nothing user-facing prints.
 
@@ -131,8 +131,8 @@ components; its copy is internal metadata that nothing user-facing prints.
 | Editor plugin manifests | `26.7` / `26.7.0` | written by each plugin repository's own version stamp |
 
 `Saule.*` lives in
-[stdlib/version.rs](crates/saule-runtime/src/stdlib/version.rs), documented
-in [DOCS.md](DOCS.md#saule). It is auto-prelude'd, so no import is needed, and
+[stdlib/version.rs](../../crates/saule-runtime/src/stdlib/version.rs), documented
+in [DOCS.md](../../DOCS.md#saule). It is auto-prelude'd, so no import is needed, and
 its members are registered with the typechecker — `Saule.verzion` is a compile
 error, and `Saule.atLeast` is known to return `boolean`.
 
@@ -192,7 +192,7 @@ default, which flatly contradicted the MIT claim already published in the VS
 Code extension's `package.json`. A release archive with no license is also not
 redistributable — the release build warns when it packages without one.
 
-- [LICENSE](LICENSE) at the repo root.
+- [LICENSE](../../LICENSE) at the repo root.
 - `license = "MIT"` in `[workspace.package]`, `license.workspace = true` in all
   16 crates.
 - A copy of the same LICENSE in each plugin repository, which no longer
@@ -223,7 +223,7 @@ build and deployment" job is billed differently, so it still runs. **Settings �
 Pages → Source must stay on "Deploy from a branch" / `gh-pages`**; there are no
 workflows left to serve the "GitHub Actions" mode.
 
-The pipeline is [.circleci/config.yml](.circleci/config.yml); the one-time
+The pipeline is [.circleci/config.yml](../../.circleci/config.yml); the one-time
 setup is [CIRCLECI.md](CIRCLECI.md).
 
 ### Proving it
@@ -307,7 +307,7 @@ POSIX `sh` throughout — no bash, no `jq`.
    works for `saule-lsp` too — and tell the user to `exec $SHELL -l`.
 
 `$SAULE_HOME` must be honoured verbatim when set, matching
-[dynamic_packages.rs:100](crates/saule-runtime/src/dynamic_packages.rs:100):
+[dynamic_packages.rs:100](../../crates/saule-runtime/src/dynamic_packages.rs:100):
 it *is* the directory, not a parent to append `.saule` to.
 
 `install.ps1` mirrors this with `%USERPROFILE%\.saule\bin`,
@@ -344,10 +344,10 @@ Three alternatives were considered and rejected:
   build, so there is nothing to backport into. A branch that is only a pointer
   is a less visible copy of the GitHub flag.
 - **A channel file on the docs site.** The site is deployed by hand
-  ([deploy-gh-pages.sh](www/scripts/deploy-gh-pages.sh)), with no CI path, so
+  ([deploy-gh-pages.sh](../../www/scripts/deploy-gh-pages.sh)), with no CI path, so
   the pointer would go stale the moment a build was blessed.
 
-What counts as stable belongs in [STABILITY.md](STABILITY.md) — it is a
+What counts as stable belongs in [STABILITY.md](../../STABILITY.md) — it is a
 promise to users, not a pipeline detail. The mechanics are in
 [CIRCLECI.md](CIRCLECI.md#blessing-a-stable-release).
 
@@ -367,7 +367,7 @@ Developer account only if a `.pkg` or `.dmg` is ever wanted.
 
 ### Rewrite the install page
 
-[installation.md](www/src/content/docs/guides/installation.md) currently says
+[installation.md](../../www/src/content/docs/guides/installation.md) currently says
 Saule "installs from source" and requires a Rust toolchain. It becomes: tabbed
 one-liners at the top, build-from-source demoted to a contributor section. It's
 hand-written, not generated by `sync-docs`, so it's a straight edit.
@@ -432,7 +432,7 @@ The base every package-manager command builds on.
 
 **`saule check`** — lex, parse, and typecheck the whole project without
 executing it. An early exit from the pipeline already in
-[run.rs](crates/saule-cli/src/run.rs). Needed by `saule add` (to validate a
+[run.rs](../../crates/saule-cli/src/run.rs). Needed by `saule add` (to validate a
 fetched package) and by `saule publish` (as a preflight), so it comes first.
 
 **The config additions** — see [Appendix A](#appendix-a--package-format).
@@ -485,7 +485,7 @@ Atomicity, fetching, and the `SAULE_HOME` layout are in
 
 `saule init --lib` **already exists** and scaffolds `kind: "library"`,
 `src/init.sau`, a `.gitignore`, and a README with the dependency line
-pre-filled ([init.rs](crates/saule-cli/src/init.rs)). Only the LICENSE prompt
+pre-filled ([init.rs](../../crates/saule-cli/src/init.rs)). Only the LICENSE prompt
 is missing.
 
 `saule publish` is a preflight-then-commit sequence — every check that can fail
@@ -555,7 +555,7 @@ uikit/
 
 `saule.config` gains a handful of optional keys. The format is unchanged —
 still flat `key: "value"` lines, `--` comments, list values, parsed by
-[read_config](crates/saule-cli/src/project.rs:97):
+[read_config](../../crates/saule-cli/src/project.rs:97):
 
 ```
 name: "uikit"                       -- the import name; what users type
@@ -822,7 +822,7 @@ No manifest asset: each library carries its own description (see
 `saule_native_abi`, "Package metadata"). `saule add` picks the asset matching
 the host triple, verifies it against the `SHA256SUMS` asset, and drops it into
 `native_packages/` — the exact layout the install scripts produce today, so
-[dynamic_packages.rs](crates/saule-runtime/src/dynamic_packages.rs)
+[dynamic_packages.rs](../../crates/saule-runtime/src/dynamic_packages.rs)
 discovery works unchanged. It can also read the package's name, version and
 ABI out of the downloaded file before installing it, and refuse one built for
 another ABI with both versions named.

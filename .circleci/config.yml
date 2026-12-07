@@ -30,7 +30,7 @@
 #     avoids cutting a release.
 #
 # Cutting a release, the one-time project setup, and the `develop` workflow
-# are CIRCLECI.md.
+# are docs/internal/CIRCLECI.md.
 
 version: 2.1
 
@@ -38,7 +38,7 @@ orbs:
   win: circleci/windows@5.0
 
 parameters:
-  # Set from the "Trigger Pipeline" button or the API — see CIRCLECI.md. A
+  # Set from the "Trigger Pipeline" button or the API — see docs/internal/CIRCLECI.md. A
   # push to `main` sets no parameters at all and gets the full release path;
   # a dry run builds everything and publishes nothing.
   dry-run:
@@ -844,7 +844,7 @@ jobs:
               exit 0
             fi
 
-            : "${GITHUB_TOKEN:?no GITHUB_TOKEN — add the saule-release context to this job (see CIRCLECI.md)}"
+            : "${GITHUB_TOKEN:?no GITHUB_TOKEN — add the saule-release context to this job (see docs/internal/CIRCLECI.md)}"
 
             VERSION="$(cat meta/VERSION)"
             TAG="v$VERSION"
@@ -988,7 +988,7 @@ workflows:
   #
   # It runs on pushes to any branch but `main` and `gh-pages`. What keeps
   # that from billing every push is the project setting **Only build pull
-  # requests** (see CIRCLECI.md): with it on, CircleCI builds a branch only
+  # requests** (see docs/internal/CIRCLECI.md): with it on, CircleCI builds a branch only
   # while it has an open PR. `develop` is included on purpose — its PR into
   # `main` is checked the same way.
   pr-check:
