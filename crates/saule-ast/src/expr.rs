@@ -152,6 +152,18 @@ pub enum Expr {
     Error,
 }
 
+impl Expr {
+    /// The `self` in a `self.super` receiver.
+    pub fn super_receiver(&self) -> Option<&Spanned<Expr>> {
+        match self {
+            Self::Member { obj, name } if name == "super" && matches!(obj.value, Self::Self_) => {
+                Some(obj)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// One `:name(args)` step inside an [`Expr::Pipe`] chain.
 /// The `<T, U>` written at a call site.
 ///

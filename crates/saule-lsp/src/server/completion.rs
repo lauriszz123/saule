@@ -82,7 +82,8 @@ pub fn complete(source: &str, offset: usize) -> Vec<CompletionItem> {
         Ctx::ClassMember {
             is_static,
             is_private,
-        } => class_member_items(*is_static, *is_private),
+            is_const,
+        } => class_member_items(*is_static, *is_private, *is_const),
         Ctx::ImportPath { .. } => native_import_items(),
         Ctx::ImportName { path } => import_name_items(path, None),
     };
@@ -211,7 +212,8 @@ impl Backend {
             Ctx::ClassMember {
                 is_static,
                 is_private,
-            } => class_member_items(*is_static, *is_private),
+                is_const,
+            } => class_member_items(*is_static, *is_private, *is_const),
             Ctx::ImportPath { quoted } => self.import_path_items(module_dir.as_deref(), *quoted),
             Ctx::ImportName { path } => import_name_items(path, module_dir.as_deref()),
         };

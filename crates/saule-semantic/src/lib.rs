@@ -47,16 +47,17 @@ pub use binding::{Binding, Bindings, FunctionInfo, FunctionTable, ResolveTable, 
 pub use error::SemanticError;
 pub use registry::{
     ClassInfo, ClassRegistry, EnumInfo, EnumRegistry, FunctionRegistry, FunctionSig,
-    InterfaceMethodRegistry, InterfaceRegistry, InterfaceTypeParamRegistry, MethodSig,
+    InterfaceMethodRegistry, InterfaceRegistry, InterfaceTypeParamRegistry, MethodSig, Remote,
     VariableRegistry, VariantInfo, build_function_registry, build_registry,
     build_variable_registry, class_implements, class_implements_iterable, clear_registries,
     install_functions, install_registries, install_variables, interface_extends,
-    Remote, interface_required_methods, interface_type_params, is_extern_interface, is_interface,
-    is_subtype_named,
-    lookup_field_type, lookup_function, lookup_interface_method, lookup_member, lookup_method,
-    substitute_type_params, super_init_target, with_classes, with_enums, with_functions,
+    interface_required_methods, interface_type_params, is_extern_interface, is_interface,
+    is_subtype_named, lookup_const_field, lookup_field_type, lookup_function,
+    lookup_interface_method, lookup_member, lookup_method, substitute_type_params,
+    super_init_target, super_method_target, with_classes, with_enums, with_functions,
     with_interfaces, with_variables,
 };
+pub use resolve::module_constants;
 pub use return_infer::infer_missing_returns;
 
 /// Shared span helper. Submodules emit `miette::SourceSpan`s through this
@@ -92,6 +93,10 @@ impl ModuleSeed {
             && same_map(&self.enums, &other.enums, same_enum)
             && same_map(&self.functions, &other.functions, same_function)
             && self.variables == other.variables
+            // Whether an imported name may be assigned is part of what it
+            // is: dropping `const` from an export clears its importers'
+            // errors, and adding it raises them.
+            && self.constants == other.constants
             && self.aliases == other.aliases
             && self.wildcard_names == other.wildcard_names
             // Spans and all: they lie in the importing file, which an edit
@@ -144,6 +149,8 @@ fn same_class(a: &ClassInfo, b: &ClassInfo) -> bool {
         && a.implements_args == b.implements_args
         && a.members == b.members
         && a.field_types == b.field_types
+        && a.static_fields == b.static_fields
+        && a.const_fields == b.const_fields
         && same_map(&a.methods, &b.methods, same_method)
 }
 
@@ -180,6 +187,11 @@ pub struct ModuleSeed {
     /// reason the registry is: that map's value type is the `extends` list
     /// and six LSP call sites destructure it.
     pub interface_methods: InterfaceMethodRegistry,
+    /// Type parameters of the generic interfaces the imports bring in, keyed
+    /// by the local name. Without them an imported `interface Box<T>` is
+    /// taken for one that declares none, and `implements Box<integer>` is
+    /// refused.
+    pub interface_type_params: InterfaceTypeParamRegistry,
     pub enums: EnumRegistry,
     /// Signatures of the top-level `fn`s the imports bring in, keyed by the
     /// name they are bound to locally.
@@ -187,6 +199,11 @@ pub struct ModuleSeed {
     /// Declared types of the `export name: T = value` module variables the
     /// imports bring in, keyed by their local name.
     pub variables: VariableRegistry,
+    /// The local names of the `export const` values the imports bring in —
+    /// and, in the REPL, of the `const`s earlier turns declared. None of
+    /// them may be assigned here. A name this module declares itself is
+    /// its own, constant or not, whatever the seed says.
+    pub constants: std::collections::HashSet<String>,
     /// The `type` aliases the imports bring in, keyed by their local name,
     /// each already written out: what it stands for names no alias.
     pub aliases: AliasRegistry,
@@ -267,6 +284,7 @@ fn analyze_inner(
     collect_bindings: bool,
 ) -> (Vec<SemanticError>, Option<Bindings>) {
     let wildcard_names = seed.wildcard_names;
+    let seed_constants = seed.constants;
 
     // Aliases first, since every pass below reads types. They are written
     // out on a copy: the caller's tree keeps the names as they were typed.
@@ -283,7 +301,12 @@ fn analyze_inner(
         &rewritten
     };
 
-    let (mut reg, mut ifaces, mut enums, mut iface_methods, iface_params) = build_registry(module);
+    let (mut reg, mut ifaces, mut enums, mut iface_methods, mut iface_params) =
+        build_registry(module);
+    // This module's own declaration of a name wins, as for the others.
+    for (name, params) in seed.interface_type_params {
+        iface_params.entry(name).or_insert(params);
+    }
     // A type this module declares wins over an imported one of the same
     // name *whatever kind either is*. Each registry already keeps its own
     // entry over the seed's; this is the cross-kind half. Without it a
@@ -402,6 +425,7 @@ fn analyze_inner(
     let bindings = resolve::check(
         module,
         wildcard_names.as_ref(),
+        &seed_constants,
         &mut errors,
         collect_bindings,
     );

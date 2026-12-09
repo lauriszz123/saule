@@ -23,7 +23,7 @@ use saule_ast::{CallArg, Expr, LambdaBody, Param, Spanned, TableEntry, Type};
 
 use super::TypeCheckError;
 use super::matches::check_match;
-use super::state::{Scope, current_class, set_return_ty, with_classes};
+use super::state::{Scope, current_class, set_init_of, set_return_ty, with_classes};
 use super::stmt::{check_stmt, seed_params};
 use super::to_source_span;
 
@@ -35,6 +35,12 @@ use super::to_source_span;
 pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<TypeCheckError>) {
     match &expr.value {
         Expr::Member { obj, name } => {
+            if expr.value.super_receiver().is_some() {
+                errors.push(TypeCheckError::InvalidSuperReceiver {
+                    span: to_source_span(expr.span.clone()),
+                });
+                return;
+            }
             check_expr(obj, scope, errors);
             report_if_nullable_receiver(obj, name, scope, errors);
             report_if_private(obj, name, scope, errors);
@@ -49,12 +55,34 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
             // `obj.method(args)` is parsed as Call(Member { obj, name }, args)
             // — same nullable-receiver rule applies.
             if let Expr::Member { obj, name } = &callee.value {
-                check_expr(obj, scope, errors);
-                report_if_nullable_receiver(obj, name, scope, errors);
-                report_if_private(obj, name, scope, errors);
-                report_if_unknown_member(obj, name, scope, errors);
-                crate::receivers::check_member(obj, name, scope, errors);
-                report_if_enum_variant_arity(obj, name, args, errors, expr.span.clone());
+                if obj.value.super_receiver().is_some() {
+                    let span = to_source_span(callee.span.clone());
+                    if !scope.has_instance_self {
+                        errors.push(TypeCheckError::InvalidSuperReceiver { span });
+                    } else {
+                        match receiver_method(obj, name, scope) {
+                            None => errors.push(TypeCheckError::UnknownSuperMethod {
+                                member: name.clone(),
+                                span,
+                            }),
+                            Some((class, sig)) if sig.is_private => {
+                                errors.push(TypeCheckError::PrivateMemberAccess {
+                                    class,
+                                    member: name.clone(),
+                                    span,
+                                });
+                            }
+                            _ => {}
+                        }
+                    }
+                } else {
+                    check_expr(obj, scope, errors);
+                    report_if_nullable_receiver(obj, name, scope, errors);
+                    report_if_private(obj, name, scope, errors);
+                    report_if_unknown_member(obj, name, scope, errors);
+                    crate::receivers::check_member(obj, name, scope, errors);
+                    report_if_enum_variant_arity(obj, name, args, errors, expr.span.clone());
+                }
             } else {
                 check_expr(callee, scope, errors);
                 crate::receivers::check_call(callee, scope, errors);
@@ -398,6 +426,9 @@ fn check_lambda_body(
     // the enclosing function's would check these returns against a signature
     // they have nothing to do with.
     let prev_ret = set_return_ty(expected_ret.cloned());
+    // A lambda written in `init` can run after the object is built, so its
+    // body is not `init`'s: a `const` field is not assignable there.
+    let prev_init = set_init_of(None);
     match body {
         LambdaBody::Expr(e) => {
             check_expr(e, &lscope, errors);
@@ -412,6 +443,7 @@ fn check_lambda_body(
             }
         }
     }
+    set_init_of(prev_init);
     set_return_ty(prev_ret);
 }
 

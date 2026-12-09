@@ -203,6 +203,10 @@ impl Compiler<'_> {
                 self.callee_params.get(&CalleeKey::Function(n.clone()))
             }
             Expr::Member { obj, name } => {
+                if obj.value.super_receiver().is_some() {
+                    let (owner, _) = self.super_method_owner(name)?;
+                    return self.method_param_list(owner, name);
+                }
                 let c = self
                     .class_named_by(obj)
                     .or_else(|| self.class_of_expr(obj))?;
@@ -306,6 +310,14 @@ impl Compiler<'_> {
             c = self.chunk.classes.get(idx as usize).and_then(|p| p.parent);
         }
         None
+    }
+
+    pub(crate) fn super_method_owner(&self, name: &str) -> Option<(crate::chunk::ClassIdx, usize)> {
+        let class = self.f.self_class?;
+        let parent = self.chunk.classes[class as usize].parent?;
+        let parent = &self.chunk.classes[parent as usize];
+        let slot = *parent.vindex.get(name)? as usize;
+        Some((parent.vowner[slot], slot))
     }
 }
 

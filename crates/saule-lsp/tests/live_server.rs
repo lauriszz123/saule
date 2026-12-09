@@ -381,7 +381,7 @@ fn an_import_of_a_name_the_module_does_not_export_is_an_error() {
 
     let missing = format!(
         "import error: `twice` is not exported from `{}`",
-        tools.canonicalize().unwrap().display()
+        saule_project::user_path(&tools.canonicalize().unwrap())
     );
 
     // Renamed on disk, by another program or a `git checkout`.
@@ -1367,3 +1367,19 @@ fn the_editor_knows_the_built_in_error_classes() {
     server.change(&main, ERRORS);
     assert_eq!(server.errors(&main), Vec::<String>::new());
 }
+
+// `const` through the real server: diagnostics, hover, completion, formatting.
+#[path = "live_server/constants.rs"]
+mod constants;
+
+// Navigation from every occurrence of every kind of name.
+#[path = "live_server/navigation.rs"]
+mod navigation;
+
+// Every request at every position, and while the file is half typed.
+#[path = "live_server/robustness.rs"]
+mod robustness;
+
+// What completion offers on each kind of receiver and in each scope.
+#[path = "live_server/suggestions.rs"]
+mod suggestions;

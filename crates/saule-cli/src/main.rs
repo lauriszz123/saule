@@ -19,8 +19,10 @@ mod fmt;
 mod init;
 mod pkg;
 mod project;
+mod repl;
 mod run;
 mod test;
+mod upgrade;
 
 /// Stack reserved for the thread the toolchain actually runs on, on every
 /// platform except macOS (see [`main`] for why macOS stays on the first
@@ -166,6 +168,7 @@ fn real_main(stack_size: usize) {
 
     match command {
         Command::Run(args) => cmd_run(args),
+        Command::Repl(args) => repl::cmd_repl(args),
         Command::Build(args) => bundle::cmd_build(args),
         Command::Check(args) => check::cmd_check(args.target, args.dump_type_coverage, args.json),
         Command::Fmt(args) => fmt::cmd_fmt(&args),
@@ -174,6 +177,7 @@ fn real_main(stack_size: usize) {
         Command::Update(args) => pkg::cmd_update(args.package, args.check),
         Command::Remove(args) => pkg::cmd_remove(&args.package, args.purge),
         Command::List(args) => pkg::cmd_list(args.global),
+        Command::Upgrade(args) => upgrade::cmd_upgrade(args),
         Command::Disasm(args) => disasm::cmd_disasm(args.target, args.deps),
         Command::Test(args) => test::cmd_test(args.target, args.filter),
     }
@@ -478,6 +482,27 @@ mod tests {
         let parsed = disasm_args(&["saule", "disasm", "--deps"]);
         assert_eq!(parsed.target, None);
         assert!(parsed.deps);
+    }
+
+    fn repl_args(args: &[&str]) -> crate::cli::ReplArgs {
+        match parse(args).command {
+            Some(Command::Repl(r)) => r,
+            other => panic!("expected a repl command, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn bare_repl_defaults_to_the_current_directory() {
+        let parsed = repl_args(&["saule", "repl"]);
+        assert_eq!(parsed.target, None);
+    }
+
+    #[test]
+    fn repl_accepts_an_optional_file_or_directory_target() {
+        for target in ["src/main.sau", "examples/bf"] {
+            let parsed = repl_args(&["saule", "repl", target]);
+            assert_eq!(parsed.target, Some(PathBuf::from(target)));
+        }
     }
 
     #[test]

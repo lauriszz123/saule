@@ -21,6 +21,7 @@ chunk ::= {stat}
 
 stat ::= ';'
        | local
+       | const
        | assign
        | compoundAssign
        | exp
@@ -37,6 +38,7 @@ stat ::= ';'
        | decl
 
 local  ::= 'local' nameDecl {',' nameDecl} ['=' explist]
+const  ::= 'const' nameDecl '=' exp
 assign ::= exp {',' exp} '=' explist
 
 compoundAssign ::= exp compoundOp exp
@@ -63,6 +65,8 @@ that can actually be assigned to is decided later, by the semantic pass.
 
 ```ebnf
 decl ::= ['export'] (function | class | interface | enum | alias)
+       | 'export' nameDecl ['=' exp]
+       | 'export' 'const' nameDecl '=' exp
        | 'local' function
        | import
 
@@ -75,9 +79,9 @@ class     ::= 'class' Name [typeParams]
               ['implements' Name [typeArgs] {',' Name [typeArgs]}]
               {member} 'end'
 member    ::= modifiers (method | field)
-modifiers ::= ['static'] ['local'] | ['local'] ['static']
-method    ::= 'fn' Name [typeParams] params ['->' type] chunk 'end'
-field     ::= Name ':' type ['=' exp]
+modifiers ::= {'static' | 'local' | 'const'}    -- each at most once, in any order
+method    ::= 'fn' Name [typeParams] params ['->' type] chunk 'end'    -- never after 'const'
+field     ::= Name ':' type ['=' exp]           -- a 'static const' needs its '= exp'
 
 interface ::= 'interface' Name [typeParams]
               ['extends' Name [typeArgs] {',' Name [typeArgs]}]

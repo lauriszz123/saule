@@ -52,6 +52,7 @@ end
 ### Instantiation
 
 Call the class as if it were a function:
+
 ```saule
 class Player
     name: string = ""
@@ -103,13 +104,13 @@ end
 
 ### Access Modifiers
 
-| Syntax | Access |
-|---|---|
-| `name: string` | public field |
-| `local name: string` | private field |
-| `fn method()` | public method |
-| `local fn method()` | private method |
-| `static field: T = value` | class-level, shared, public |
+| Syntax                          | Access                       |
+| ------------------------------- | ---------------------------- |
+| `name: string`                  | public field                 |
+| `local name: string`            | private field                |
+| `fn method()`                   | public method                |
+| `local fn method()`             | private method               |
+| `static field: T = value`       | class-level, shared, public  |
 | `static local field: T = value` | class-level, shared, private |
 
 ### Field Initialization
@@ -147,6 +148,33 @@ class Board
     static local totals: table<integer>         -- ERROR: never initialized
 end
 ```
+
+### Constant Fields
+
+A field declared `const` is set by its default or by `self.field = ...` in its own class's `init`, and never after. `init` may set it on any path, and more than once; everywhere else a write is a compile error:
+
+```saule
+class Player
+    const id: integer
+    const tags: table<string> = {}
+    static const maxHealth: integer = 100
+
+    fn init(id: integer)
+        self.id = id                -- ok: in `init`
+    end
+
+    fn rename(id: integer)
+        self.id = id                -- ERROR: cannot assign to constant field `Player.id`
+        Table.insert(self.tags, "renamed")  -- ok: only the field is constant
+    end
+end
+
+local p = Player(1)
+p.id = 2                            -- ERROR
+Player.maxHealth = 50               -- ERROR: cannot assign to static constant
+```
+
+`const` combines with `static` and `local` in any order. A `static const` has no `init` to set it, so its value is in its declaration. Inside `init` the one write allowed is to `self`'s own field, directly — not from a lambda written there, which can run after the object is built, not on another object of the class, and not from a subclass's `init`, which runs after its parent's has set the field. A subclass may redeclare an inherited `const` field with a new default, but only as `const`: a redeclared field is the same field.
 
 ### Static Members
 
@@ -258,6 +286,7 @@ end
 ```
 
 Rules:
+
 - A class can only extend **one** parent
 - Private members from the parent are **not accessible** in the child
 - Public and static members are inherited
@@ -271,7 +300,7 @@ cannot know which one it will get. The checker enforces:
 - **Same parameter count and types.** Widening or renaming the shape of the
   call is a compile error.
 - **A return type the parent's callers accept.** Narrowing is fine — an
-  override may return a *subclass* of what the parent declared. Returning
+  override may return a _subclass_ of what the parent declared. Returning
   something unrelated is a compile error.
 - **Instance stays instance, static stays static.**
 
@@ -292,6 +321,10 @@ end
 `fn init` is exempt — constructors aren't dispatched through a parent
 reference, so a subclass constructor may take whatever parameters it needs
 and forward what the parent wants via `self.super(...)`.
+
+Inside an instance method, use `self.super.method(...)` to call the nearest
+ancestor's implementation of `method` on the same instance. This bypasses the
+current override. Private ancestor methods are not accessible this way.
 
 If a method wasn't meant to override anything, give it a different name.
 

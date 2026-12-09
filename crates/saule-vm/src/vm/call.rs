@@ -274,22 +274,23 @@ impl Vm {
         // dynamic dispatch. The borrow ends with the statement; the error
         // path re-borrows, because it is the path that is allowed to be slow.
         let key = Rc::as_ptr(&inst.borrow().class) as usize;
-        let idx =
-            self.shared
-                .class_of
-                .get(&key)
-                .copied()
-                .ok_or_else(|| RuntimeError::Internal {
-                    message: format!(
-                        "internal: `{}` was not built from this chunk",
-                        inst.borrow().class.name
-                    ),
-                    span: proto.span_at(here),
-                })?;
+        let idx = self
+            .shared
+            .tables()
+            .class_of
+            .get(&key)
+            .copied()
+            .ok_or_else(|| RuntimeError::Internal {
+                message: format!(
+                    "internal: `{}` was not built from this chunk",
+                    inst.borrow().class.name
+                ),
+                span: proto.span_at(here),
+            })?;
         // The prefix invariant at work: a slot resolved against a parent's
         // vtable indexes the subclass's override, because a subclass's
         // vtable extends its parent's rather than reordering it (§8.3).
-        let table = &self.shared.chunks[0].classes;
+        let table = &self.shared.tables().class_protos;
         let cp = &table[idx as usize];
         cp.vtable
             .get(slot)
@@ -325,19 +326,20 @@ impl Vm {
             return Err(operand_err(&self.stack[recv], "instance", proto, here));
         };
         let key = Rc::as_ptr(&inst.borrow().class) as usize;
-        let idx =
-            self.shared
-                .class_of
-                .get(&key)
-                .copied()
-                .ok_or_else(|| RuntimeError::Internal {
-                    message: format!(
-                        "internal: `{}` was not built from this chunk",
-                        inst.borrow().class.name
-                    ),
-                    span: proto.span_at(here),
-                })?;
-        let table = &self.shared.chunks[0].classes;
+        let idx = self
+            .shared
+            .tables()
+            .class_of
+            .get(&key)
+            .copied()
+            .ok_or_else(|| RuntimeError::Internal {
+                message: format!(
+                    "internal: `{}` was not built from this chunk",
+                    inst.borrow().class.name
+                ),
+                span: proto.span_at(here),
+            })?;
+        let table = &self.shared.tables().class_protos;
         let cp = &table[idx as usize];
         let vslot = cp
             .itables
@@ -606,6 +608,10 @@ impl Vm {
         site: &Site<'_>,
     ) -> Result<(), RuntimeError> {
         self.sample_point();
+        // A chain of tail calls is a loop that never jumps back.
+        if self.interrupted() {
+            return Err(Vm::interruption(site.span()));
+        }
         let cl = Closure::from_handle(&handle).ok_or_else(|| RuntimeError::Internal {
             message: "internal: frame handle is not a bytecode closure".into(),
             span: site.span(),
@@ -702,11 +708,8 @@ impl Vm {
         n_ret: u8,
         site: &Site<'_>,
     ) -> Result<(), RuntimeError> {
-        if self.frames.len() >= self.shared.max_frames {
-            return Err(RuntimeError::StackOverflow {
-                limit: self.shared.max_frames as u32,
-                span: site.span(),
-            });
+        if self.frames.len() >= self.shared.max_frames || self.interrupted() {
+            return Err(self.stack_overflow(site));
         }
         let (proto, chunk) = {
             let cl = Closure::from_handle(&func).ok_or_else(|| RuntimeError::Internal {
@@ -757,10 +760,15 @@ impl Vm {
         Ok(())
     }
 
-    /// The error a call past `max_frames` raises.
+    /// The error a call [`push_frame_raw`](Self::push_frame_raw) refused
+    /// raises: one past `max_frames`, or any once the program has been
+    /// asked to stop.
     #[cold]
     #[inline(never)]
     pub(crate) fn stack_overflow(&self, site: &Site<'_>) -> RuntimeError {
+        if self.interrupted() {
+            return Vm::interruption(site.span());
+        }
         RuntimeError::StackOverflow {
             limit: self.shared.max_frames as u32,
             span: site.span(),
@@ -788,7 +796,10 @@ impl Vm {
         n_ret: u8,
     ) -> bool {
         self.sample_point();
-        if self.frames.len() >= self.shared.max_frames {
+        // A program asked to stop is refused its next call too: a recursion
+        // need not loop to run for ever. `stack_overflow` tells the two
+        // apart, out of line.
+        if self.frames.len() >= self.shared.max_frames || self.interrupted() {
             return true;
         }
         let pdata = &*proto;
@@ -1079,8 +1090,8 @@ impl Vm {
     /// `(module, proto)`'s [`StaticTarget`], built on first use.
     #[inline]
     pub(crate) fn static_target(&self, tm: usize, idx: u32) -> &super::StaticTarget {
-        self.shared.closure_cache[tm][idx as usize].get_or_init(|| {
-            let chunk = &self.shared.chunks[tm];
+        self.shared.tables().closure_cache[tm][idx as usize].get_or_init(|| {
+            let chunk = &self.shared.tables().chunks[tm];
             super::StaticTarget {
                 closure: VmFunctionRef::new(Closure::bound(
                     Rc::clone(chunk.proto(idx)),

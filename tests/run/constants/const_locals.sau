@@ -1,0 +1,80 @@
+-- `const` binds a name once. Only the binding is fixed: a table or an
+-- instance it holds can still change, and a `local` of the same name in an
+-- inner scope is a new binding that shadows it.
+
+const MAX_PLAYERS: integer = 8
+const GREETING = "hello"
+const ratio: float = 0.5
+
+-- What a constant holds can change; only the name is fixed.
+const players: table<string> = {}
+Table.insert(players, "ana")
+players[2] = "ben"
+assert(#players == 2)
+
+class Counter
+	n: integer = 0
+end
+const counter = Counter()
+counter.n += 3
+assert(counter.n == 3)
+
+-- Read everywhere, from functions declared above or below it.
+fn limit() -> integer
+	return MAX_PLAYERS
+end
+assert(limit() == 8)
+
+-- A parameter, a loop variable or a `local` shadows a constant.
+fn shadowed(MAX_PLAYERS: integer) -> integer
+	MAX_PLAYERS = MAX_PLAYERS + 1
+	return MAX_PLAYERS
+end
+assert(shadowed(1) == 2)
+
+fn looped() -> integer
+	local total = 0
+	for ratio = 1, 3 do
+		total += ratio
+	end
+	return total
+end
+assert(looped() == 6)
+
+-- A `const` inside a function, captured by a closure.
+fn scaled(by: integer) -> fn(integer) -> integer
+	const factor = by * 2
+	return fn(n: integer) -> integer
+		return n * factor
+	end
+end
+assert(scaled(3)(5) == 30)
+
+-- A `const` in a block shadows an outer `local` until the block ends.
+fn blocks() -> integer
+	local n = 1
+	if true then
+		const n = 10
+		assert(n == 10)
+	end
+	n = n + 1
+	return n
+end
+assert(blocks() == 2)
+
+-- A constant function value.
+const square = fn(n: integer) -> integer
+	return n * n
+end
+assert(square(4) == 16)
+
+-- A recursive one sees its own name.
+const fact = fn(n: integer) -> integer
+	if n <= 1 then
+		return 1
+	end
+	return n * fact(n - 1)
+end
+assert(fact(5) == 120)
+
+println(GREETING, MAX_PLAYERS, ratio, #players, fact(5))

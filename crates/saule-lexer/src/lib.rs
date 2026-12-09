@@ -85,6 +85,7 @@ keywords! {
     "self" => Self_,
     "static" => Static,
     "local" => Local,
+    "const" => Const,
     "throw" => Throw,
     "try" => Try,
     "catch" => Catch,

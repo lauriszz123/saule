@@ -4,6 +4,72 @@ Newest first. Releases not listed here had no notes written for them; see
 [GitHub Releases](https://github.com/lauriszz123/saule/releases) and the commit
 history.
 
+## 26.36
+
+### Added
+
+- **`const`: names and fields that are never assigned again.** `const MAX:
+  integer = 8` takes its value where it is declared, and every later write
+  is a compile error, from a function declared above it, a closure that
+  captured it, or a `+=`. `export const` stays constant in every module
+  that imports it. A `const` field is set by its default or in its class's
+  own `init`; a `static const` only where it is declared. Only the binding
+  is fixed: a table behind a constant can still change. The editor marks
+  each write, hovers say `const`, and completion offers the keyword
+  ([#48](https://github.com/lauriszz123/saule/issues/48)).
+- **`saule upgrade` installs the newest release over the running saule.**
+  It runs the same installer as installing by hand, on the channel the
+  install was made from, and says so when there is nothing newer.
+  `--check` reports without installing (exit 1 when behind), `--channel`
+  moves to the other channel, and `--version 26.35` installs that release,
+  older ones included. A `saule` the installer did not put in
+  `~/.saule/bin`, such as a `cargo build`, is explained and replaced only
+  when the answer to "Overwrite it?" is yes, or with `--yes`.
+- **`SAULE_RESOLVE_ONLY=1`** makes `install.sh` and `install.ps1` print the
+  version they would install and stop, without downloading anything.
+- **`saule repl`, an interactive session.** Each line is checked and run
+  against one program that stays alive, so variables, functions, classes,
+  enums, interfaces, imports and coroutines carry over from line to line. A
+  line that fails keeps none of its own declarations and leaves the earlier
+  ones as they were. `saule repl <file>` loads a file first, `saule repl
+  <dir>` picks up its `saule.config`, and `:type`, `:env`, `:load` and
+  `:reset` inspect and change the session. At a terminal it has line
+  editing, Tab completion and history.
+- **Ctrl-C stops the line that is running** and keeps the session, wherever
+  the program is: a loop, a recursion, a callback, a coroutine. No `catch`
+  can take it. Pressed again while the program waits on the operating
+  system, in `Os.sleep` or a read, it ends the REPL.
+- **`self.super.name(...)` calls the parent's `name`** from an overriding
+  method, so an override can extend the method it replaces. It runs the
+  nearest ancestor's implementation on the same instance, through any
+  number of levels and across modules. `saule check` accepted the call
+  before, and the compiler then refused it.
+
+### Fixed
+
+- **The editor follows a top-level variable into the functions that read
+  it.** Go to definition, find references, highlights and hover lost a
+  module's `local`s and `const`s inside every function body, and completion
+  left out the ones declared further down the file. A bare `count` in a
+  method of the class that declares `static count` now navigates to that
+  field, and the names on a `from … import` line go to their declarations
+  and appear in their references.
+- **Completion offers what an import brings in:** an imported function or
+  variable by its bare name, the `ns` of `import path as ns`, and a module's
+  exported variables after `ns.` and in `from path import`.
+- **An interface with type parameters can be imported.** `implements
+  Box<integer>` refused an imported `Box<T>` as an interface declaring no
+  type parameters.
+- **A callback's failure in an imported module keeps its message.**
+  `Table.sort`'s "comparator failed" and a coroutine's `error()` said only
+  "runtime error in `lib.sau`" when the callback was declared in another
+  file.
+- **An uncaught `throw` in an imported module shows its line.** The report
+  read the `throw`'s position out of the file that was run, and printed
+  "Failed to read contents for label" in place of the code.
+- **A child process's unread output stops at 8 MiB exactly.** The last
+  read before the limit could carry it up to 8 KiB past.
+
 ## 26.35
 
 ### Added

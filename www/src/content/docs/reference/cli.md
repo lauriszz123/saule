@@ -66,6 +66,57 @@ Its imports resolve against the current directory, and diagnostics name it
 echo 'println("hi")' | saule run -
 ```
 
+## `saule repl`
+
+Start an interactive Saule session.
+
+```sh
+saule repl [TARGET]
+```
+
+| Argument | Description |
+|---|---|
+| `TARGET` | A project directory or a `.sau` file to preload. Defaults to the current directory. |
+
+| Invocation | What starts |
+|---|---|
+| `saule repl` | A session in the current directory, picking up `saule.config` if one is present |
+| `saule repl <dir>` | A session rooted at `<dir>`, picking up `<dir>/saule.config` if one is present |
+| `saule repl <file.sau>` | A session with `<file.sau>` loaded first, then the prompt |
+
+Every turn runs through the full pipeline — lex, parse, semantic analysis,
+type-checking, bytecode compilation and execution — against one persistent VM.
+Variables, functions, classes, enums, interfaces, type aliases, imports,
+coroutines and mutable tables stay live across turns; a syntax, type or runtime
+error leaves earlier bindings as they were. A turn that fails keeps none of its
+own declarations, but what it changed before failing — a table it filled, a
+variable it assigned — stays changed.
+
+When standard input is a terminal, the prompt supports line editing, multiline
+input (`> ` / `.. `), Tab completion (session bindings, prelude globals,
+keywords and `:commands`) and persistent history at `$SAULE_HOME/repl_history`
+(default `~/.saule/repl_history`). When standard input is a pipe or file, it
+reads plain lines with no banner or prompts.
+
+`Ctrl-C` while a turn runs stops it with an `interrupted` error and keeps the
+session, however long the turn would have gone on — a loop, a recursion, a
+callback, a coroutine; no `catch` can take it. A turn waiting on the operating
+system, in `Os.sleep` or a read from standard input, stops once the wait ends;
+a second `Ctrl-C` before then ends the REPL. At the prompt, `Ctrl-C` drops the
+line being typed.
+
+### Prompt commands
+
+| Command | What it does |
+|---|---|
+| `:help`, `:h`, `:?` | List REPL commands |
+| `:type <expr>`, `:t` | Print the inferred static type of an expression without executing it |
+| `:env` | List bindings defined in the current session |
+| `:load <file>`, `:l` | Execute a `.sau` file into the current session, as one turn |
+| `:reset` | Clear all session bindings and start fresh |
+| `:clear` | Clear the terminal screen |
+| `:quit`, `:q` | Exit the REPL (also `Ctrl-D`) |
+
 ## `saule check`
 
 Type-check a project or a source file without running it.
@@ -342,3 +393,38 @@ saule list [--global]
 | Option | Description |
 |---|---|
 | `--global` | Every package installed on this machine, whichever project asked for it |
+
+## `saule upgrade`
+
+Install the newest Saule release over the `saule` that is running.
+
+```sh
+saule upgrade [--check] [--channel stable|latest] [--version VERSION] [--yes]
+```
+
+| Option | Description |
+|---|---|
+| `--check` | Say whether a newer release is available and install nothing; exit 1 when there is one, 2 when it could not find out |
+| `--channel` | Upgrade on this channel, and remember it for next time. Defaults to the channel this install was made from |
+| `--version` | Install exactly this release, such as `26.34`, even when it is older |
+| `-y`, `--yes` | Overwrite a `saule` the installer did not put there without asking |
+
+It runs the same [installer](/saule/guides/installation/) as installing by hand
+does, so the archive is chosen and checked against the release's `SHA256SUMS`
+the same way, and both `saule` and `saule-lsp` are replaced. A `saule` that is
+already the newest release says so and installs nothing.
+
+The installer's own copy lives in `~/.saule/bin` (`SAULE_HOME/bin`), and that is
+the one upgraded without a question. A `saule` anywhere else, such as one built
+with `cargo build`, is explained first, and the command asks before overwriting
+it and the `saule-lsp` beside it. With no terminal to ask on, it overwrites only
+when given `--yes`.
+
+```sh
+saule upgrade --check            # installed 26.35, newest 26.36: exit 1
+saule upgrade                    # 26.35 → 26.36
+saule upgrade --version 26.35    # and back again
+```
+
+`saule upgrade` is new in 26.36. Earlier versions update by running the install
+command again.

@@ -1,10 +1,10 @@
 //! Command-line surface: the `clap` definitions and nothing else. Each
 //! subcommand's actual work lives in its own module ([`crate::run`],
-//! [`crate::fmt`], [`crate::init`], [`crate::project`]).
+//! [`crate::repl`], [`crate::fmt`], [`crate::init`], [`crate::project`]).
 
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 use crate::fmt::FmtArgs;
 
@@ -70,6 +70,7 @@ pub(crate) struct Cli {
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
     Run(RunArgs),
+    Repl(ReplArgs),
     Build(BuildArgs),
     Check(CheckArgs),
     Fmt(FmtArgs),
@@ -78,6 +79,7 @@ pub(crate) enum Command {
     Update(UpdateArgs),
     Remove(RemoveArgs),
     List(ListArgs),
+    Upgrade(UpgradeArgs),
     Disasm(DisasmArgs),
     Test(TestArgs),
 }
@@ -356,6 +358,41 @@ impl RunArgs {
     }
 }
 
+/// `saule repl [TARGET]`
+///
+/// Mirrors `run`'s and `check`'s target rules: a directory (or nothing)
+/// starts a session there and picks up `saule.config` if one is present;
+/// a `.sau` file loads that file into the session first and then drops
+/// into the prompt.
+#[derive(Debug, Args)]
+#[command(
+    about = "Start an interactive Saule REPL",
+    long_about = "\
+Start an interactive Saule session.
+
+  saule repl                 start in the current directory (uses saule.config if present)
+  saule repl <dir>           start rooted at <dir> (uses <dir>/saule.config if present)
+  saule repl <file.sau>      load <file.sau> into the session, then start the prompt
+
+Statements, declarations and expressions run incrementally in one VM:
+bindings, functions, classes, enums, imports and mutable state persist
+across turns, and errors roll back without disturbing prior bindings.
+
+Commands inside the prompt:
+  :help          list REPL commands
+  :type <expr>   show the inferred static type of an expression
+  :env           list bindings defined in the current session
+  :load <file>   execute a .sau file into the current session
+  :reset         clear all bindings and start a fresh session
+  :clear         clear the terminal screen
+  :quit          exit the REPL"
+)]
+pub(crate) struct ReplArgs {
+    /// Project directory or `.sau` file to preload. Defaults to the current directory.
+    #[arg(value_name = "TARGET", value_parser = path_arg)]
+    pub target: Option<PathBuf>,
+}
+
 /// `saule init <name>`
 #[derive(Debug, Args)]
 #[command(about = "Scaffold a new Saule project in ./<name>")]
@@ -479,4 +516,83 @@ pub(crate) struct ListArgs {
     /// Every package installed on this machine, whichever project asked for it.
     #[arg(long)]
     pub global: bool,
+}
+
+/// `saule upgrade [--check] [--channel C] [--version V] [--yes]`
+#[derive(Debug, Args)]
+#[command(
+    about = "Install the newest Saule over this one",
+    long_about = "\
+Install the newest Saule release over the saule that is running.
+
+  saule upgrade                  the newest release on this install's channel
+  saule upgrade --check          say whether there is one, install nothing
+  saule upgrade --channel latest move to the other channel and upgrade
+  saule upgrade --version 26.34  that release exactly, older ones included
+
+This runs the same installer as `curl -fsSL .../install.sh | sh` (install.ps1
+on Windows), which picks the archive for this machine, checks it against the
+release's SHA256SUMS, and replaces both `saule` and `saule-lsp`. A saule that
+is already the newest says so and installs nothing.
+
+The installer puts saule in SAULE_HOME/bin (~/.saule/bin by default). A saule
+anywhere else, such as a `cargo build`, is not replaced without asking: the
+command says where it is and asks before overwriting it. `--yes` answers for
+a script.
+
+`--check` exits 1 when a newer release is available, and 2 when it could not
+find out."
+)]
+pub(crate) struct UpgradeArgs {
+    /// Say whether a newer release is available, and install nothing.
+    #[arg(long)]
+    pub check: bool,
+
+    /// The channel to upgrade on, remembered for next time. Defaults to the
+    /// one this install was made from.
+    #[arg(long, value_enum, value_name = "CHANNEL")]
+    pub channel: Option<Channel>,
+
+    /// Install exactly this release, such as 26.34, even if it is older.
+    #[arg(long, value_name = "VERSION", value_parser = version_arg, conflicts_with = "channel")]
+    pub version: Option<String>,
+
+    /// Overwrite a saule the installer did not put there without asking.
+    #[arg(long, short = 'y')]
+    pub yes: bool,
+}
+
+/// Which releases `saule upgrade` follows. The installer defines both: see
+/// "Which channel?" in `www/public/install.sh`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum Channel {
+    /// The newest release marked stable.
+    Stable,
+    /// The newest release of any kind.
+    Latest,
+}
+
+impl Channel {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Channel::Stable => "stable",
+            Channel::Latest => "latest",
+        }
+    }
+}
+
+/// A release number as the installer takes it: `26.34`, with or without a
+/// leading `v`.
+fn version_arg(raw: &str) -> Result<String, String> {
+    let v = raw.trim().trim_start_matches('v');
+    let mut parts = v.split('.');
+    let numeric =
+        |p: Option<&str>| p.is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    if numeric(parts.next()) && numeric(parts.next()) && parts.next().is_none() {
+        Ok(v.to_string())
+    } else {
+        Err(format!(
+            "`{raw}` is not a Saule release number; they look like 26.34"
+        ))
+    }
 }

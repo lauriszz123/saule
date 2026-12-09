@@ -1,0 +1,5 @@
+-- A `const` cannot be assigned after it is declared.
+-- A compile error, from the name resolver: cannot assign to constant `MAX`.
+
+const MAX: integer = 8
+MAX = 9

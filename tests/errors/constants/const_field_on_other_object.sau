@@ -1,0 +1,15 @@
+-- `init` sets its own object's `const` field, not another one's.
+-- A compile error: cannot assign to constant field `Node.depth`, assigned on
+-- another object.
+
+class Node
+	const depth: integer = 0
+
+	fn init(parent: Node?)
+		if parent != nil then
+			parent.depth = 1
+		end
+	end
+end
+
+Node(nil)

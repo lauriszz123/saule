@@ -55,9 +55,13 @@ impl<'a> Printer<'a> {
             // rather than inventive if it ever isn't.
             Stmt::Error => {}
             Stmt::Local {
-                name, ty, value, ..
+                name,
+                ty,
+                value,
+                is_const,
+                ..
             } => {
-                self.write("local ");
+                self.write(if *is_const { "const " } else { "local " });
                 self.write(name);
                 if let Some(t) = ty {
                     self.write(": ");

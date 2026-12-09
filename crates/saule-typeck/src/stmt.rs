@@ -4,6 +4,7 @@
 //! sub-block.
 
 mod assign;
+mod constants;
 mod decls;
 
 pub(crate) use assign::*;
@@ -296,6 +297,7 @@ pub(super) fn check_stmt(
         Stmt::AssignMulti { targets, values } => {
             for t in targets {
                 check_expr(t, scope, errors);
+                constants::check_const_field_write(t, scope, errors);
             }
             for v in values {
                 check_expr(v, scope, errors);
@@ -804,6 +806,7 @@ fn check_write_to_target(
     // it blows up at runtime.
     if let Expr::Member { obj, name } = &target.value {
         check_member_assign_receiver(obj, name, target.span.clone(), scope, errors);
+        constants::check_const_field_write(target, scope, errors);
         // …and enforce the field's *declared type*. Only the receiver
         // was validated before, so `self.label = 42` on a
         // `label: string` field went through unchecked.

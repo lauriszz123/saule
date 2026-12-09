@@ -237,6 +237,9 @@ impl Compiler<'_> {
     /// followed by a `SETMOD` into the importer's — two indices into one
     /// vector, no new opcode and no name lookup.
     pub fn mod_slot(&self, slot: u16, span: &Range<usize>) -> Result<u16, CompileError> {
+        if let Some(&global) = self.slot_overrides.get(&slot) {
+            return Ok(global);
+        }
         u16::try_from(self.module_slot_base + slot as usize).map_err(|_| {
             // `Bx` is 16 bits. A program with more than 65 536 top-level
             // bindings across all its modules is refused rather than

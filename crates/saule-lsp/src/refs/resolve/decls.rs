@@ -150,11 +150,22 @@ impl<'a> ResolveCx<'a> {
                 self.record(name_span.clone(), Symbol::TypeAlias(name.clone()));
                 self.record_type_names_in(ty, ty_span);
             }
-            Decl::Import { path, quoted, .. } => {
+            Decl::Import {
+                names,
+                path,
+                quoted,
+                ..
+            } => {
                 // Find the path inside the import statement — quoted between
                 // the matching quotes, bare at the end of the declaration.
                 if let Some(span) = locate_import_path(self.source, &d.span, path, *quoted) {
                     self.record(span, Symbol::ImportPath(path.clone()));
+                }
+                // `Shape` in `from "shapes" import Shape` is the class.
+                for (span, symbol) in
+                    crate::refs::module_scope::import_list_names(self.source, &d.span, names)
+                {
+                    self.record(span, symbol);
                 }
             }
         }

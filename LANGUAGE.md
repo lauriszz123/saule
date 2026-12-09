@@ -29,7 +29,6 @@ page per section, at
   `grammar/saule.tmLanguage.json`.
 -->
 
-
 ---
 
 ## Table of Contents
@@ -59,18 +58,18 @@ page per section, at
 
 Saule has 10 primitive types, inherited from Lua's type system but statically declared. Lua's single `number` type is split into two distinct types in Saule, and Lua's single `string` type is likewise split into text and bytes:
 
-| Type | Description |
-|---|---|
-| `integer` | Whole numbers, no decimal component. 64-bit signed; [overflow wraps](#integer-overflow) |
-| `float` | Decimal numbers, 64-bit precision |
-| `byte` | An `integer` restricted to `0..=255`. Widens to `integer` for free; narrowing needs a checked [`as byte`](#the-byte-type) |
-| `string` | Immutable text, always valid UTF-8. Measured and indexed in **codepoints** |
-| `bytes` | Immutable buffer of arbitrary bytes, no encoding promised. Measured and indexed in **bytes** — see [`bytes` vs `string`](#bytes-vs-string) |
-| `boolean` | `true` or `false` |
-| `nil` | Absence of value |
-| `fn(A, B) -> R` | First-class function values, typed by [signature](#function-types) |
-| `table<T>` | The only data structure, typed generically. Also written `T[]` — see [Array Suffixes](#array-suffixes) |
-| `any` | A value of unknown type. Anything may be assigned **to** an `any`; getting a value back **out** requires a checked [`as` cast](#escaping-any-with-as) |
+| Type            | Description                                                                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `integer`       | Whole numbers, no decimal component. 64-bit signed; [overflow wraps](#integer-overflow)                                                               |
+| `float`         | Decimal numbers, 64-bit precision                                                                                                                     |
+| `byte`          | An `integer` restricted to `0..=255`. Widens to `integer` for free; narrowing needs a checked [`as byte`](#the-byte-type)                             |
+| `string`        | Immutable text, always valid UTF-8. Measured and indexed in **codepoints**                                                                            |
+| `bytes`         | Immutable buffer of arbitrary bytes, no encoding promised. Measured and indexed in **bytes** — see [`bytes` vs `string`](#bytes-vs-string)            |
+| `boolean`       | `true` or `false`                                                                                                                                     |
+| `nil`           | Absence of value                                                                                                                                      |
+| `fn(A, B) -> R` | First-class function values, typed by [signature](#function-types)                                                                                    |
+| `table<T>`      | The only data structure, typed generically. Also written `T[]` — see [Array Suffixes](#array-suffixes)                                                |
+| `any`           | A value of unknown type. Anything may be assigned **to** an `any`; getting a value back **out** requires a checked [`as` cast](#escaping-any-with-as) |
 
 Parameters and fields must declare their type; on a local or a return type the annotation is optional and inferred from what was written. A variable cannot be `nil` unless its type is marked nullable with `?`.
 
@@ -98,7 +97,7 @@ Saule never auto-promotes — the checker catches this at compile time, so a hid
 ### Float Literals
 
 Because the two types never mix implicitly, a whole number that belongs in a
-`float` has to *say* it is one. There are three ways to write it:
+`float` has to _say_ it is one. There are three ways to write it:
 
 ```luau
 local ratio: float = 0.75
@@ -136,7 +135,7 @@ local half: float = .5e2          -- 50.0, leading dot and exponent together
 
 An exponent always makes a **float**, with or without a fractional part in the
 mantissa. `1e9` is `1000000000.0`, not the `integer` `1000000000` — the
-notation is for real numbers, and letting the *value* decide the type would
+notation is for real numbers, and letting the _value_ decide the type would
 mean `1e9` and `1.0e9` were different types. Lua 5.3 draws the line in the
 same place, as Saule already does for `/` and `^`.
 
@@ -179,16 +178,16 @@ local possessive: string = "it's fine"
 These escapes are recognised, and both quote escapes work in either style, so
 moving a literal between them never invalidates one:
 
-| Escape | Meaning |
-|---|---|
-| `\n` | Newline |
-| `\t` | Tab |
-| `\r` | Carriage return |
-| `\0` | NUL |
-| `\\` | Backslash |
-| `\"` | Double quote |
-| `\'` | Single quote |
-| `\xHH` | The codepoint with that two-digit hex value: `\x41` is `A` |
+| Escape    | Meaning                                                               |
+| --------- | --------------------------------------------------------------------- |
+| `\n`      | Newline                                                               |
+| `\t`      | Tab                                                                   |
+| `\r`      | Carriage return                                                       |
+| `\0`      | NUL                                                                   |
+| `\\`      | Backslash                                                             |
+| `\"`      | Double quote                                                          |
+| `\'`      | Single quote                                                          |
+| `\xHH`    | The codepoint with that two-digit hex value: `\x41` is `A`            |
 | `\u{...}` | The codepoint with that one-to-six-digit hex value: `\u{1F600}` is 😀 |
 
 Anything else after a backslash is a lex error. A literal newline inside a
@@ -267,14 +266,14 @@ local bad: integer = 2 ^ -1         -- ERROR: negative exponent on integers
 
 Six operators work on the bits of an `integer`, spelled as in Lua 5.3:
 
-| Operator | Meaning |
-|---|---|
-| `a & b` | and |
-| `a \| b` | or |
-| `a ~ b` | xor |
-| `~a` | complement (one's complement) |
-| `a << b` | left shift |
-| `a >> b` | right shift |
+| Operator | Meaning                       |
+| -------- | ----------------------------- |
+| `a & b`  | and                           |
+| `a \| b` | or                            |
+| `a ~ b`  | xor                           |
+| `~a`     | complement (one's complement) |
+| `a << b` | left shift                    |
+| `a >> b` | right shift                   |
 
 `~` carries xor because `^` is already exponentiation — the same trade Lua 5.3 made. It is unary complement in prefix position and binary xor in infix position, told apart by where it appears, exactly as `-` already is.
 
@@ -295,7 +294,7 @@ local bad: integer = f & 1               -- ERROR: `&` expects `integer`
 local ok: integer = (f as integer) & 1   -- 0
 ```
 
-**Shifts fill with zeros in both directions**, which is Lua's rule and means `>>` is a *logical* shift, not an arithmetic one — the sign bit is not replicated. A negative shift count shifts the other way, and shifting by 64 or more shifts every bit out:
+**Shifts fill with zeros in both directions**, which is Lua's rule and means `>>` is a _logical_ shift, not an arithmetic one — the sign bit is not replicated. A negative shift count shifts the other way, and shifting by 64 or more shifts every bit out:
 
 ```luau
 local logical: integer = -1 >> 63        -- 1, not -1
@@ -363,7 +362,7 @@ class TextField
 end
 ```
 
-The payoff is that anonymous functions assigned into such a slot are checked against it — arity, parameter types, and return type — instead of being accepted on the grounds that they are *some* function:
+The payoff is that anonymous functions assigned into such a slot are checked against it — arity, parameter types, and return type — instead of being accepted on the grounds that they are _some_ function:
 
 ```luau
 class TextField
@@ -426,7 +425,7 @@ local time: Seconds = distance      -- fine: both are `float`
 local plain: float = time
 ```
 
-That is the difference from a class. To make `Metres` and `Seconds` *refuse* each other, wrap the value in a class; an alias only names.
+That is the difference from a class. To make `Metres` and `Seconds` _refuse_ each other, wrap the value in a class; an alias only names.
 
 An alias can stand anywhere a type can: an annotation, a parameter, a field, a result, between `<` and `>`, after `as` and `is`, in a `catch`.
 
@@ -492,7 +491,7 @@ end
 Bus().on("tap", greet)
 ```
 
-An alias is written out *in the module that declares it*. `Bus.on` takes a `Handler`, a name only `events.sau` knows; `main.sau` is checked against what it stands for, and may have a `Handler` of its own that means something else.
+An alias is written out _in the module that declares it_. `Bus.on` takes a `Handler`, a name only `events.sau` knows; `main.sau` is checked against what it stands for, and may have a `Handler` of its own that means something else.
 
 The rules, briefly:
 
@@ -516,21 +515,21 @@ local precise: float = (health as float) - dmg      -- health promoted to 100.0
 
 The pairs `as` converts, and nothing else:
 
-| Cast | Result | Rule |
-| --- | --- | --- |
-| `float as integer` | `integer` | truncates toward zero, no rounding |
-| `integer as float` | `float` | always safe, no precision loss |
-| `integer` / `float` / `byte` / `boolean` `as string` | `string` | the text `tostring` gives |
-| `string as integer` / `as float` | `integer?` / `float?` | parses; `nil` when the text is not a number |
-| `integer` / `float` `as byte` | `byte?` | range-checks `0..=255`; `nil` outside it, never a wrap or a clamp. A `float` truncates first |
-| `byte as integer` / `as float` | `integer` / `float` | always safe — a `byte` already is an `integer` |
+| Cast                                                 | Result                | Rule                                                                                         |
+| ---------------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------- |
+| `float as integer`                                   | `integer`             | truncates toward zero, no rounding                                                           |
+| `integer as float`                                   | `float`               | always safe, no precision loss                                                               |
+| `integer` / `float` / `byte` / `boolean` `as string` | `string`              | the text `tostring` gives                                                                    |
+| `string as integer` / `as float`                     | `integer?` / `float?` | parses; `nil` when the text is not a number                                                  |
+| `integer` / `float` `as byte`                        | `byte?`               | range-checks `0..=255`; `nil` outside it, never a wrap or a clamp. A `float` truncates first |
+| `byte as integer` / `as float`                       | `integer` / `float`   | always safe — a `byte` already is an `integer`                                               |
 
 Two rules keep a cast from ever being decoration:
 
 - **A cast to the type the value already has is an error**, not a no-op.
   `n as integer` on an `integer` does nothing, so the compiler says so.
 - **A pair not in the table is an error too.** There is no `integer as
-  boolean`: which of `0` and `""` counts as false is a convention, not a
+boolean`: which of `0` and `""` counts as false is a convention, not a
   fact, so the language requires the one that is meant to be written out.
 
 A cast off a nullable value converts the payload and passes `nil` through,
@@ -540,7 +539,7 @@ so `maybeFloat as integer` is `integer?` — nil in, nil out.
 
 The same keyword does a second job, and which one it is depends on what is
 on the left. On a value whose type is known it converts, as above. On an
-`any` there is nothing to convert *from*, so it **tests** instead.
+`any` there is nothing to convert _from_, so it **tests** instead.
 
 `any` is the one type the checker cannot see through, so it is the one type
 that needs a way out. `x as T` there is a **checked** cast: it tests the
@@ -663,17 +662,17 @@ end
 
 What can stand after `is`:
 
-| Test | True when |
-| --- | --- |
-| `v is integer`, `float`, `string`, `boolean`, `bytes` | the value is exactly that; `1` is not a `float` and `"1"` is not an `integer` |
-| `v is table` | it is any table |
-| `v is table<T>`, `table<K, V>` | every entry fits — checked **elementwise**, so it is O(n); an empty table fits any |
-| `v is SomeClass` | it is an instance of that class or of a subclass |
-| `v is SomeInterface` | its class, or one above it, implements the interface |
-| `v is SomeEnum` | it is a variant of that enum |
-| `v is fn(A) -> R` | it can be called; the signature is the checker's to hold and is not recorded on the value |
-| `v is T?` | it is a `T`, or nil |
-| `v is any` | always |
+| Test                                                  | True when                                                                                 |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `v is integer`, `float`, `string`, `boolean`, `bytes` | the value is exactly that; `1` is not a `float` and `"1"` is not an `integer`             |
+| `v is table`                                          | it is any table                                                                           |
+| `v is table<T>`, `table<K, V>`                        | every entry fits — checked **elementwise**, so it is O(n); an empty table fits any        |
+| `v is SomeClass`                                      | it is an instance of that class or of a subclass                                          |
+| `v is SomeInterface`                                  | its class, or one above it, implements the interface                                      |
+| `v is SomeEnum`                                       | it is a variant of that enum                                                              |
+| `v is fn(A) -> R`                                     | it can be called; the signature is the checker's to hold and is not recorded on the value |
+| `v is T?`                                             | it is a `T`, or nil                                                                       |
+| `v is any`                                            | always                                                                                    |
 
 And what cannot:
 
@@ -683,7 +682,7 @@ And what cannot:
 
 `is` sits with the comparisons: looser than arithmetic, `..` and `??`, tighter than `==`, `and` and `or`. So `a + b is integer` tests the sum, and `v is string and #v > 0` is two conditions — the second already sees `v` as a string.
 
-For the *name* of a value's type as text — in a message, or to ask whether two values are the same kind of thing — there is [`typeof(v)`](./DOCS.md#prelude-always-in-scope).
+For the _name_ of a value's type as text — in a message, or to ask whether two values are the same kind of thing — there is [`typeof(v)`](./DOCS.md#prelude-always-in-scope).
 
 ### `bytes` vs `string`
 
@@ -759,7 +758,7 @@ and then has to fit.
 
 A literal needs no cast because its range is visible where it is written, so
 `local b: byte = 200` is fine and `local b: byte = 300` is a compile error at
-the literal. A *computed* integer always needs the cast: nothing at the type
+the literal. A _computed_ integer always needs the cast: nothing at the type
 level can know what it holds.
 
 **Arithmetic widens to `integer`.** `200 + 100` is 300, which is not a byte, so
@@ -856,6 +855,44 @@ There is no implicit-global form. Assigning to a name that was never declared is
 ```luau
 apName = "MyGame"            -- ERROR: cannot assign to undeclared variable
 ```
+
+### Constants
+
+`const` declares a name that is never assigned again. It takes its value where it is declared, and every later write is a compile error, wherever it is written: a function declared above it, a closure that captured it, a `+=`:
+
+```luau
+const MAX_PLAYERS: integer = 8
+const GREETING = "hello"            -- inferred string
+
+MAX_PLAYERS = 9                     -- ERROR: cannot assign to constant `MAX_PLAYERS`
+GREETING ..= "!"                    -- ERROR: the same
+const LIMIT: integer                -- ERROR: constant `LIMIT` has no value
+```
+
+Only the binding is fixed, not the value it holds — a table or an instance behind a constant can still change, as with `const` in JavaScript or `final` in Java:
+
+```luau
+const players: table<string> = {}
+Table.insert(players, "ana")        -- ok: the table changes, the name does not
+players = {}                        -- ERROR
+```
+
+A constant is scoped like a `local`, so a `local`, a parameter or a loop variable of the same name in an inner scope is a new binding that shadows it. At the top of a file, where each name is one module slot, a constant's name cannot be declared a second time. `export const` publishes one, and it stays constant in every module that imports it:
+
+```luau
+-- limits.sau
+export const MAX: integer = 8
+```
+
+```luau
+-- main.sau
+from "limits" import MAX
+MAX = 0                             -- ERROR: cannot assign to constant `MAX`
+```
+
+Each `const` declares one name; `const a, b = 1, 2` is two lines. Fields can be constant too — see [Constant Fields](#constant-fields).
+
+In the REPL, a constant stays constant in every later turn; declaring the name again in a later turn replaces it, as it replaces any earlier declaration there.
 
 ### Inferred Type
 
@@ -986,7 +1023,7 @@ receiver runs a single time — `queue[next()] += 1` calls `next()` once, not
 twice.
 
 Typing follows `target = target op value` exactly: the operator's own operand
-rules apply, and the *result* has to fit the target's declared type. Both of
+rules apply, and the _result_ has to fit the target's declared type. Both of
 these are compile errors:
 
 ```luau
@@ -1037,11 +1074,11 @@ Tables are Saule's only data structure — same model as Lua. A single table hol
 
 A table type is written in one of two forms:
 
-| Form | Meaning |
-|---|---|
-| `table<V>` | Array: integer keys, `V` values |
+| Form          | Meaning                                           |
+| ------------- | ------------------------------------------------- |
+| `table<V>`    | Array: integer keys, `V` values                   |
 | `table<K, V>` | Map: `K` keys (`integer` or `string`), `V` values |
-| `table` | Any table — element types unknown |
+| `table`       | Any table — element types unknown                 |
 
 `table<V>` and `table<integer, V>` are the **same type**; the array form just
 leaves the implicit integer key unwritten.
@@ -1071,15 +1108,15 @@ spellings, so they are mutually assignable, and all three print as
 
 Each suffix wraps the type once, so they stack:
 
-| Written | Means |
-|---|---|
-| `T[]` | `table<integer, T>` |
-| `T[][]` | `table<integer, table<integer, T>>` |
-| `T[,]` | `table<integer, table<integer, T>>` — a comma is another dimension |
-| `T[,,]` | three levels, the same as `T[][][]` |
+| Written | Means                                                              |
+| ------- | ------------------------------------------------------------------ |
+| `T[]`   | `table<integer, T>`                                                |
+| `T[][]` | `table<integer, table<integer, T>>`                                |
+| `T[,]`  | `table<integer, table<integer, T>>` — a comma is another dimension |
+| `T[,,]` | three levels, the same as `T[][][]`                                |
 
 `T[,]` and `T[][]` are the same type. Saule's tables nest rather than being
-rectangular, so there is nothing for a comma to mean *other* than another
+rectangular, so there is nothing for a comma to mean _other_ than another
 level, and no dimension is checked: a `T[,]` can hold rows of different
 lengths.
 
@@ -1168,7 +1205,7 @@ local byId: table<integer, string> = { [1 + 1]: "two", [3]: "three" }
 ```
 
 The brackets are what distinguishes the two meanings: a bare `name:` is sugar
-for the string key `"name"`, so a key that should be *computed* has to say so —
+for the string key `"name"`, so a key that should be _computed_ has to say so —
 `{ field: "Ada" }` keys by the text `"field"`, `{ [field]: "Ada" }` by what
 `field` holds. `["name"]` and `name:` are the same key written two ways, and a
 computed key is checked against the table's declared key type exactly as
@@ -1223,16 +1260,16 @@ where it would have come in, not wherever it happened to be used later.
 
 A read answers `nil` instead, with no error, wherever a `nil` is an answer:
 
-| Written | Meaning |
-|---|---|
-| `t[k] ?? d` | The element, or `d` when it is not there |
-| `t[k] == nil`, `t[k] != nil` | Whether it is there |
-| `t[k]!` | The element; a missing one is the force-unwrap error |
-| `t[k]?.name`, `t?[k]` | Safe access through it |
-| `if seen[k] then`, `not seen[k]` | A condition: `nil` counts as `false` |
-| `local v: V? = t[k]` | Kept as a `nil` in a nullable local, field, parameter or return value |
-| `match t[k] case nil then …` | A `match` with an arm for `nil` |
-| `println(t[k])` | Passed to a parameter of type `any`, which takes whatever it is handed |
+| Written                          | Meaning                                                                |
+| -------------------------------- | ---------------------------------------------------------------------- |
+| `t[k] ?? d`                      | The element, or `d` when it is not there                               |
+| `t[k] == nil`, `t[k] != nil`     | Whether it is there                                                    |
+| `t[k]!`                          | The element; a missing one is the force-unwrap error                   |
+| `t[k]?.name`, `t?[k]`            | Safe access through it                                                 |
+| `if seen[k] then`, `not seen[k]` | A condition: `nil` counts as `false`                                   |
+| `local v: V? = t[k]`             | Kept as a `nil` in a nullable local, field, parameter or return value  |
+| `match t[k] case nil then …`     | A `match` with an arm for `nil`                                        |
+| `println(t[k])`                  | Passed to a parameter of type `any`, which takes whatever it is handed |
 
 ```luau
 local ages: table<string, integer> = { alice: 30 }
@@ -1435,13 +1472,13 @@ fn onlyInts<T>(items: table<T>) -> table<integer>
 end
 ```
 
-Two type parameters are independent for the same reason: nothing proves a `T` is a `U`. That holds across functions too — a `T` declared by the function being *called* is not the `T` declared by the one being written, however alike they read.
+Two type parameters are independent for the same reason: nothing proves a `T` is a `U`. That holds across functions too — a `T` declared by the function being _called_ is not the `T` declared by the one being written, however alike they read.
 
 Classes, interfaces and enums take type parameters the same way — see [Generic Classes](#generic-classes), [Generic Interfaces](#generic-interfaces) and [Generic Enums](#generic-enums).
 
 ### Bounds
 
-A bare `<T>` says only "some type the caller picks", so there is nothing a body can *do* with a `T` but move it around. A **bound** says what the parameter has:
+A bare `<T>` says only "some type the caller picks", so there is nothing a body can _do_ with a `T` but move it around. A **bound** says what the parameter has:
 
 ```luau
 interface Named
@@ -1510,7 +1547,7 @@ local people: Registry<Person> = Registry<Person>()   -- ok: `Person` is `Named`
 local wrong: Registry<integer> = Registry<integer>()  -- ERROR: `integer` does not satisfy `Named`
 ```
 
-Two rules worth knowing. A parameter may be handed to another bounded parameter when its own bound implies the target's — all the caller knows about a `T` is its bound, so that is what has to be enough. And a bound is still *rigid*: `<T: Named>` does not make a `T` interchangeable with `Named`, it makes a `T` usable as one.
+Two rules worth knowing. A parameter may be handed to another bounded parameter when its own bound implies the target's — all the caller knows about a `T` is its bound, so that is what has to be enough. And a bound is still _rigid_: `<T: Named>` does not make a `T` interchangeable with `Named`, it makes a `T` usable as one.
 
 ### Piping with `when(...):`
 
@@ -1568,6 +1605,7 @@ local err = when(5):to_str():square()   -- ERROR: stage `square` expects `intege
 ```
 
 Rules:
+
 - The chain needs **at least one** `:stage()` after `when(...)` — a bare `when(x)` is a parse error so the keyword's purpose stays unambiguous.
 - Stage targets are resolved as **free functions** in scope (locals, module variables, top-level `fn`). Class methods and lambdas aren't pipeable today.
 - The piped value always becomes argument `#1`; declared defaults and the variadic tail still apply to the remaining parameters as usual.
@@ -1832,10 +1870,10 @@ menuItem("Open") do         -- block fills `onSelected`; `enabled` defaults
 end
 ```
 
-Only *free* slots are candidates. If something else already filled the callback
+Only _free_ slots are candidates. If something else already filled the callback
 parameter, the block falls through to the last parameter and the result is the type
 error that was asked for rather than a silently misplaced argument — which is also
-how supplying the callback *and* a trailing block reads as a duplicate-argument
+how supplying the callback _and_ a trailing block reads as a duplicate-argument
 error:
 
 ```luau
@@ -1982,6 +2020,7 @@ end
 ### Instantiation
 
 Call the class as if it were a function:
+
 ```luau
 class Player
     name: string = ""
@@ -2033,13 +2072,13 @@ end
 
 ### Access Modifiers
 
-| Syntax | Access |
-|---|---|
-| `name: string` | public field |
-| `local name: string` | private field |
-| `fn method()` | public method |
-| `local fn method()` | private method |
-| `static field: T = value` | class-level, shared, public |
+| Syntax                          | Access                       |
+| ------------------------------- | ---------------------------- |
+| `name: string`                  | public field                 |
+| `local name: string`            | private field                |
+| `fn method()`                   | public method                |
+| `local fn method()`             | private method               |
+| `static field: T = value`       | class-level, shared, public  |
 | `static local field: T = value` | class-level, shared, private |
 
 ### Field Initialization
@@ -2077,6 +2116,33 @@ class Board
     static local totals: table<integer>         -- ERROR: never initialized
 end
 ```
+
+### Constant Fields
+
+A field declared `const` is set by its default or by `self.field = ...` in its own class's `init`, and never after. `init` may set it on any path, and more than once; everywhere else a write is a compile error:
+
+```luau
+class Player
+    const id: integer
+    const tags: table<string> = {}
+    static const maxHealth: integer = 100
+
+    fn init(id: integer)
+        self.id = id                -- ok: in `init`
+    end
+
+    fn rename(id: integer)
+        self.id = id                -- ERROR: cannot assign to constant field `Player.id`
+        Table.insert(self.tags, "renamed")  -- ok: only the field is constant
+    end
+end
+
+local p = Player(1)
+p.id = 2                            -- ERROR
+Player.maxHealth = 50               -- ERROR: cannot assign to static constant
+```
+
+`const` combines with `static` and `local` in any order. A `static const` has no `init` to set it, so its value is in its declaration. Inside `init` the one write allowed is to `self`'s own field, directly — not from a lambda written there, which can run after the object is built, not on another object of the class, and not from a subclass's `init`, which runs after its parent's has set the field. A subclass may redeclare an inherited `const` field with a new default, but only as `const`: a redeclared field is the same field.
 
 ### Static Members
 
@@ -2188,6 +2254,7 @@ end
 ```
 
 Rules:
+
 - A class can only extend **one** parent
 - Private members from the parent are **not accessible** in the child
 - Public and static members are inherited
@@ -2201,7 +2268,7 @@ cannot know which one it will get. The checker enforces:
 - **Same parameter count and types.** Widening or renaming the shape of the
   call is a compile error.
 - **A return type the parent's callers accept.** Narrowing is fine — an
-  override may return a *subclass* of what the parent declared. Returning
+  override may return a _subclass_ of what the parent declared. Returning
   something unrelated is a compile error.
 - **Instance stays instance, static stays static.**
 
@@ -2222,6 +2289,10 @@ end
 `fn init` is exempt — constructors aren't dispatched through a parent
 reference, so a subclass constructor may take whatever parameters it needs
 and forward what the parent wants via `self.super(...)`.
+
+Inside an instance method, use `self.super.method(...)` to call the nearest
+ancestor's implementation of `method` on the same instance. This bypasses the
+current override. Private ancestor methods are not accessible this way.
 
 If a method wasn't meant to override anything, give it a different name.
 
@@ -2596,34 +2667,34 @@ The loop also accepts raw step closures and plain `table` values directly — `I
 
 `Iterable` isn't the only built-in contract. A family of `Op*` interfaces lets a class define what the operators mean for its own instances — Saule's answer to Lua's `__add`, `__sub`, `__concat`, … metamethods, with one interface per operator so a class opts into exactly what it can support.
 
-| Interface | Operator | Method |
-|---|---|---|
-| `OpAdd<T, R>` | `a + b` | `fn add(other: T) -> R` |
-| `OpSub<T, R>` | `a - b` | `fn sub(other: T) -> R` |
-| `OpMul<T, R>` | `a * b` | `fn mul(other: T) -> R` |
-| `OpDiv<T, R>` | `a / b` | `fn div(other: T) -> R` |
-| `OpMod<T, R>` | `a % b` | `fn mod(other: T) -> R` |
-| `OpPow<T, R>` | `a ^ b` | `fn pow(other: T) -> R` |
-| `OpBAnd<T, R>` | `a & b` | `fn band(other: T) -> R` |
-| `OpBOr<T, R>` | `a \| b` | `fn bor(other: T) -> R` |
-| `OpBXor<T, R>` | `a ~ b` | `fn bxor(other: T) -> R` |
-| `OpShl<T, R>` | `a << b` | `fn shl(other: T) -> R` |
-| `OpShr<T, R>` | `a >> b` | `fn shr(other: T) -> R` |
-| `OpNeg<R>` | `-a` | `fn neg() -> R` |
-| `OpBNot<R>` | `~a` | `fn bnot() -> R` |
-| `OpLen` | `#a` | `fn len() -> integer` |
-| `OpConcat<T, R>` | `a .. b` | `fn concat(other: T) -> R` |
-| `OpEq<T>` | `a == b`, `a != b` | `fn equals(other: T) -> boolean` |
-| `OpCompare<T>` | `<`, `<=`, `>`, `>=` | `fn compare(other: T) -> integer` |
-| `OpToString` | `tostring(a)`, `print(a)` | `fn toString() -> string` |
+| Interface        | Operator                  | Method                            |
+| ---------------- | ------------------------- | --------------------------------- |
+| `OpAdd<T, R>`    | `a + b`                   | `fn add(other: T) -> R`           |
+| `OpSub<T, R>`    | `a - b`                   | `fn sub(other: T) -> R`           |
+| `OpMul<T, R>`    | `a * b`                   | `fn mul(other: T) -> R`           |
+| `OpDiv<T, R>`    | `a / b`                   | `fn div(other: T) -> R`           |
+| `OpMod<T, R>`    | `a % b`                   | `fn mod(other: T) -> R`           |
+| `OpPow<T, R>`    | `a ^ b`                   | `fn pow(other: T) -> R`           |
+| `OpBAnd<T, R>`   | `a & b`                   | `fn band(other: T) -> R`          |
+| `OpBOr<T, R>`    | `a \| b`                  | `fn bor(other: T) -> R`           |
+| `OpBXor<T, R>`   | `a ~ b`                   | `fn bxor(other: T) -> R`          |
+| `OpShl<T, R>`    | `a << b`                  | `fn shl(other: T) -> R`           |
+| `OpShr<T, R>`    | `a >> b`                  | `fn shr(other: T) -> R`           |
+| `OpNeg<R>`       | `-a`                      | `fn neg() -> R`                   |
+| `OpBNot<R>`      | `~a`                      | `fn bnot() -> R`                  |
+| `OpLen`          | `#a`                      | `fn len() -> integer`             |
+| `OpConcat<T, R>` | `a .. b`                  | `fn concat(other: T) -> R`        |
+| `OpEq<T>`        | `a == b`, `a != b`        | `fn equals(other: T) -> boolean`  |
+| `OpCompare<T>`   | `<`, `<=`, `>`, `>=`      | `fn compare(other: T) -> integer` |
+| `OpToString`     | `tostring(a)`, `print(a)` | `fn toString() -> string`         |
 
 Four more are **behaviour** contracts rather than operators — no symbol triggers them:
 
-| Interface | Fires on | Method |
-|---|---|---|
-| `OpIndex<K, V>` | `a[k]` | `fn index(key: K) -> V` |
-| `OpNewIndex<K, V>` | `a[k] = v` | `fn newIndex(key: K, value: V) -> nil` |
-| `Assignable<T>` | `local a: C = t` | `static fn of(value: T) -> C` |
+| Interface          | Fires on         | Method                                 |
+| ------------------ | ---------------- | -------------------------------------- |
+| `OpIndex<K, V>`    | `a[k]`           | `fn index(key: K) -> V`                |
+| `OpNewIndex<K, V>` | `a[k] = v`       | `fn newIndex(key: K, value: V) -> nil` |
+| `Assignable<T>`    | `local a: C = t` | `static fn of(value: T) -> C`          |
 
 They are always in scope — no import needed, like `Iterable`.
 
@@ -2708,7 +2779,6 @@ print(new >= old)    -- true
 
 **Overloads are inherited.** A subclass gets its parent's operators, and can override any of them by redefining the method.
 
-
 ### Wrapper Types
 
 Two more contracts cover what Lua does with `__index` and `__newindex`, plus
@@ -2719,7 +2789,7 @@ typechecker can still see through.
 
 Saule's `__index` / `__newindex`, with one deliberate difference from Lua's:
 they are **not** miss handlers over a stored key space. A class instance has
-no keys of its own, so the method *is* the lookup and runs on every access.
+no keys of its own, so the method _is_ the lookup and runs on every access.
 
 ```luau
 class Settings implements OpIndex<string, string>, OpNewIndex<string, string>
@@ -2776,7 +2846,7 @@ The method is **static** — there is no instance yet to call it on — and it
 is named `of`, which is the one name the compiler looks for: a class that
 declares `Assignable<T>` without it converts nothing.
 
-The annotation picks the target, so this is *target-typed*: there is never a
+The annotation picks the target, so this is _target-typed_: there is never a
 question of which class a bare value should become, only whether the one
 asked for accepts it.
 
@@ -3631,7 +3701,7 @@ end
 
 ## Coroutines
 
-A **coroutine** is a function that can pause in the middle — *yield* a value —
+A **coroutine** is a function that can pause in the middle — _yield_ a value —
 and later carry on from exactly that point, with every local and its whole call
 stack still in place. Where an ordinary function runs start to finish and
 returns once, a coroutine hands back a value every time it yields, as many
@@ -3661,10 +3731,10 @@ the next `yield`, and the value given to `yield` is what that `resume` returns.
 
 A coroutine has two sides, and each gets its own handle:
 
-| Handle | Held by | What it can do |
-|---|---|---|
-| `Coroutine<T>` | Whoever created it | `resume()`, `status()`, `isDone()`, `error()`, and `for … in` |
-| `Yielder<T>` | The body — its `co` parameter | `yield(value)` |
+| Handle         | Held by                       | What it can do                                                |
+| -------------- | ----------------------------- | ------------------------------------------------------------- |
+| `Coroutine<T>` | Whoever created it            | `resume()`, `status()`, `isDone()`, `error()`, and `for … in` |
+| `Yielder<T>`   | The body — its `co` parameter | `yield(value)`                                                |
 
 `T` is the type of the values that come out. The checker holds both sides to
 it: yielding anything else is a compile error, and `resume()` on a
@@ -3680,7 +3750,7 @@ names.yield("x")        -- ERROR: no member `yield` on `Coroutine`
 ```
 
 Splitting the handles is what makes `yield` typed. In Lua, `coroutine.yield`
-suspends *whichever* coroutine happens to be running, so nothing can say what
+suspends _whichever_ coroutine happens to be running, so nothing can say what
 type it should take. A `Yielder<T>` belongs to one coroutine, so it carries that
 coroutine's `T`. It also keeps each side to the operations that make sense for
 it: the body cannot resume itself, and outside code cannot yield it.
@@ -3776,18 +3846,18 @@ end
 ```
 
 Writing the same traversal without a coroutine means keeping an explicit stack
-of nodes by hand. Here the recursion *is* the stack.
+of nodes by hand. Here the recursion _is_ the stack.
 
 ### Lifecycle and Status
 
 `status()` says where a coroutine is:
 
-| Status | Meaning |
-|---|---|
-| `"suspended"` | Created but not started, or stopped at a `yield` |
-| `"running"` | Its code is running right now — only visible from inside it |
-| `"normal"` | It resumed another coroutine and is waiting for that one to yield |
-| `"dead"` | Its body finished, or failed |
+| Status        | Meaning                                                           |
+| ------------- | ----------------------------------------------------------------- |
+| `"suspended"` | Created but not started, or stopped at a `yield`                  |
+| `"running"`   | Its code is running right now — only visible from inside it       |
+| `"normal"`    | It resumed another coroutine and is waiting for that one to yield |
+| `"dead"`      | Its body finished, or failed                                      |
 
 `isDone()` is `true` once it is dead. Resuming a dead coroutine is not an
 error — it simply answers `nil` again, which is what lets a loop drain a
@@ -3841,7 +3911,7 @@ finished — so a coroutine that fails mid-loop **raises** out of the loop.
 
 ### The Rules
 
-Coroutines run on one thread: resuming one *transfers control* to it, and
+Coroutines run on one thread: resuming one _transfers control_ to it, and
 nothing ever runs in parallel. Within that, three things are not allowed, and
 each is reported:
 
@@ -3850,7 +3920,7 @@ each is reported:
 - **A coroutine cannot yield from inside a callback that a built-in makes** —
   a `Table.sort` comparator, an operator overload, a `toString`. The built-in's
   own call sits between the callback and the coroutine and cannot be suspended.
-  The coroutine fails, and `error()` explains. Resuming *another* coroutine from
+  The coroutine fails, and `error()` explains. Resuming _another_ coroutine from
   inside a callback is fine.
 - **A yielder only yields its own coroutine, while that coroutine is running.**
   One that escapes the body and is used later reports that it is not the one
@@ -3928,10 +3998,10 @@ from some.folder.module import *
 
 A project is one of two shapes, declared by `kind:` in `saule.config`:
 
-| `kind` | Has `entry:` | `saule run` | Purpose |
-|---|---|---|---|
-| `"app"` (default) | yes | runs it | a program |
-| `"library"` | no | refuses, and says why | imported by other projects |
+| `kind`            | Has `entry:` | `saule run`           | Purpose                    |
+| ----------------- | ------------ | --------------------- | -------------------------- |
+| `"app"` (default) | yes          | runs it               | a program                  |
+| `"library"`       | no           | refuses, and says why | imported by other projects |
 
 Scaffold either with `saule init`:
 
@@ -4048,12 +4118,12 @@ local smooth: float = lerp(0.0, 1.0, 0.5)       -- 0.5
 
 ### Visibility Rules
 
-| Situation | Accessible from |
-|---|---|
-| `export class Foo` | anywhere that imports it |
-| `class Foo` without export | only inside the same file |
-| `local` field or method | only within the class |
-| `static` field or method | via `ClassName.x` anywhere |
+| Situation                  | Accessible from            |
+| -------------------------- | -------------------------- |
+| `export class Foo`         | anywhere that imports it   |
+| `class Foo` without export | only inside the same file  |
+| `local` field or method    | only within the class      |
+| `static` field or method   | via `ClassName.x` anywhere |
 
 ### Circular Imports
 
@@ -4087,19 +4157,19 @@ max_width: 100
 
 Recognised keys:
 
-| Key | Purpose |
-|---|---|
-| `name` | Project name; also the import prefix exposed to dependents |
-| `version` | Free-form version string (semver recommended) |
-| `entry` | Path to the entry `.sau` file, relative to the project root (apps only) |
-| `kind` | `"app"` (default) or `"library"` — a library has no entry point and is imported rather than run |
-| `src_dirs` | List of directories to search when resolving imports |
-| `dependencies` | Packages (`owner@repo`, pinned with `:version`) and paths to other Saule projects (each must itself contain a `saule.config`); `~/` expands to the home directory. Managed with `saule install` / `update` / `remove` — see [Packages](#packages) |
-| `min_saule_version` | Refuses to run if the toolchain reports a lower version |
-| `bundle` | Files and directories `saule build` packs into the executable, relative to the project root (default `["assets"]`, when it exists) — see [Building an executable](#building-an-executable) |
-| `indent_style` | Formatting: `"tab"` or `"space"` (default `"space"`) |
-| `indent_width` | Formatting: columns per indent level, 1–16 (default `2`) |
-| `max_width` | Formatting: the column lines are broken to fit, 40–400 (default `100`) |
+| Key                 | Purpose                                                                                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`              | Project name; also the import prefix exposed to dependents                                                                                                                                                                                        |
+| `version`           | Free-form version string (semver recommended)                                                                                                                                                                                                     |
+| `entry`             | Path to the entry `.sau` file, relative to the project root (apps only)                                                                                                                                                                           |
+| `kind`              | `"app"` (default) or `"library"` — a library has no entry point and is imported rather than run                                                                                                                                                   |
+| `src_dirs`          | List of directories to search when resolving imports                                                                                                                                                                                              |
+| `dependencies`      | Packages (`owner@repo`, pinned with `:version`) and paths to other Saule projects (each must itself contain a `saule.config`); `~/` expands to the home directory. Managed with `saule install` / `update` / `remove` — see [Packages](#packages) |
+| `min_saule_version` | Refuses to run if the toolchain reports a lower version                                                                                                                                                                                           |
+| `bundle`            | Files and directories `saule build` packs into the executable, relative to the project root (default `["assets"]`, when it exists) — see [Building an executable](#building-an-executable)                                                        |
+| `indent_style`      | Formatting: `"tab"` or `"space"` (default `"space"`)                                                                                                                                                                                              |
+| `indent_width`      | Formatting: columns per indent level, 1–16 (default `2`)                                                                                                                                                                                          |
+| `max_width`         | Formatting: the column lines are broken to fit, 40–400 (default `100`)                                                                                                                                                                            |
 
 Unknown keys are ignored.
 
@@ -4114,7 +4184,7 @@ dependencies: ["lauriszz123@saule-uikit:main", "../shared-lib"]
 A **package** is `owner@repo`, optionally pinned with `:version`, and is
 fetched from GitHub into `SAULE_HOME` where every project on the machine
 shares one copy. A **path** is anything else — absolute, `~`-prefixed, or
-relative to the project root — and is used *where it lies*, so nothing is
+relative to the project root — and is used _where it lies_, so nothing is
 copied and edits to it take effect immediately.
 
 ```sh
@@ -4269,7 +4339,7 @@ Top-level statements in the entry file still execute first (handy for one-off se
 
 **Single-file mode** — `saule run path/to/file.sau`, naming a file rather than a directory. The file is executed top-to-bottom like a Lua script; no `class Main` is required, and any surrounding `saule.config` is ignored. If the script happens to define a `Main` with a `static fn main()`, it is invoked as a convenience after the top-level body finishes.
 
-Whether the target is a directory is the *only* thing that picks between the two modes. Arguments for the program itself go after `--`, where the CLI passes them through untouched to `Os.args()`:
+Whether the target is a directory is the _only_ thing that picks between the two modes. Arguments for the program itself go after `--`, where the CLI passes them through untouched to `Os.args()`:
 
 ```sh
 saule run -- input.bf          # project in the cwd, Os.args() = ["input.bf"]
@@ -4319,89 +4389,90 @@ of every construct, see the [Grammar](#grammar).
 
 ### Keywords
 
-| Keyword | Purpose |
-|---|---|
-| `class` | Declare a class |
-| `interface` | Declare an interface |
-| `enum` | Declare an enum |
-| `type` | Declare a type alias: `type Name = T` |
-| `fn` | Declare a function or method |
-| `extends` | Inherit from a class |
-| `implements` | Fulfill one or more interfaces |
-| `super` | Call the parent's `init` |
-| `self` | Reference the current instance |
-| `static` | Declare a class-level member |
-| `local` | Declare a private member or variable |
-| `export` | Make a file member publicly importable |
-| `import` | Import from another file |
-| `return` | Return a value from a function |
-| `throw` | Raise an `Error`, or an instance of a class that extends it |
-| `try` | Begin an error-handled block |
-| `catch` | Handle an `Error` of the class named; several clauses are tried in order |
-| `finally` | Run on every way out of a `try` |
-| `for` | Begin a loop |
-| `while` | Begin a while loop |
-| `repeat` | Begin a repeat-until loop |
-| `until` | End condition for repeat loop |
-| `break` | Exit a loop |
-| `continue` | Skip to the next iteration |
-| `if / elseif / else / end` | Conditional logic |
-| `match` | Begin a pattern-matching expression |
-| `case` | Introduce a pattern arm inside `match` |
-| `when` | Attach a guard condition to a `case`, or start a `when(...)` pipeline |
-| `then` | Begin a `match` arm body / `if` branch |
-| `nil` | Absence of value |
-| `true / false` | Boolean literals |
-| `as` | Cast a value, or rename an import |
-| `is` | Test what a value is at run time: `v is T`, `v is not T` |
-| `and / or / not` | Boolean logic |
+| Keyword                    | Purpose                                                                  |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `class`                    | Declare a class                                                          |
+| `interface`                | Declare an interface                                                     |
+| `enum`                     | Declare an enum                                                          |
+| `type`                     | Declare a type alias: `type Name = T`                                    |
+| `fn`                       | Declare a function or method                                             |
+| `extends`                  | Inherit from a class                                                     |
+| `implements`               | Fulfill one or more interfaces                                           |
+| `super`                    | Call the parent's `init`, or a parent's method as `self.super.name(...)` |
+| `self`                     | Reference the current instance                                           |
+| `static`                   | Declare a class-level member                                             |
+| `local`                    | Declare a private member or variable                                     |
+| `const`                    | Declare a name or field that is never assigned again                     |
+| `export`                   | Make a file member publicly importable                                   |
+| `import`                   | Import from another file                                                 |
+| `return`                   | Return a value from a function                                           |
+| `throw`                    | Raise an `Error`, or an instance of a class that extends it              |
+| `try`                      | Begin an error-handled block                                             |
+| `catch`                    | Handle an `Error` of the class named; several clauses are tried in order |
+| `finally`                  | Run on every way out of a `try`                                          |
+| `for`                      | Begin a loop                                                             |
+| `while`                    | Begin a while loop                                                       |
+| `repeat`                   | Begin a repeat-until loop                                                |
+| `until`                    | End condition for repeat loop                                            |
+| `break`                    | Exit a loop                                                              |
+| `continue`                 | Skip to the next iteration                                               |
+| `if / elseif / else / end` | Conditional logic                                                        |
+| `match`                    | Begin a pattern-matching expression                                      |
+| `case`                     | Introduce a pattern arm inside `match`                                   |
+| `when`                     | Attach a guard condition to a `case`, or start a `when(...)` pipeline    |
+| `then`                     | Begin a `match` arm body / `if` branch                                   |
+| `nil`                      | Absence of value                                                         |
+| `true / false`             | Boolean literals                                                         |
+| `as`                       | Cast a value, or rename an import                                        |
+| `is`                       | Test what a value is at run time: `v is T`, `v is not T`                 |
+| `and / or / not`           | Boolean logic                                                            |
 
 ### Literals
 
-| Literal | Type | Notes |
-|---|---|---|
-| `42` | `integer` | |
-| `0xFF`, `0b1010` | `integer` | `_` may separate digits: `0xFF_80_00` |
-| `3.14` | `float` | |
-| `.5` | `float` | The integer part may be omitted |
-| `10f`, `10F` | `float` | Suffix form of `10.0` |
-| `1e9`, `2e-7`, `6.022E+23` | `float` | Exponent: ×10ⁿ, always a `float` |
-| `"text"` | `string` | |
-| `true`, `false` | `boolean` | |
-| `nil` | — | Only assignable to a nullable (`T?`) slot |
+| Literal                    | Type      | Notes                                     |
+| -------------------------- | --------- | ----------------------------------------- |
+| `42`                       | `integer` |                                           |
+| `0xFF`, `0b1010`           | `integer` | `_` may separate digits: `0xFF_80_00`     |
+| `3.14`                     | `float`   |                                           |
+| `.5`                       | `float`   | The integer part may be omitted           |
+| `10f`, `10F`               | `float`   | Suffix form of `10.0`                     |
+| `1e9`, `2e-7`, `6.022E+23` | `float`   | Exponent: ×10ⁿ, always a `float`          |
+| `"text"`                   | `string`  |                                           |
+| `true`, `false`            | `boolean` |                                           |
+| `nil`                      | —         | Only assignable to a nullable (`T?`) slot |
 
 ### Operators
 
-| Operator | Meaning |
-|---|---|
-| `?.` | Safe member access |
-| `?[ ]` | Safe index |
-| `??` | Null coalescing fallback |
-| `!` | Force unwrap nullable |
-| `..` | String concatenation |
-| `#` | Length of a table, string (codepoints) or bytes (bytes) |
-| `==`, `!=` | Equality checks |
-| `>`, `<`, `>=`, `<=` | Comparisons |
-| `and`, `or`, `not` | Boolean logic |
-| `+`, `-`, `*`, `/`, `%` | Arithmetic (`/` on two `integer`s truncates) |
-| `^` | Exponentiation (right-associative, binds tighter than unary `-`) |
-| `&`, `\|`, `~`, `<<`, `>>` | Bitwise and / or / xor / shifts — `integer` only |
-| `~a` | Bitwise complement (prefix `~`; infix `~` is xor) |
-| `+=`, `-=`, `*=`, `/=`, `%=`, `^=`, `..=`, `&=`, `\|=`, `<<=`, `>>=` | Compound assignment (no `~=` — that is Lua's `!=`) |
-| `:` | Pipeline stage call inside `when(...)` |
-| `as` | Cast — converts a typed value (`x as integer` truncates toward zero, `n as string` renders), tests an `any` |
-| `is`, `is not` | Type test — `v is T` is a `boolean`, and narrows `v` to `T` where it held |
+| Operator                                                             | Meaning                                                                                                     |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `?.`                                                                 | Safe member access                                                                                          |
+| `?[ ]`                                                               | Safe index                                                                                                  |
+| `??`                                                                 | Null coalescing fallback                                                                                    |
+| `!`                                                                  | Force unwrap nullable                                                                                       |
+| `..`                                                                 | String concatenation                                                                                        |
+| `#`                                                                  | Length of a table, string (codepoints) or bytes (bytes)                                                     |
+| `==`, `!=`                                                           | Equality checks                                                                                             |
+| `>`, `<`, `>=`, `<=`                                                 | Comparisons                                                                                                 |
+| `and`, `or`, `not`                                                   | Boolean logic                                                                                               |
+| `+`, `-`, `*`, `/`, `%`                                              | Arithmetic (`/` on two `integer`s truncates)                                                                |
+| `^`                                                                  | Exponentiation (right-associative, binds tighter than unary `-`)                                            |
+| `&`, `\|`, `~`, `<<`, `>>`                                           | Bitwise and / or / xor / shifts — `integer` only                                                            |
+| `~a`                                                                 | Bitwise complement (prefix `~`; infix `~` is xor)                                                           |
+| `+=`, `-=`, `*=`, `/=`, `%=`, `^=`, `..=`, `&=`, `\|=`, `<<=`, `>>=` | Compound assignment (no `~=` — that is Lua's `!=`)                                                          |
+| `:`                                                                  | Pipeline stage call inside `when(...)`                                                                      |
+| `as`                                                                 | Cast — converts a typed value (`x as integer` truncates toward zero, `n as string` renders), tests an `any` |
+| `is`, `is not`                                                       | Type test — `v is T` is a `boolean`, and narrows `v` to `T` where it held                                   |
 
 ### Coroutines
 
-| Form | Meaning |
-|---|---|
+| Form                             | Meaning                                                         |
+| -------------------------------- | --------------------------------------------------------------- |
 | `Coroutine.create(fn(co) … end)` | A new, not-yet-started `Coroutine<T>`; `co` is its `Yielder<T>` |
-| `co.yield(v)` | Suspend, handing `v` to whoever resumed |
-| `gen.resume()` | Run to the next `yield`; `T?`, `nil` once done or failed |
-| `for v in gen do … end` | Resume until finished; `v` is a `T` |
-| `gen.status()` | `"suspended"`, `"running"`, `"normal"` or `"dead"` |
-| `gen.isDone()` / `gen.error()` | Dead yet? / Why it failed, or `nil` |
+| `co.yield(v)`                    | Suspend, handing `v` to whoever resumed                         |
+| `gen.resume()`                   | Run to the next `yield`; `T?`, `nil` once done or failed        |
+| `for v in gen do … end`          | Resume until finished; `v` is a `T`                             |
+| `gen.status()`                   | `"suspended"`, `"running"`, `"normal"` or `"dead"`              |
+| `gen.isDone()` / `gen.error()`   | Dead yet? / Why it failed, or `nil`                             |
 
 ## Grammar
 
@@ -4421,6 +4492,7 @@ chunk ::= {stat}
 
 stat ::= ';'
        | local
+       | const
        | assign
        | compoundAssign
        | exp
@@ -4437,6 +4509,7 @@ stat ::= ';'
        | decl
 
 local  ::= 'local' nameDecl {',' nameDecl} ['=' explist]
+const  ::= 'const' nameDecl '=' exp
 assign ::= exp {',' exp} '=' explist
 
 compoundAssign ::= exp compoundOp exp
@@ -4463,6 +4536,8 @@ that can actually be assigned to is decided later, by the semantic pass.
 
 ```ebnf
 decl ::= ['export'] (function | class | interface | enum | alias)
+       | 'export' nameDecl ['=' exp]
+       | 'export' 'const' nameDecl '=' exp
        | 'local' function
        | import
 
@@ -4475,9 +4550,9 @@ class     ::= 'class' Name [typeParams]
               ['implements' Name [typeArgs] {',' Name [typeArgs]}]
               {member} 'end'
 member    ::= modifiers (method | field)
-modifiers ::= ['static'] ['local'] | ['local'] ['static']
-method    ::= 'fn' Name [typeParams] params ['->' type] chunk 'end'
-field     ::= Name ':' type ['=' exp]
+modifiers ::= {'static' | 'local' | 'const'}    -- each at most once, in any order
+method    ::= 'fn' Name [typeParams] params ['->' type] chunk 'end'    -- never after 'const'
+field     ::= Name ':' type ['=' exp]           -- a 'static const' needs its '= exp'
 
 interface ::= 'interface' Name [typeParams]
               ['extends' Name [typeArgs] {',' Name [typeArgs]}]

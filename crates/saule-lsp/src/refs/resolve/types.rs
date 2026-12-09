@@ -30,7 +30,17 @@ impl<'a> ResolveCx<'a> {
     }
 
     pub(crate) fn lookup_local(&self, name: &str) -> Option<&LocalBind> {
-        self.locals.iter().rev().find(|l| l.name == name)
+        self.locals
+            .iter()
+            .rev()
+            .find(|l| l.name == name)
+            .or_else(|| {
+                crate::refs::module_scope::module_binding(
+                    &self.module_locals,
+                    self.enclosing_class.as_deref(),
+                    name,
+                )
+            })
     }
 
     pub(crate) fn enter_function(&mut self, params: &[Param], body: impl FnOnce(&mut Self)) {

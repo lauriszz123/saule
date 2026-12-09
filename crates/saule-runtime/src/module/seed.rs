@@ -141,7 +141,7 @@ fn collect_unexported(
             if !exports.contains(name) {
                 out.push(saule_semantic::UnexportedImport {
                     name: name.clone(),
-                    from: abs.display().to_string(),
+                    from: crate::project::user_path(&abs),
                     span: d.span.clone(),
                 });
             }
@@ -430,7 +430,7 @@ fn collect_seed(
             }
         }
 
-        let (mut reg, ifaces, enums, iface_methods, _iface_params) =
+        let (mut reg, ifaces, enums, iface_methods, iface_params) =
             saule_semantic::build_registry(imported);
         let mut funcs = saule_semantic::build_function_registry(imported);
         // An imported accessor's return type is inferred here, on the way
@@ -439,6 +439,10 @@ fn collect_seed(
         // is the wrong way round: the declaring file can read the body.
         saule_semantic::infer_missing_returns(imported, &mut reg, &ifaces, &enums, &mut funcs);
         let vars = saule_semantic::build_variable_registry(imported);
+        // Its `export const`s stay constant under whatever name the import
+        // gives them: `MAX = 0` here would only rebind this module's copy,
+        // and the module that declared it promised it never changes.
+        let consts = saule_semantic::module_constants(imported);
 
         // For each top-level decl in the imported module, decide which
         // (local) alias to register it under. Wildcard imports adopt the
@@ -463,11 +467,19 @@ fn collect_seed(
             if let Some(sigs) = iface_methods.get(&orig).cloned() {
                 seed.interface_methods.entry(alias.clone()).or_insert(sigs);
             }
+            if let Some(params) = iface_params.get(&orig).cloned() {
+                seed.interface_type_params
+                    .entry(alias.clone())
+                    .or_insert(params);
+            }
             if let Some(info) = enums.get(&orig).cloned() {
                 seed.enums.entry(alias.clone()).or_insert(info);
             }
             if let Some(sig) = funcs.get(&orig).cloned() {
                 seed.functions.entry(alias.clone()).or_insert(sig);
+            }
+            if consts.contains(&orig) {
+                seed.constants.insert(alias.clone());
             }
             if let Some(ty) = vars.get(&orig).cloned() {
                 seed.variables.entry(alias).or_insert(ty);
@@ -504,6 +516,7 @@ struct DeclaredTypes {
     enums: saule_semantic::EnumRegistry,
     interfaces: saule_semantic::InterfaceRegistry,
     interface_methods: saule_semantic::InterfaceMethodRegistry,
+    interface_type_params: saule_semantic::InterfaceTypeParamRegistry,
     /// The modules and native packages it imports from, in the order
     /// written.
     imports: Vec<Reached>,
@@ -578,14 +591,23 @@ fn seed_reachable_types(
 
         let sources = modules
             .iter()
-            .map(|m| (&m.classes, &m.enums, &m.interfaces, &m.interface_methods))
+            .map(|m| {
+                (
+                    &m.classes,
+                    &m.enums,
+                    &m.interfaces,
+                    &m.interface_methods,
+                    &m.interface_type_params,
+                )
+            })
             .chain(std::iter::once((
                 &from_packages.classes,
                 &from_packages.enums,
                 &from_packages.interfaces,
                 &from_packages.interface_methods,
+                &from_packages.interface_type_params,
             )));
-        for (classes, enums, interfaces, interface_methods) in sources {
+        for (classes, enums, interfaces, interface_methods, interface_type_params) in sources {
             if let Some(info) = classes.get(&name) {
                 class_mentions(info, &mut pending);
                 seed.classes.insert(name.clone(), info.clone());
@@ -606,6 +628,11 @@ fn seed_reachable_types(
                     seed.interface_methods
                         .entry(name.clone())
                         .or_insert_with(|| sigs.clone());
+                }
+                if let Some(params) = interface_type_params.get(&name) {
+                    seed.interface_type_params
+                        .entry(name.clone())
+                        .or_insert_with(|| params.clone());
                 }
                 break;
             }
@@ -755,7 +782,7 @@ fn declared_types(abs: &Path, io: SeedIo<'_>) -> Option<Arc<DeclaredTypes>> {
 
     // With accessors' return types inferred, as they are for a direct
     // import.
-    let (mut classes, interfaces, enums, interface_methods, _params) =
+    let (mut classes, interfaces, enums, interface_methods, interface_type_params) =
         saule_semantic::build_registry(&module);
     let mut funcs = saule_semantic::build_function_registry(&module);
     saule_semantic::infer_missing_returns(&module, &mut classes, &interfaces, &enums, &mut funcs);
@@ -781,6 +808,7 @@ fn declared_types(abs: &Path, io: SeedIo<'_>) -> Option<Arc<DeclaredTypes>> {
         enums,
         interfaces,
         interface_methods,
+        interface_type_params,
         imports,
     });
     DECLARED.with(|c| {
@@ -882,9 +910,17 @@ pub(crate) fn merge_reexported_seed(
     // them: an interface whose method signatures were dropped registers as a
     // type, but every call through it resolves to an unknown return.
     merge_into(&mut seed.interface_methods, sub.interface_methods, names);
+    merge_into(
+        &mut seed.interface_type_params,
+        sub.interface_type_params,
+        names,
+    );
     merge_into(&mut seed.enums, sub.enums, names);
     merge_into(&mut seed.functions, sub.functions, names);
     merge_into(&mut seed.variables, sub.variables, names);
+    for name in sub.constants {
+        seed.constants.extend(local_names(names, &name));
+    }
 }
 
 /// Resolve which `(original_name, local_alias)` pairs come into the

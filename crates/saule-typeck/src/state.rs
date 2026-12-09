@@ -30,6 +30,7 @@ pub(super) use saule_semantic::{
 /// refused the very line that advances the loop.
 #[derive(Default, Clone)]
 pub(super) struct Scope {
+    pub(super) has_instance_self: bool,
     vars: HashMap<String, Type>,
     declared: HashMap<String, Type>,
     /// Locals declared with no type from a table read: `local v = t[k]`.
@@ -47,6 +48,12 @@ impl Scope {
     /// The type `name` was declared with. What a write must satisfy.
     pub(super) fn declared(&self, name: &str) -> Option<&Type> {
         self.declared.get(name)
+    }
+
+    /// All bindings declared in this scope with their declared (un-narrowed)
+    /// types. Used by the REPL to persist top-level `local` types across turns.
+    pub(super) fn take_declared(self) -> HashMap<String, Type> {
+        self.declared
     }
 
     /// Introduce a binding: both its declared type and its current one.
@@ -137,6 +144,24 @@ thread_local! {
     /// `while`, so `return found` for a local declared there had no type to
     /// check and was skipped entirely.
     static RETURN_TY: RefCell<Option<Type>> = const { RefCell::new(None) };
+
+    /// The class whose `init` body is being walked — directly, not from a
+    /// function or lambda written inside it, since that may run long after
+    /// the object is built. `self.x = v` on a `const` field is allowed
+    /// here and nowhere else. Set and restored beside [`RETURN_TY`], at
+    /// every place a body begins.
+    static INIT_OF: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// The class whose `init` is being walked right here, if any.
+pub(super) fn current_init_of() -> Option<String> {
+    INIT_OF.with(|c| c.borrow().clone())
+}
+
+/// Install the class whose `init` the body about to be walked is (`None`
+/// for any other body), handing back the previous value to restore.
+pub(super) fn set_init_of(class: Option<String>) -> Option<String> {
+    INIT_OF.with(|c| std::mem::replace(&mut *c.borrow_mut(), class))
 }
 
 pub(super) fn current_class() -> Option<String> {

@@ -83,7 +83,7 @@
         },
         {
           "name": "keyword.declaration.saule",
-          "match": "\\b(class|interface|enum|type|fn|local|static|export|import|from|as|extends|implements)\\b"
+          "match": "\\b(class|interface|enum|type|fn|local|const|static|export|import|from|as|extends|implements)\\b"
         },
         {
           "name": "keyword.operator.logical.saule",

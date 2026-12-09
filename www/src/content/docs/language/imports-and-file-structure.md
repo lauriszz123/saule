@@ -48,10 +48,10 @@ from some.folder.module import *
 
 A project is one of two shapes, declared by `kind:` in `saule.config`:
 
-| `kind` | Has `entry:` | `saule run` | Purpose |
-|---|---|---|---|
-| `"app"` (default) | yes | runs it | a program |
-| `"library"` | no | refuses, and says why | imported by other projects |
+| `kind`            | Has `entry:` | `saule run`           | Purpose                    |
+| ----------------- | ------------ | --------------------- | -------------------------- |
+| `"app"` (default) | yes          | runs it               | a program                  |
+| `"library"`       | no           | refuses, and says why | imported by other projects |
 
 Scaffold either with `saule init`:
 
@@ -168,12 +168,12 @@ local smooth: float = lerp(0.0, 1.0, 0.5)       -- 0.5
 
 ### Visibility Rules
 
-| Situation | Accessible from |
-|---|---|
-| `export class Foo` | anywhere that imports it |
-| `class Foo` without export | only inside the same file |
-| `local` field or method | only within the class |
-| `static` field or method | via `ClassName.x` anywhere |
+| Situation                  | Accessible from            |
+| -------------------------- | -------------------------- |
+| `export class Foo`         | anywhere that imports it   |
+| `class Foo` without export | only inside the same file  |
+| `local` field or method    | only within the class      |
+| `static` field or method   | via `ClassName.x` anywhere |
 
 ### Circular Imports
 

@@ -1,0 +1,6 @@
+-- A constant takes its value where it is declared, since nothing may
+-- assign it later.
+-- A parse error: constant `MAX` has no value.
+
+const MAX: integer
+println(MAX)

@@ -1,0 +1,39 @@
+-- A parent method call bypasses the override, even through an intermediate class.
+class A
+	fn describe() -> string
+		return self.label()
+	end
+
+	fn label() -> string
+		return "base"
+	end
+end
+
+class Middle extends A
+end
+
+class B extends Middle
+	fn describe() -> string
+		return "B+" .. self.super.describe()
+	end
+
+	fn label() -> string
+		return "A"
+	end
+end
+
+assert(B().describe() == "B+A")
+
+class Base<T>
+	fn pick(first: T, second: T) -> T
+		return first
+	end
+end
+
+class Child extends Base<integer>
+	fn first() -> integer
+		return self.super.pick(second: 20, first: 10)
+	end
+end
+
+assert(Child().first() == 10)

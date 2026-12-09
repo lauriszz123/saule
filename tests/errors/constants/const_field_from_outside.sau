@@ -1,0 +1,9 @@
+-- Code outside the class cannot set a `const` field.
+-- A compile error: cannot assign to constant field `Ticket.number`.
+
+class Ticket
+	const number: integer = 1
+end
+
+local t = Ticket()
+t.number = 2

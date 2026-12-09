@@ -2,6 +2,7 @@
 //! (including the bindings a pattern introduces).
 
 use crate::refs::Symbol;
+use crate::refs::module_scope::static_field_owner;
 use crate::refs::util::{
     LocalBind, contains, field_owner, inferred_type_of, is_workspace_function_name, locate_word_in,
     member_name_span, method_owner, static_method_owner, strip_nullable,
@@ -40,6 +41,20 @@ impl<'a> ResolveCx<'a> {
                     self.record(
                         e.span.clone(),
                         Symbol::Method {
+                            class: owner,
+                            name: name.clone(),
+                        },
+                    );
+                } else if let Some(owner) = self
+                    .enclosing_class
+                    .as_deref()
+                    .and_then(|c| static_field_owner(c, name))
+                {
+                    // `count += 1` inside the class that declares
+                    // `static count` — the same field as `Box.count`.
+                    self.record(
+                        e.span.clone(),
+                        Symbol::Field {
                             class: owner,
                             name: name.clone(),
                         },

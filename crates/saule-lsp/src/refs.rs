@@ -17,6 +17,7 @@
 //! position inside a known structural span is unambiguous.
 
 mod collect;
+mod module_scope;
 mod resolve;
 #[cfg(test)]
 mod tests;

@@ -61,6 +61,7 @@ impl Parser {
         let tok = self.peek().clone();
         match tok.value {
             Token::Local => self.parse_local(),
+            Token::Const => self.parse_const(),
             Token::If => self.parse_if(),
             Token::While => self.parse_while(),
             Token::Repeat => self.parse_repeat(),
@@ -171,6 +172,7 @@ impl Parser {
                 ty: first_ty,
                 ty_span: first_ty_span,
                 value,
+                is_const: false,
             },
             kw.span.start..end,
         ))
@@ -217,6 +219,7 @@ impl Parser {
         matches!(
             self.peek().value,
             Token::Local
+                | Token::Const
                 | Token::If
                 | Token::While
                 | Token::Repeat

@@ -48,10 +48,9 @@ fn a_pipeline_stage_takes_extra_arguments_after_the_piped_value() {
 //   `when(x):tostring()` with `UnknownPipeStage`, so it never reaches a
 //   valid program and the compiler has no branch for it;
 // * a stage naming a `fn` declared *below* the pipeline at module level.
-//   The two engines genuinely disagree there — and they disagree about a
-//   plain `later(5)` written the same way, with no pipe involved, so it
-//   predates this work. Written up in VM_TASKS.md rather than papered over
-//   with a skipped test.
+//   That is refused before it runs, the same as a plain `later(5)` written
+//   the same way: "`later` is used here, before its declaration further
+//   down the file".
 
 #[test]
 fn a_pipeline_over_a_table_matches() {

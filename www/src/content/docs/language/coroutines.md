@@ -1,13 +1,13 @@
 ---
 title: "Coroutines"
-description: "A coroutine is a function that can pause in the middle — *yield* a value — and later carry on from exactly that point, with every local and its whole…"
+description: "A coroutine is a function that can pause in the middle — _yield_ a value — and later carry on from exactly that point, with every local and its whole…"
 sidebar:
   order: 13
 ---
 
 <!-- Generated from LANGUAGE.md by `npm run sync-docs`. Edit that file, not this one. -->
 
-A **coroutine** is a function that can pause in the middle — *yield* a value —
+A **coroutine** is a function that can pause in the middle — _yield_ a value —
 and later carry on from exactly that point, with every local and its whole call
 stack still in place. Where an ordinary function runs start to finish and
 returns once, a coroutine hands back a value every time it yields, as many
@@ -37,10 +37,10 @@ the next `yield`, and the value given to `yield` is what that `resume` returns.
 
 A coroutine has two sides, and each gets its own handle:
 
-| Handle | Held by | What it can do |
-|---|---|---|
-| `Coroutine<T>` | Whoever created it | `resume()`, `status()`, `isDone()`, `error()`, and `for … in` |
-| `Yielder<T>` | The body — its `co` parameter | `yield(value)` |
+| Handle         | Held by                       | What it can do                                                |
+| -------------- | ----------------------------- | ------------------------------------------------------------- |
+| `Coroutine<T>` | Whoever created it            | `resume()`, `status()`, `isDone()`, `error()`, and `for … in` |
+| `Yielder<T>`   | The body — its `co` parameter | `yield(value)`                                                |
 
 `T` is the type of the values that come out. The checker holds both sides to
 it: yielding anything else is a compile error, and `resume()` on a
@@ -56,7 +56,7 @@ names.yield("x")        -- ERROR: no member `yield` on `Coroutine`
 ```
 
 Splitting the handles is what makes `yield` typed. In Lua, `coroutine.yield`
-suspends *whichever* coroutine happens to be running, so nothing can say what
+suspends _whichever_ coroutine happens to be running, so nothing can say what
 type it should take. A `Yielder<T>` belongs to one coroutine, so it carries that
 coroutine's `T`. It also keeps each side to the operations that make sense for
 it: the body cannot resume itself, and outside code cannot yield it.
@@ -152,18 +152,18 @@ end
 ```
 
 Writing the same traversal without a coroutine means keeping an explicit stack
-of nodes by hand. Here the recursion *is* the stack.
+of nodes by hand. Here the recursion _is_ the stack.
 
 ### Lifecycle and Status
 
 `status()` says where a coroutine is:
 
-| Status | Meaning |
-|---|---|
-| `"suspended"` | Created but not started, or stopped at a `yield` |
-| `"running"` | Its code is running right now — only visible from inside it |
-| `"normal"` | It resumed another coroutine and is waiting for that one to yield |
-| `"dead"` | Its body finished, or failed |
+| Status        | Meaning                                                           |
+| ------------- | ----------------------------------------------------------------- |
+| `"suspended"` | Created but not started, or stopped at a `yield`                  |
+| `"running"`   | Its code is running right now — only visible from inside it       |
+| `"normal"`    | It resumed another coroutine and is waiting for that one to yield |
+| `"dead"`      | Its body finished, or failed                                      |
 
 `isDone()` is `true` once it is dead. Resuming a dead coroutine is not an
 error — it simply answers `nil` again, which is what lets a loop drain a
@@ -217,7 +217,7 @@ finished — so a coroutine that fails mid-loop **raises** out of the loop.
 
 ### The Rules
 
-Coroutines run on one thread: resuming one *transfers control* to it, and
+Coroutines run on one thread: resuming one _transfers control_ to it, and
 nothing ever runs in parallel. Within that, three things are not allowed, and
 each is reported:
 
@@ -226,7 +226,7 @@ each is reported:
 - **A coroutine cannot yield from inside a callback that a built-in makes** —
   a `Table.sort` comparator, an operator overload, a `toString`. The built-in's
   own call sits between the callback and the coroutine and cannot be suspended.
-  The coroutine fails, and `error()` explains. Resuming *another* coroutine from
+  The coroutine fails, and `error()` explains. Resuming _another_ coroutine from
   inside a callback is fine.
 - **A yielder only yields its own coroutine, while that coroutine is running.**
   One that escapes the body and is used later reports that it is not the one

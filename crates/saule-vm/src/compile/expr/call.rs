@@ -474,6 +474,35 @@ impl Compiler<'_> {
             return self.one_result(dst, want, span);
         }
 
+        if let Some(receiver) = obj.value.super_receiver() {
+            let target = self.super_method_owner(name).and_then(|(owner, slot)| {
+                let class = &self.chunk.classes[owner as usize];
+                let proto = class.vtable[slot];
+                (proto != u32::MAX).then_some((class.module, proto))
+            });
+            let Some((module, proto)) = target else {
+                return Err(CompileError::unsupported(
+                    "`self.super` without a parent instance method",
+                    span.clone(),
+                ));
+            };
+            let m = self.mark();
+            let base = self.alloc_n((args.len() as u16 + 1).max(want.slots()), span)?;
+            self.expr_to(receiver, base)?;
+            for (i, arg) in args.iter().enumerate() {
+                self.expr_to(arg, base + 1 + i as u16)?;
+            }
+            let a = self.reg8(base, span)?;
+            // Use the ancestor's proto, not the override in self's vtable.
+            self.emit(
+                Instruction::abc(Op::CALLK, a, args.len() as u8 + 2, want.c()),
+                span,
+            );
+            let target = self.call_target(module, proto, span)?;
+            self.emit(Instruction::ax_of(Op::EXTRAARG, target), span);
+            return self.finish_call(base, dst, want, m, span);
+        }
+
         // A static method: the receiver is a class name, so the target is
         // known outright and no dispatch happens at all.
         if let Some(class) = self.class_named_by(obj)
