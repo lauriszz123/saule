@@ -37,6 +37,8 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use saule_runtime::value::{SauleStr, TableObject, VmFunctionRef};
 use saule_runtime::{RuntimeError, Value};
@@ -157,14 +159,14 @@ impl Vm {
         let items: Vec<Value> = (0..n)
             .map(|i| (*self.reg(base + a + 1 + i)).clone())
             .collect();
-        let Some(e) = self.shared.enums.get(e_idx) else {
+        let Some(e) = self.shared.tables().enums.get(e_idx) else {
             return Err(RuntimeError::Internal {
                 message: format!("internal: no enum {e_idx}"),
                 span: site.span(),
             });
         };
         // Prebuilt once per engine — see `build_variant_names`.
-        let names = &self.shared.variant_names[e_idx];
+        let names = &self.shared.tables().variant_names[e_idx];
         let v = saule_runtime::value::EnumVariantObject::carrying(
             names.enum_name.clone(),
             names.variants[tag as usize].clone(),
@@ -397,7 +399,7 @@ impl Vm {
             return e;
         };
         // Post-order: the entry is the program's last module.
-        if frame.chunk.module_index + 1 >= self.shared.chunks.len() {
+        if frame.chunk.module_index + 1 >= self.shared.tables().chunks.len() {
             return e;
         }
         let src = &frame.chunk.source;
@@ -423,6 +425,21 @@ impl Vm {
         &mut self,
         entry_depth: usize,
     ) -> Result<(), RuntimeError> {
+        // The flag that stops the program (`Vm::interrupt_flag`), read at
+        // every jump back. Its address, taken once: reaching it through
+        // `self.shared` each time is two more dependent loads per turn of
+        // every loop.
+        //
+        // SAFETY: `shared` holds the `Arc` for as long as this `Vm` holds
+        // `shared`, which is the whole call — the argument at `proto` below.
+        let stop: *const AtomicBool = Arc::as_ptr(&self.shared.interrupt);
+        /// Whether the program has been asked to stop.
+        macro_rules! stopped {
+            () => {
+                // SAFETY: see `stop`.
+                unsafe { (*stop).load(Ordering::Relaxed) }
+            };
+        }
         'reentry: loop {
             // Re-derived once per frame activation, then held in locals
             // across the whole inner loop (§5.3). The clones are what let
@@ -646,6 +663,11 @@ impl Vm {
                         // SAFETY: see above.
                         let next = unsafe { *code.get_unchecked(pc) };
                         if next.raw_op() == Op::JMP as u8 && next.a() == 0 {
+                            // A jump back taken here is a loop's — a
+                            // `repeat … until` ends in one.
+                            if next.sbx() < 0 && stopped!() {
+                                return Err(Vm::interruption(proto.span_at(here)));
+                            }
                             pc = jump(pc + 1, next.sbx());
                         }
                     }};
@@ -897,6 +919,11 @@ impl Vm {
                             self.close_upvalues((base + a - 1) as u32);
                         }
                         let by = ins.sbx();
+                        // Every loop that is not a numeric `for` goes round
+                        // through a jump back, so this is where one stops.
+                        if by < 0 && stopped!() {
+                            return Err(Vm::interruption(proto.span_at(here)));
+                        }
                         pc = jump(pc, by);
                         // A jump back ends a loop, and a loop of nothing
                         // but arithmetic is run on plain numbers from
@@ -909,7 +936,7 @@ impl Vm {
                             && let Some(plan) = proto.plain_loop(here, &chunk)
                             && plan.due()
                             // SAFETY: as at `FORPREP_I`.
-                            && let Some(next) = unsafe { plan.run(regs) }
+                            && let Some(next) = unsafe { plan.run(regs, &*stop) }
                         {
                             pc = next;
                         }
@@ -1081,8 +1108,8 @@ impl Vm {
                                 && plan.worth(super::plain::turns(from, limit, step))
                                 // SAFETY: `regs` is this frame's `R[0]`,
                                 // and the proto is the verified one the
-                                // plan was made from.
-                                && let Some(next) = unsafe { plan.run(regs) }
+                                // plan was made from; `stop` as above.
+                                && let Some(next) = unsafe { plan.run(regs, &*stop) }
                             {
                                 pc = next;
                                 continue;
@@ -1104,6 +1131,11 @@ impl Vm {
                         // forever — the guard `run_numeric_loop_int` has.
                         let (next, overflow) = i.overflowing_add(step);
                         if !overflow && int_in_range(next, limit, step) {
+                            // Finite, but `for i = 1, 1 << 62` may as well
+                            // not be.
+                            if stopped!() {
+                                return Err(Vm::interruption(proto.span_at(here)));
+                            }
                             w!(a, Value::Int(next));
                             w!(a + 3, Value::Int(next));
                             pc = jump(pc, ins.sbx());
@@ -1126,7 +1158,7 @@ impl Vm {
                                 && let Some(plan) = proto.plain_loop(here, &chunk)
                                 && plan.worth(super::plain::turns_float(from, limit, step))
                                 // SAFETY: as there.
-                                && let Some(next) = unsafe { plan.run(regs) }
+                                && let Some(next) = unsafe { plan.run(regs, &*stop) }
                             {
                                 pc = next;
                                 continue;
@@ -1145,6 +1177,9 @@ impl Vm {
                         let (limit, step) = (*limit, *step);
                         let next = i + step;
                         if float_in_range(next, limit, step) {
+                            if stopped!() {
+                                return Err(Vm::interruption(proto.span_at(here)));
+                            }
                             w!(a, Value::Float(next));
                             w!(a + 3, Value::Float(next));
                             pc = jump(pc, ins.sbx());
@@ -1752,7 +1787,7 @@ impl Vm {
                         let packed = self.extra_arg(code.as_ptr(), &mut pc);
                         let (tm, target) = ((packed >> 16) as usize, packed & 0xFFFF);
                         let n_args = self.arg_count(ins.b(), base + a);
-                        let tc = Rc::clone(&self.shared.chunks[tm]);
+                        let tc = Rc::clone(&self.shared.tables().chunks[tm]);
                         // SAFETY: held from the closure cache, which outlives
                         // the frame — see `Frame::owns_func`.
                         let handle = unsafe { super::frame::hold(self.closure_for(&tc, target)) };
@@ -1763,8 +1798,10 @@ impl Vm {
                     Op::TAILCALLS => {
                         let packed = self.extra_arg(code.as_ptr(), &mut pc);
                         let (cls, slot) = crate::op::unpack_static(packed);
-                        let (tm, target) = match self.shared.chunks[0]
-                            .classes
+                        let (tm, target) = match self
+                            .shared
+                            .tables()
+                            .class_protos
                             .get(cls)
                             .and_then(|c| c.static_methods.get(slot).map(|t| (c.module, *t)))
                         {
@@ -1779,7 +1816,7 @@ impl Vm {
                             }
                         };
                         let n_args = self.arg_count(ins.b(), base + a);
-                        let tc = Rc::clone(&self.shared.chunks[tm]);
+                        let tc = Rc::clone(&self.shared.tables().chunks[tm]);
                         // SAFETY: held from the closure cache, which outlives
                         // the frame — see `Frame::owns_func`.
                         let handle = unsafe { super::frame::hold(self.closure_for(&tc, target)) };
@@ -1906,7 +1943,7 @@ impl Vm {
                     // ---- §15.10 classes and instances --------------------
                     Op::NEW => {
                         let idx = ins.bx() as usize;
-                        let Some(class) = self.shared.classes.get(idx) else {
+                        let Some(class) = self.shared.tables().classes.get(idx) else {
                             return Err(RuntimeError::Internal {
                                 message: format!("internal: no class {idx} in this chunk"),
                                 span: proto.span_at(here),
@@ -2039,6 +2076,7 @@ impl Vm {
                         };
                         let v = self
                             .shared
+                            .tables()
                             .statics
                             .get(cls)
                             .and_then(|s| s.borrow().get(slot).cloned());
@@ -2059,7 +2097,7 @@ impl Vm {
                             (ins.b() as usize, ins.c() as usize)
                         };
                         let v = (*self.reg(base + a)).clone();
-                        match self.shared.statics.get(cls).map(|s| {
+                        match self.shared.tables().statics.get(cls).map(|s| {
                             let mut s = s.borrow_mut();
                             match s.get_mut(slot) {
                                 Some(d) => {
@@ -2188,8 +2226,10 @@ impl Vm {
                         let (cls, slot) = crate::op::unpack_static(packed);
                         // Resolved against the program-global class table, and
                         // loaded from the module that declared the class.
-                        let (tm, target) = match self.shared.chunks[0]
-                            .classes
+                        let (tm, target) = match self
+                            .shared
+                            .tables()
+                            .class_protos
                             .get(cls)
                             .and_then(|c| c.static_methods.get(slot).map(|t| (c.module, *t)))
                         {
@@ -2222,6 +2262,7 @@ impl Vm {
                         let (e_idx, tag) = chunk.variant_refs[ins.bx() as usize];
                         let v = self
                             .shared
+                            .tables()
                             .enums
                             .get(e_idx as usize)
                             .and_then(|e| e.variant_by_tag(tag).cloned());

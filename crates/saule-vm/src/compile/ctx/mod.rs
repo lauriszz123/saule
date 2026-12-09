@@ -201,6 +201,10 @@ pub struct Compiler<'a> {
     /// Where this module's slots start in the program's flat slot space.
     /// Added to every module-slot operand by [`Compiler::mod_slot`].
     pub module_slot_base: usize,
+    /// Per-module slot -> existing program-global slot. Consulted by
+    /// [`Compiler::mod_slot`] ahead of rebasing, so an incremental REPL turn
+    /// can read and mutate bindings declared in earlier turns in place.
+    pub slot_overrides: HashMap<u16, u16>,
     /// Imported **values** to copy in before the module body runs.
     ///
     /// A type needs nothing here — it is a compile-time index. A `fn` or a
@@ -272,6 +276,7 @@ impl<'a> Compiler<'a> {
             binding_lambda_to: None,
             pending_self_static: None,
             module_slot_base: 0,
+            slot_overrides: HashMap::new(),
             import_bindings: Vec::new(),
             native_imports: HashMap::new(),
             callee_params: HashMap::new(),

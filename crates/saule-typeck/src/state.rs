@@ -30,6 +30,7 @@ pub(super) use saule_semantic::{
 /// refused the very line that advances the loop.
 #[derive(Default, Clone)]
 pub(super) struct Scope {
+    pub(super) has_instance_self: bool,
     vars: HashMap<String, Type>,
     declared: HashMap<String, Type>,
     /// Locals declared with no type from a table read: `local v = t[k]`.
@@ -47,6 +48,12 @@ impl Scope {
     /// The type `name` was declared with. What a write must satisfy.
     pub(super) fn declared(&self, name: &str) -> Option<&Type> {
         self.declared.get(name)
+    }
+
+    /// All bindings declared in this scope with their declared (un-narrowed)
+    /// types. Used by the REPL to persist top-level `local` types across turns.
+    pub(super) fn take_declared(self) -> HashMap<String, Type> {
+        self.declared
     }
 
     /// Introduce a binding: both its declared type and its current one.

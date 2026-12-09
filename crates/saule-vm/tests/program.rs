@@ -733,3 +733,180 @@ fn a_namespace_import_reaches_classes_functions_and_types() {
         "3\n4\ntrue"
     );
 }
+
+#[test]
+fn an_imported_generic_interface_keeps_its_type_parameters() {
+    // The import seed carried an interface's parents and methods but not its
+    // type parameters, so the importer took `Box` for an interface declaring
+    // none and refused `implements Box<integer>`.
+    let dir = project(
+        "imported_generic_interface",
+        &[
+            (
+                "boxes.sau",
+                "export interface Box<T>\n\
+                 \x20 fn get() -> T\n\
+                 end\n",
+            ),
+            (
+                "main.sau",
+                "from boxes import Box\n\
+                 class IntBox implements Box<integer>\n\
+                 \x20 v: integer = 5\n\
+                 \x20 fn get() -> integer\n\
+                 \x20   return self.v\n\
+                 \x20 end\n\
+                 end\n\
+                 fn unbox(b: Box<integer>) -> integer\n\
+                 \x20 return b.get() + 1\n\
+                 end\n\
+                 println(unbox(IntBox()))\n",
+            ),
+        ],
+    );
+    assert_eq!(run_capturing(compile(&dir.join("main.sau"))).trim(), "6");
+}
+
+#[test]
+fn an_uncaught_throw_from_an_imported_function_is_drawn_against_its_own_file() {
+    // The throw's span is an offset into `lib.sau`, and the caller draws a
+    // report against the file it ran. Before the throw carried its file,
+    // the report read past the end of `main.sau`: "Failed to read contents
+    // for label".
+    let dir = project(
+        "imported_throw_source",
+        &[
+            (
+                "lib.sau",
+                "-- a comment long enough to put the throw past main.sau's end\n\
+                 export fn boom() -> integer\n\
+                 \x20 throw Error(\"kaboom\")\n\
+                 end\n",
+            ),
+            ("main.sau", "from lib import boom\nprintln(boom())\n"),
+        ],
+    );
+    saule_runtime::init();
+    let err =
+        saule_vm::run_program(compile(&dir.join("main.sau"))).expect_err("the throw is not caught");
+    // What a renderer does: read the label's span out of the error's own
+    // source, which a caller's `with_source_code` does not override.
+    use miette::Diagnostic;
+    let source = err.source_code().expect("the throw carries lib.sau");
+    let label = err.labels().and_then(|mut l| l.next()).expect("a label");
+    let span = source
+        .read_span(label.inner(), 0, 0)
+        .expect("the label is inside the file it points into");
+    // Named as the loader labels a module, from its canonical path, which
+    // is not the path the test wrote on every platform.
+    let lib = dir.join("lib.sau").canonicalize().unwrap();
+    assert_eq!(
+        span.name(),
+        Some(saule_runtime::project::pretty_path(&lib).as_str())
+    );
+    assert_eq!(
+        std::str::from_utf8(span.data()).unwrap(),
+        "throw Error(\"kaboom\")"
+    );
+}
+
+#[test]
+fn an_uncaught_throw_in_the_entry_file_names_it_as_the_caller_does() {
+    // The other half: a throw in the file that was run carries nothing of
+    // its own, so the report keeps the name the caller gave it.
+    let dir = project(
+        "entry_throw_source",
+        &[("main.sau", "throw Error(\"top\")\n")],
+    );
+    saule_runtime::init();
+    let err =
+        saule_vm::run_program(compile(&dir.join("main.sau"))).expect_err("the throw is not caught");
+    assert!(
+        miette::Diagnostic::source_code(&err).is_none(),
+        "an entry-file throw is drawn against the caller's source"
+    );
+}
+
+#[test]
+fn a_callbacks_failure_in_another_module_keeps_its_message() {
+    // A failure is anchored in the module that raised it, and that wrapper's
+    // one-line text is only the module's name. A native turning a callback's
+    // failure into its own message has to use the failure's message instead.
+    let dir = project(
+        "callback_failure_message",
+        &[
+            (
+                "lib.sau",
+                "export fn cmp(a: integer, b: integer) -> boolean\n\
+                 \x20 local x: integer? = nil\n\
+                 \x20 return x! < b\n\
+                 end\n",
+            ),
+            (
+                "main.sau",
+                "from lib import cmp\n\
+                 try\n\
+                 \x20 Table.sort({2, 1}, cmp)\n\
+                 catch e: RuntimeError\n\
+                 \x20 println(e.message)\n\
+                 end\n\
+                 local co: Coroutine<integer> = Coroutine.create(fn(c)\n\
+                 \x20 Table.sort({2, 1}, cmp)\n\
+                 end)\n\
+                 co.resume()\n\
+                 println(co.error() ?? \"none\")\n",
+            ),
+        ],
+    );
+    let out = run_capturing(compile(&dir.join("main.sau")));
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 2, "{out}");
+    for line in lines {
+        assert!(line.contains("force-unwrapped a `nil` value"), "{out}");
+        assert!(!line.contains("runtime error in"), "{out}");
+    }
+}
+
+#[test]
+fn self_super_calls_a_method_of_a_parent_from_another_module() {
+    // The parent's method is compiled into the module that declares it, so
+    // the call has to name that module's proto, not the importer's.
+    let dir = project(
+        "super_method_across_modules",
+        &[
+            (
+                "animals.sau",
+                "export class Animal\n\
+                 \x20 fn sound() -> string\n\
+                 \x20   return \"...\"\n\
+                 \x20 end\n\
+                 end\n\
+                 export class Dog extends Animal\n\
+                 \x20 fn sound() -> string\n\
+                 \x20   return \"woof \" .. self.super.sound()\n\
+                 \x20 end\n\
+                 end\n",
+            ),
+            (
+                "main.sau",
+                "from animals import Animal, Dog\n\
+                 class Puppy extends Dog\n\
+                 \x20 fn sound() -> string\n\
+                 \x20   return \"yip \" .. self.super.sound()\n\
+                 \x20 end\n\
+                 end\n\
+                 class Cat extends Animal\n\
+                 \x20 fn sound() -> string\n\
+                 \x20   return \"meow \" .. self.super.sound()\n\
+                 \x20 end\n\
+                 end\n\
+                 println(Puppy().sound())\n\
+                 println(Cat().sound())\n",
+            ),
+        ],
+    );
+    assert_eq!(
+        run_capturing(compile(&dir.join("main.sau"))).trim(),
+        "yip woof ...\nmeow ..."
+    );
+}

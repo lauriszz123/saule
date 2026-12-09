@@ -52,6 +52,7 @@ end
 ### Instantiation
 
 Call the class as if it were a function:
+
 ```saule
 class Player
     name: string = ""
@@ -103,13 +104,13 @@ end
 
 ### Access Modifiers
 
-| Syntax | Access |
-|---|---|
-| `name: string` | public field |
-| `local name: string` | private field |
-| `fn method()` | public method |
-| `local fn method()` | private method |
-| `static field: T = value` | class-level, shared, public |
+| Syntax                          | Access                       |
+| ------------------------------- | ---------------------------- |
+| `name: string`                  | public field                 |
+| `local name: string`            | private field                |
+| `fn method()`                   | public method                |
+| `local fn method()`             | private method               |
+| `static field: T = value`       | class-level, shared, public  |
 | `static local field: T = value` | class-level, shared, private |
 
 ### Field Initialization
@@ -258,6 +259,7 @@ end
 ```
 
 Rules:
+
 - A class can only extend **one** parent
 - Private members from the parent are **not accessible** in the child
 - Public and static members are inherited
@@ -271,7 +273,7 @@ cannot know which one it will get. The checker enforces:
 - **Same parameter count and types.** Widening or renaming the shape of the
   call is a compile error.
 - **A return type the parent's callers accept.** Narrowing is fine — an
-  override may return a *subclass* of what the parent declared. Returning
+  override may return a _subclass_ of what the parent declared. Returning
   something unrelated is a compile error.
 - **Instance stays instance, static stays static.**
 
@@ -292,6 +294,10 @@ end
 `fn init` is exempt — constructors aren't dispatched through a parent
 reference, so a subclass constructor may take whatever parameters it needs
 and forward what the parent wants via `self.super(...)`.
+
+Inside an instance method, use `self.super.method(...)` to call the nearest
+ancestor's implementation of `method` on the same instance. This bypasses the
+current override. Private ancestor methods are not accessible this way.
 
 If a method wasn't meant to override anything, give it a different name.
 

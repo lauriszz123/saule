@@ -534,6 +534,7 @@ pub(crate) fn check_class(
             // instance otherwise. Seed it as the class name so member-existence
             // checks on `self.foo` consult the class registry.
             scope.bind("self".to_string(), Type::Named(class_name.to_string()));
+            scope.has_instance_self = !meth.is_static;
             check_default_params(&meth.params, &scope, errors);
             seed_params(&mut scope, &meth.params);
             let prev_ret = set_return_ty(meth.return_ty.clone());

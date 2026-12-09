@@ -623,6 +623,7 @@ impl Vm {
                 let inst = inst.borrow();
                 let exact = self
                     .shared
+                    .tables()
                     .classes
                     .get(class as usize)
                     .is_some_and(|c| Rc::ptr_eq(c, &inst.class));

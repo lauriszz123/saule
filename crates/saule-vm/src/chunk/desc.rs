@@ -15,7 +15,7 @@ use super::{ClassIdx, ConstIdx, EnumIdx, InterfaceIdx, ProtoIdx};
 /// A compiled class (§8.1). Field slots and vtable slots are both
 /// *prefix-extensions* of the parent's, which is what makes an instruction
 /// compiled against a static type correct for any subclass receiver.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ClassProto {
     pub name: Rc<str>,
     /// Which module declared this class.
@@ -113,7 +113,7 @@ pub struct ClassProto {
 /// "something implementing `Drawable`" can name `draw` by index. Each
 /// implementing class carries an `itable` translating those slots into its
 /// own vtable slots.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct InterfaceProto {
     pub name: Rc<str>,
     /// Method names in slot order, including any inherited through
@@ -126,7 +126,7 @@ pub struct InterfaceProto {
 }
 
 /// A compiled enum. Variants are dense by tag, in declaration order (§9.1).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct EnumProto {
     pub name: Rc<str>,
     /// Which module declared this enum — a variant's value is an index into

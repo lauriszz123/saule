@@ -18,6 +18,38 @@ history.
   when the answer to "Overwrite it?" is yes, or with `--yes`.
 - **`SAULE_RESOLVE_ONLY=1`** makes `install.sh` and `install.ps1` print the
   version they would install and stop, without downloading anything.
+- **`saule repl`, an interactive session.** Each line is checked and run
+  against one program that stays alive, so variables, functions, classes,
+  enums, interfaces, imports and coroutines carry over from line to line. A
+  line that fails keeps none of its own declarations and leaves the earlier
+  ones as they were. `saule repl <file>` loads a file first, `saule repl
+  <dir>` picks up its `saule.config`, and `:type`, `:env`, `:load` and
+  `:reset` inspect and change the session. At a terminal it has line
+  editing, Tab completion and history.
+- **Ctrl-C stops the line that is running** and keeps the session, wherever
+  the program is: a loop, a recursion, a callback, a coroutine. No `catch`
+  can take it. Pressed again while the program waits on the operating
+  system, in `Os.sleep` or a read, it ends the REPL.
+- **`self.super.name(...)` calls the parent's `name`** from an overriding
+  method, so an override can extend the method it replaces. It runs the
+  nearest ancestor's implementation on the same instance, through any
+  number of levels and across modules. `saule check` accepted the call
+  before, and the compiler then refused it.
+
+### Fixed
+
+- **An interface with type parameters can be imported.** `implements
+  Box<integer>` refused an imported `Box<T>` as an interface declaring no
+  type parameters.
+- **A callback's failure in an imported module keeps its message.**
+  `Table.sort`'s "comparator failed" and a coroutine's `error()` said only
+  "runtime error in `lib.sau`" when the callback was declared in another
+  file.
+- **An uncaught `throw` in an imported module shows its line.** The report
+  read the `throw`'s position out of the file that was run, and printed
+  "Failed to read contents for label" in place of the code.
+- **A child process's unread output stops at 8 MiB exactly.** The last
+  read before the limit could carry it up to 8 KiB past.
 
 ## 26.35
 

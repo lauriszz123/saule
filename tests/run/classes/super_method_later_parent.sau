@@ -1,0 +1,15 @@
+-- `self.super` reaches a parent declared after the class that extends it.
+class Late extends Early
+	fn hi() -> string
+		return "late+" .. self.super.hi()
+	end
+end
+
+class Early
+	fn hi() -> string
+		return "early"
+	end
+end
+
+assert(Late().hi() == "late+early")
+println("ok")

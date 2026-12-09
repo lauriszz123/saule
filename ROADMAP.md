@@ -30,7 +30,6 @@ against the current compiler.
 
 | Missing | Today |
 |---|---|
-| **A REPL** ([#53](https://github.com/lauriszz123/saule/issues/53)) | The [playground](https://lauriszz123.github.io/saule/play/), or a scratch file |
 | **Running a program from standard input**, `saule run -` ([#51](https://github.com/lauriszz123/saule/issues/51)) | A file has to exist |
 | **Embedding**: hosting Saule inside a Rust or C program | Saule only runs programs of its own |
 | **A package index** | A package is a Git repository, found by knowing its name |

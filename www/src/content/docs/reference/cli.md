@@ -66,6 +66,57 @@ Its imports resolve against the current directory, and diagnostics name it
 echo 'println("hi")' | saule run -
 ```
 
+## `saule repl`
+
+Start an interactive Saule session.
+
+```sh
+saule repl [TARGET]
+```
+
+| Argument | Description |
+|---|---|
+| `TARGET` | A project directory or a `.sau` file to preload. Defaults to the current directory. |
+
+| Invocation | What starts |
+|---|---|
+| `saule repl` | A session in the current directory, picking up `saule.config` if one is present |
+| `saule repl <dir>` | A session rooted at `<dir>`, picking up `<dir>/saule.config` if one is present |
+| `saule repl <file.sau>` | A session with `<file.sau>` loaded first, then the prompt |
+
+Every turn runs through the full pipeline — lex, parse, semantic analysis,
+type-checking, bytecode compilation and execution — against one persistent VM.
+Variables, functions, classes, enums, interfaces, type aliases, imports,
+coroutines and mutable tables stay live across turns; a syntax, type or runtime
+error leaves earlier bindings as they were. A turn that fails keeps none of its
+own declarations, but what it changed before failing — a table it filled, a
+variable it assigned — stays changed.
+
+When standard input is a terminal, the prompt supports line editing, multiline
+input (`> ` / `.. `), Tab completion (session bindings, prelude globals,
+keywords and `:commands`) and persistent history at `$SAULE_HOME/repl_history`
+(default `~/.saule/repl_history`). When standard input is a pipe or file, it
+reads plain lines with no banner or prompts.
+
+`Ctrl-C` while a turn runs stops it with an `interrupted` error and keeps the
+session, however long the turn would have gone on — a loop, a recursion, a
+callback, a coroutine; no `catch` can take it. A turn waiting on the operating
+system, in `Os.sleep` or a read from standard input, stops once the wait ends;
+a second `Ctrl-C` before then ends the REPL. At the prompt, `Ctrl-C` drops the
+line being typed.
+
+### Prompt commands
+
+| Command | What it does |
+|---|---|
+| `:help`, `:h`, `:?` | List REPL commands |
+| `:type <expr>`, `:t` | Print the inferred static type of an expression without executing it |
+| `:env` | List bindings defined in the current session |
+| `:load <file>`, `:l` | Execute a `.sau` file into the current session, as one turn |
+| `:reset` | Clear all session bindings and start fresh |
+| `:clear` | Clear the terminal screen |
+| `:quit`, `:q` | Exit the REPL (also `Ctrl-D`) |
+
 ## `saule check`
 
 Type-check a project or a source file without running it.

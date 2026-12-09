@@ -59,13 +59,15 @@ pub mod trace;
 pub mod unwind;
 pub mod upval;
 
-use std::cell::RefCell;
+use std::cell::{RefCell, UnsafeCell};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use saule_runtime::value::VmFunctionRef;
 use saule_runtime::{RuntimeError, Value};
 
-use crate::chunk::Chunk;
+use crate::chunk::{Chunk, ClassProto, EnumProto};
 
 pub(crate) use call::Site;
 pub use frame::{ALL_RESULTS, Closure, Frame};
@@ -110,6 +112,56 @@ pub(crate) struct StaticTarget {
     pub chunk: Rc<crate::chunk::Chunk>,
 }
 
+/// The append-only program tables shared across frames and re-entrant VMs.
+///
+/// Held inside an [`UnsafeCell`] on [`VmShared`] so hot dispatch reads pay
+/// zero borrow-checking overhead, while incremental REPL turns can safely
+/// append newly compiled chunks, classes, and enums at top-level turn
+/// boundaries when no frames are active and `Rc::strong_count(&shared) == 1`.
+pub(crate) struct VmTables {
+    /// Every module of the program, in post-order. Index 0 exists for a
+    /// single-module compile too, so nothing has to special-case it.
+    pub chunks: Vec<Rc<Chunk>>,
+    /// The latest program-wide class descriptor table (replaces indexing
+    /// `chunks[0].classes` so newly appended REPL classes are visible too).
+    pub class_protos: Rc<Vec<ClassProto>>,
+    /// Lazily-built closures for protos that capture nothing, so `CALLK`
+    /// does not allocate one per call. Indexed `[module][proto]`, because a
+    /// proto index only means something within its own chunk.
+    /// `OnceCell` rather than `RefCell<Option<..>>`: the slot is written at
+    /// most once, so the borrow flag a `RefCell` maintains was pure cost on
+    /// a path every statically-resolved call takes.
+    ///
+    /// Each cell carries the proto and chunk too, so a static call reaches
+    /// all three from one cell rather than chasing `chunks[m]`, then its
+    /// proto table, then this cache.
+    pub closure_cache: Vec<Vec<std::cell::OnceCell<StaticTarget>>>,
+    /// One runtime class per `ClassProto`, built once at start-up (and
+    /// extended incrementally in the REPL).
+    pub classes: Vec<Rc<saule_runtime::value::ClassObject>>,
+    /// Class identity -> index, so `CALLM` can find a receiver's vtable.
+    ///
+    /// A hash probe per dynamic dispatch, which is what §8.5's inline cache
+    /// exists to remove. Correct first; the cache is a Phase 5 line item
+    /// with a benchmark attached. Until then the probe at least uses the
+    /// same `FxHashMap` the interpreter's other hot maps do — the key is an
+    /// `Rc::as_ptr`, so SipHash's resistance bought nothing and cost ~4% of
+    /// the `oop` benchmark.
+    pub class_of: saule_runtime::fxhash::FxHashMap<usize, u32>,
+    /// Static fields, flat per class — the `GETSTAT`/`SETSTAT` form. Kept
+    /// beside the class rather than inside it because a static is a slot,
+    /// not a named entry, once the compiler has resolved it. Each vector is
+    /// shared with its class object's `slot_statics`, which is how a read by
+    /// name reaches the same cell.
+    pub statics: Vec<Rc<RefCell<Vec<Value>>>>,
+    /// One runtime enum per `EnumProto`, built once at start-up (and
+    /// extended incrementally in the REPL).
+    pub enums: Vec<Rc<saule_runtime::value::EnumObject>>,
+    /// `enums`' names, prebuilt for `NEWVARIANT` — see
+    /// [`build::build_variant_names`].
+    pub variant_names: Vec<build::VariantNames>,
+}
+
 /// Everything about a running program that is **not** per-invocation: the
 /// code, the module slots, the statics, the classes and the enums (§5.1).
 ///
@@ -121,46 +173,18 @@ pub(crate) struct StaticTarget {
 /// can run over the same state with a register file of its own, and the
 /// borrow never has to be handed out.
 pub struct VmShared {
-    /// Every module of the program, in post-order. Index 0 exists for a
-    /// single-module compile too, so nothing has to special-case it.
-    chunks: Vec<Rc<Chunk>>,
+    tables: UnsafeCell<VmTables>,
     /// Flat module slots — top-level bindings, no hashing. Behind a
     /// `RefCell` because a re-entrant call can both read and write them.
     modules: RefCell<Vec<Value>>,
-    /// Lazily-built closures for protos that capture nothing, so `CALLK`
-    /// does not allocate one per call. Indexed `[module][proto]`, because a
-    /// proto index only means something within its own chunk.
-    /// `OnceCell` rather than `RefCell<Option<..>>`: the slot is written at
-    /// most once, so the borrow flag a `RefCell` maintains was pure cost on
-    /// a path every statically-resolved call takes.
-    ///
-    /// Each cell carries the proto and chunk too, so a static call reaches
-    /// all three from one cell rather than chasing `chunks[m]`, then its
-    /// proto table, then this cache.
-    closure_cache: Vec<Vec<std::cell::OnceCell<StaticTarget>>>,
-    /// One runtime class per `ClassProto`, built once at start-up.
-    classes: Vec<Rc<saule_runtime::value::ClassObject>>,
-    /// Class identity -> index, so `CALLM` can find a receiver's vtable.
-    ///
-    /// A hash probe per dynamic dispatch, which is what §8.5's inline cache
-    /// exists to remove. Correct first; the cache is a Phase 5 line item
-    /// with a benchmark attached. Until then the probe at least uses the
-    /// same `FxHashMap` the interpreter's other hot maps do — the key is an
-    /// `Rc::as_ptr`, so SipHash's resistance bought nothing and cost ~4% of
-    /// the `oop` benchmark.
-    class_of: saule_runtime::fxhash::FxHashMap<usize, u32>,
-    /// Static fields, flat per class — the `GETSTAT`/`SETSTAT` form. Kept
-    /// beside the class rather than inside it because a static is a slot,
-    /// not a named entry, once the compiler has resolved it. Each vector is
-    /// shared with its class object's `slot_statics`, which is how a read by
-    /// name reaches the same cell.
-    statics: Vec<Rc<RefCell<Vec<Value>>>>,
-    /// One runtime enum per `EnumProto`, built once at start-up.
-    enums: Vec<Rc<saule_runtime::value::EnumObject>>,
-    /// `enums`' names, prebuilt for `NEWVARIANT` — see
-    /// [`build::build_variant_names`].
-    variant_names: Vec<build::VariantNames>,
     max_frames: usize,
+    /// Set from outside — a signal handler, another thread — to stop the
+    /// program at its next jump back or call ([`RuntimeError::Interrupted`]).
+    /// Shared by every `Vm` over this program, a callback's and a resumed
+    /// coroutine's included. Nothing clears it but its owner, so a native
+    /// that turns a callback's failure into one of its own cannot swallow
+    /// the stop: the next check raises it again.
+    pub(crate) interrupt: Arc<AtomicBool>,
     /// Register files parked for reuse by the next re-entrant call.
     ///
     /// A callback needs a `Vm` of its own, and building one means two heap
@@ -188,9 +212,10 @@ impl std::fmt::Debug for VmShared {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // The chunk alone is enormous and a `Closure`'s `Debug` prints this
         // field; name it rather than dump it.
+        let t = self.tables();
         f.debug_struct("VmShared")
-            .field("modules", &self.chunks.len())
-            .field("classes", &self.classes.len())
+            .field("modules", &t.chunks.len())
+            .field("classes", &t.classes.len())
             .finish_non_exhaustive()
     }
 }
@@ -265,6 +290,14 @@ impl Vm {
     /// Every chunk shares the same class/enum tables, so reading them
     /// through `chunks[0]` is not a choice of module; it is the one table.
     pub fn for_chunks(chunks: Vec<Rc<Chunk>>) -> Vm {
+        Vm::stopped_by(chunks, Arc::new(AtomicBool::new(false)))
+    }
+
+    /// [`for_chunks`](Self::for_chunks), stopped by `interrupt` rather than
+    /// a flag of its own (see [`interrupt_flag`](Self::interrupt_flag)): for
+    /// an owner whose handler outlives the program, as the REPL's outlives
+    /// `:reset`.
+    pub fn stopped_by(chunks: Vec<Rc<Chunk>>, interrupt: Arc<AtomicBool>) -> Vm {
         // One flat slot vector for the program: each module's slots were
         // rebased onto it at compile time, which is what lets an import be a
         // plain `GETMOD` + `SETMOD` with no cross-module opcode.
@@ -281,16 +314,18 @@ impl Vm {
                     .collect()
             })
             .collect();
+        let class_protos = Rc::clone(&chunks[0].classes);
+        let enum_protos = Rc::clone(&chunks[0].enums);
         // `new_cyclic` because the classes built here carry method closures,
         // and a closure needs a `Weak<VmShared>` to be able to run itself —
         // which does not exist until the `Rc` does.
         let shared = Rc::new_cyclic(|weak: &std::rc::Weak<VmShared>| {
-            let (classes, class_of, statics) = build_classes(&chunks, weak);
+            let (classes, class_of, statics) = build_classes(&chunks, &class_protos, weak);
             // Data classes arriving from another process are rebuilt as these.
             #[cfg(any(unix, windows))]
             saule_runtime::ipc::lang::register_classes(&classes);
-            let enums = build_enums(&chunks, weak);
-            let variant_names = build_variant_names(&chunks);
+            let enums = build_enums(&chunks, &enum_protos, weak);
+            let variant_names = build_variant_names(&enum_protos);
             // A class or enum named as a value reads its module slot, which
             // no instruction writes — see `Chunk::type_slots`.
             let mut modules = vec![Value::Nil; module_slots];
@@ -308,15 +343,19 @@ impl Vm {
                 }
             }
             VmShared {
-                enums,
-                variant_names,
+                tables: UnsafeCell::new(VmTables {
+                    chunks,
+                    class_protos,
+                    closure_cache: cache,
+                    classes,
+                    class_of,
+                    statics,
+                    enums,
+                    variant_names,
+                }),
                 modules: RefCell::new(modules),
-                closure_cache: cache,
-                chunks,
-                classes,
-                class_of,
-                statics,
                 max_frames: max_frames_from_env(),
+                interrupt,
                 reentry_pool: RefCell::new(Vec::new()),
             }
         });
@@ -342,23 +381,177 @@ impl Vm {
             dead_from: None,
         }
     }
+
+    /// The flag that stops this program: set it, from any thread or a
+    /// signal handler, and the run in progress fails with
+    /// [`RuntimeError::Interrupted`] at its next jump back or call. It stays
+    /// set — and every run fails — until whoever set it clears it.
+    pub fn interrupt_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.shared.interrupt)
+    }
+
+    /// Whether the program has been asked to stop.
+    #[inline(always)]
+    pub(crate) fn interrupted(&self) -> bool {
+        self.shared.interrupt.load(Ordering::Relaxed)
+    }
+
+    /// The error a stopped program fails with, at `span`.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn interruption(span: std::ops::Range<usize>) -> RuntimeError {
+        RuntimeError::Interrupted { span }
+    }
+
+    /// Append newly compiled chunks and any newly defined classes/enums to a
+    /// running VM, for incremental REPL execution.
+    ///
+    /// Returns the module index of the last appended chunk, or why the
+    /// tables cannot be changed now. The checks are what makes the mutation
+    /// below sound, so they are made every time and refused rather than
+    /// asserted: a session that cannot run its next turn can still be used
+    /// for what it already has.
+    pub(crate) fn append_chunks(
+        &mut self,
+        new_chunks: Vec<Rc<Chunk>>,
+        class_protos: Rc<Vec<ClassProto>>,
+        enum_protos: Rc<Vec<EnumProto>>,
+        total_module_slots: usize,
+    ) -> Result<usize, String> {
+        // Clear parked re-entrant VMs so no other strong `Rc<VmShared>` exists
+        // while we obtain exclusive mutable access to `VmTables`.
+        self.shared.reentry_pool.borrow_mut().clear();
+        if !self.frames.is_empty() {
+            return Err("cannot load new code while a call is in progress".into());
+        }
+        if Rc::strong_count(&self.shared) != 1 {
+            return Err("cannot load new code while the program's state is shared".into());
+        }
+
+        let weak = Rc::downgrade(&self.shared);
+
+        // SAFETY: `frames` is empty, `reentry_pool` is cleared, `VmShared` is
+        // `!Send + !Sync`, and `Rc::strong_count(&self.shared) == 1`, so no
+        // other reference to `VmTables` exists anywhere.
+        let tables = unsafe { &mut *self.shared.tables.get() };
+
+        let first_new_chunk = tables.chunks.len();
+        for c in new_chunks {
+            let cells = (0..c.protos.len())
+                .map(|_| std::cell::OnceCell::new())
+                .collect();
+            tables.closure_cache.push(cells);
+            tables.chunks.push(c);
+        }
+
+        tables.class_protos = class_protos;
+        let old_classes = tables.classes.len();
+        build::build_classes_from(
+            &tables.chunks,
+            &tables.class_protos,
+            &weak,
+            old_classes,
+            &mut tables.classes,
+            &mut tables.class_of,
+            &mut tables.statics,
+        );
+        #[cfg(any(unix, windows))]
+        if tables.classes.len() > old_classes {
+            saule_runtime::ipc::lang::register_classes(&tables.classes[old_classes..]);
+        }
+
+        let old_enums = tables.enums.len();
+        build::build_enums_from(
+            &tables.chunks,
+            &enum_protos,
+            &weak,
+            old_enums,
+            &mut tables.enums,
+        );
+        build::build_variant_names_from(&enum_protos, old_enums, &mut tables.variant_names);
+
+        let mut modules = self.shared.modules.borrow_mut();
+        if modules.len() < total_module_slots {
+            modules.resize(total_module_slots, Value::Nil);
+        }
+        for c in &tables.chunks[first_new_chunk..] {
+            for (slot, ty) in &c.type_slots {
+                let v = match *ty {
+                    crate::chunk::TypeSlot::Class(i) => {
+                        tables.classes.get(i as usize).cloned().map(Value::Class)
+                    }
+                    crate::chunk::TypeSlot::Enum(i) => {
+                        tables.enums.get(i as usize).cloned().map(Value::Enum)
+                    }
+                };
+                if let (Some(v), Some(dst)) = (v, modules.get_mut(*slot as usize)) {
+                    *dst = v;
+                }
+            }
+        }
+
+        Ok(tables.chunks.len() - 1)
+    }
+
+    /// Pop the last appended chunk when it had no nested protos/closures and
+    /// declared no classes or enums, so expression-only REPL turns do not grow
+    /// the chunk table. Nothing can refer to such a chunk once it has run: it
+    /// made no closure, class or enum that would.
+    ///
+    /// Keeping the chunk is always safe, so when the checks that make the
+    /// pop sound do not hold, it is kept.
+    pub(crate) fn pop_ephemeral_chunk(&mut self, expected_idx: usize) {
+        self.shared.reentry_pool.borrow_mut().clear();
+        if !self.frames.is_empty() || Rc::strong_count(&self.shared) != 1 {
+            return;
+        }
+        // SAFETY: same exclusive-owner invariant as `append_chunks`.
+        let tables = unsafe { &mut *self.shared.tables.get() };
+        if tables.chunks.len() == expected_idx + 1 {
+            tables.chunks.pop();
+            tables.closure_cache.pop();
+        }
+    }
+
+    /// Number of loaded chunks (used as the next `module_index` in the REPL).
+    pub(crate) fn chunk_count(&self) -> usize {
+        self.shared.tables().chunks.len()
+    }
+
+    /// Read a value from a global module slot (for REPL inspection).
+    pub(crate) fn read_module_slot(&self, slot: u16) -> Option<Value> {
+        self.shared.modules.borrow().get(slot as usize).cloned()
+    }
 }
 
 impl VmShared {
+    /// Read-only access to the program tables during execution.
+    #[inline(always)]
+    pub(crate) fn tables(&self) -> &VmTables {
+        // SAFETY: `VmTables` is only mutated in `Vm::append_chunks` /
+        // `Vm::pop_ephemeral_chunk` when no execution is active and
+        // `Rc::strong_count == 1`. Every other access is shared read-only.
+        unsafe { &*self.tables.get() }
+    }
+
     /// The shared state of no program: no modules, no classes, nothing to
     /// run. What a suspended coroutine's register file holds in place of
     /// its program's (see `coroutine`'s "Ownership").
     pub(crate) fn nobody() -> VmShared {
         VmShared {
-            chunks: Vec::new(),
+            tables: UnsafeCell::new(VmTables {
+                chunks: Vec::new(),
+                class_protos: Rc::new(Vec::new()),
+                closure_cache: Vec::new(),
+                classes: Vec::new(),
+                class_of: Default::default(),
+                statics: Vec::new(),
+                enums: Vec::new(),
+                variant_names: Vec::new(),
+            }),
             modules: RefCell::new(Vec::new()),
-            closure_cache: Vec::new(),
-            classes: Vec::new(),
-            class_of: Default::default(),
-            statics: Vec::new(),
-            enums: Vec::new(),
-            variant_names: Vec::new(),
             max_frames: 0,
+            interrupt: Arc::new(AtomicBool::new(false)),
             reentry_pool: RefCell::new(Vec::new()),
         }
     }
@@ -423,7 +616,7 @@ impl Vm {
 
     /// Execute the entry module's `main` proto.
     pub fn run(&mut self) -> Result<Vec<Value>, RuntimeError> {
-        let last = self.shared.chunks.len() - 1;
+        let last = self.shared.tables().chunks.len() - 1;
         self.run_module(last)
     }
 
@@ -435,7 +628,7 @@ impl Vm {
     /// first import. A module that prints at the top level makes that
     /// ordering observable, so the two engines have to agree about it.
     pub fn run_module(&mut self, module: usize) -> Result<Vec<Value>, RuntimeError> {
-        let chunk = Rc::clone(&self.shared.chunks[module]);
+        let chunk = Rc::clone(&self.shared.tables().chunks[module]);
         let main_idx = chunk.main;
         let handle = Rc::clone(self.closure_for(&chunk, main_idx));
         let base = self.free_base();
@@ -630,7 +823,7 @@ impl Vm {
         module: usize,
         name: &str,
     ) -> Option<Result<Vec<Value>, RuntimeError>> {
-        let chunk = Rc::clone(&self.shared.chunks[module]);
+        let chunk = Rc::clone(&self.shared.tables().chunks[module]);
         let idx = chunk
             .proto(chunk.main)
             .protos
@@ -660,7 +853,7 @@ impl Vm {
         // The class table is program-wide, so the entry point is found by
         // name wherever it was declared — and loaded from *that* module's
         // chunk, since a proto index only means something within one.
-        let table = Rc::clone(&self.shared.chunks[0].classes);
+        let table = Rc::clone(&self.shared.tables().class_protos);
         let (module, proto_idx) = table.iter().find_map(|c| {
             // `s.class`, not `c`: `smindex` is flattened, so an entry may
             // name a parent — and `static_methods` is one vector per class.
@@ -675,7 +868,7 @@ impl Vm {
         if proto_idx == u32::MAX {
             return None;
         }
-        let chunk = Rc::clone(&self.shared.chunks[module]);
+        let chunk = Rc::clone(&self.shared.tables().chunks[module]);
         let handle = Rc::clone(self.closure_for(&chunk, proto_idx));
         let base = self.free_base();
         if let Err(e) = self.push_frame(handle, base, 0, base, ALL_RESULTS, &Site::Known(0..0)) {

@@ -530,7 +530,9 @@ fn invoke_comp(
             super::wrong_arg("Table.sort", 1, "a function", comp)
         ));
     }
-    let failed = |e: crate::error::RuntimeError| format!("Table.sort: comparator failed: {e}");
+    let failed = |e: crate::error::RuntimeError| {
+        format!("Table.sort: comparator failed: {}", e.plain_message())
+    };
     match session {
         // A bytecode comparator: its answer is read where it left it, and
         // the two arguments are lent from here (`CallSession::call_ref`).

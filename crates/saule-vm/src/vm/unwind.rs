@@ -73,9 +73,20 @@ impl Vm {
         }
 
         super::trace::record_popped(&popped);
+        // The throwing frame is the first one popped. A throw in the entry
+        // module is drawn against the file the caller ran, as before; one
+        // in a function another module declared carries that module's file,
+        // which is what its span is an offset into. Copied, because a
+        // `RuntimeError` must be `Send`; it is made once, at the very end.
+        let entry = self.shared.tables().chunks.len();
+        let file = popped
+            .first()
+            .filter(|(_, chunk, _)| chunk.module_index + 1 < entry)
+            .map(|(_, chunk, _)| std::sync::Arc::new((*chunk.source).clone()));
         Err(RuntimeError::Thrown {
             value: value.to_display_string(),
             span,
+            file,
         })
     }
 
@@ -121,8 +132,20 @@ impl Vm {
                 | RuntimeError::ImportError { .. }
                 | RuntimeError::ImportFailed { .. }
                 | RuntimeError::InModule { .. }
+                | RuntimeError::Interrupted { .. }
         ) {
             return Some(e);
+        }
+        // Nor anything else while a stop is pending: a native reports a
+        // callback's interruption as a failure of its own, and catching that
+        // would let the program carry on. What ends the run is the stop,
+        // so that is what it reports — not a failure the program would have
+        // caught, had it not been stopped as the failure was raised.
+        if self.interrupted() {
+            let span = miette::Diagnostic::labels(&e)
+                .and_then(|mut labels| labels.next())
+                .map_or(0..0, |label| label.offset()..label.offset() + label.len());
+            return Some(Vm::interruption(span));
         }
         let floor = entry_depth.saturating_sub(1);
         // A run nested in this one that failed left its frames behind.
@@ -242,6 +265,7 @@ impl Vm {
 
         let class = self
             .shared
+            .tables()
             .classes
             .get(crate::compile::builtin::RUNTIME_ERROR as usize)
             .filter(|c| c.name == errors::RUNTIME_ERROR)?;
@@ -317,7 +341,7 @@ impl Vm {
 
     /// Whether `class` is `want` or descends from it.
     pub(crate) fn is_a(&self, class: &Rc<saule_runtime::value::ClassObject>, want: u32) -> bool {
-        let Some(target) = self.shared.classes.get(want as usize) else {
+        let Some(target) = self.shared.tables().classes.get(want as usize) else {
             return false;
         };
         let mut cur = Some(Rc::clone(class));

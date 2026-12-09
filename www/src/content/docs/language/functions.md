@@ -131,13 +131,13 @@ fn onlyInts<T>(items: table<T>) -> table<integer>
 end
 ```
 
-Two type parameters are independent for the same reason: nothing proves a `T` is a `U`. That holds across functions too — a `T` declared by the function being *called* is not the `T` declared by the one being written, however alike they read.
+Two type parameters are independent for the same reason: nothing proves a `T` is a `U`. That holds across functions too — a `T` declared by the function being _called_ is not the `T` declared by the one being written, however alike they read.
 
 Classes, interfaces and enums take type parameters the same way — see [Generic Classes](/saule/language/classes/#generic-classes), [Generic Interfaces](/saule/language/interfaces/#generic-interfaces) and [Generic Enums](/saule/language/enums/#generic-enums).
 
 ### Bounds
 
-A bare `<T>` says only "some type the caller picks", so there is nothing a body can *do* with a `T` but move it around. A **bound** says what the parameter has:
+A bare `<T>` says only "some type the caller picks", so there is nothing a body can _do_ with a `T` but move it around. A **bound** says what the parameter has:
 
 ```saule
 interface Named
@@ -206,7 +206,7 @@ local people: Registry<Person> = Registry<Person>()   -- ok: `Person` is `Named`
 local wrong: Registry<integer> = Registry<integer>()  -- ERROR: `integer` does not satisfy `Named`
 ```
 
-Two rules worth knowing. A parameter may be handed to another bounded parameter when its own bound implies the target's — all the caller knows about a `T` is its bound, so that is what has to be enough. And a bound is still *rigid*: `<T: Named>` does not make a `T` interchangeable with `Named`, it makes a `T` usable as one.
+Two rules worth knowing. A parameter may be handed to another bounded parameter when its own bound implies the target's — all the caller knows about a `T` is its bound, so that is what has to be enough. And a bound is still _rigid_: `<T: Named>` does not make a `T` interchangeable with `Named`, it makes a `T` usable as one.
 
 ### Piping with `when(...):`
 
@@ -264,6 +264,7 @@ local err = when(5):to_str():square()   -- ERROR: stage `square` expects `intege
 ```
 
 Rules:
+
 - The chain needs **at least one** `:stage()` after `when(...)` — a bare `when(x)` is a parse error so the keyword's purpose stays unambiguous.
 - Stage targets are resolved as **free functions** in scope (locals, module variables, top-level `fn`). Class methods and lambdas aren't pipeable today.
 - The piped value always becomes argument `#1`; declared defaults and the variadic tail still apply to the remaining parameters as usual.

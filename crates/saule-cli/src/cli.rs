@@ -1,6 +1,6 @@
 //! Command-line surface: the `clap` definitions and nothing else. Each
 //! subcommand's actual work lives in its own module ([`crate::run`],
-//! [`crate::fmt`], [`crate::init`], [`crate::project`]).
+//! [`crate::repl`], [`crate::fmt`], [`crate::init`], [`crate::project`]).
 
 use std::path::PathBuf;
 
@@ -70,6 +70,7 @@ pub(crate) struct Cli {
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
     Run(RunArgs),
+    Repl(ReplArgs),
     Build(BuildArgs),
     Check(CheckArgs),
     Fmt(FmtArgs),
@@ -355,6 +356,41 @@ impl RunArgs {
         out.extend(self.args.iter().cloned());
         out
     }
+}
+
+/// `saule repl [TARGET]`
+///
+/// Mirrors `run`'s and `check`'s target rules: a directory (or nothing)
+/// starts a session there and picks up `saule.config` if one is present;
+/// a `.sau` file loads that file into the session first and then drops
+/// into the prompt.
+#[derive(Debug, Args)]
+#[command(
+    about = "Start an interactive Saule REPL",
+    long_about = "\
+Start an interactive Saule session.
+
+  saule repl                 start in the current directory (uses saule.config if present)
+  saule repl <dir>           start rooted at <dir> (uses <dir>/saule.config if present)
+  saule repl <file.sau>      load <file.sau> into the session, then start the prompt
+
+Statements, declarations and expressions run incrementally in one VM:
+bindings, functions, classes, enums, imports and mutable state persist
+across turns, and errors roll back without disturbing prior bindings.
+
+Commands inside the prompt:
+  :help          list REPL commands
+  :type <expr>   show the inferred static type of an expression
+  :env           list bindings defined in the current session
+  :load <file>   execute a .sau file into the current session
+  :reset         clear all bindings and start a fresh session
+  :clear         clear the terminal screen
+  :quit          exit the REPL"
+)]
+pub(crate) struct ReplArgs {
+    /// Project directory or `.sau` file to preload. Defaults to the current directory.
+    #[arg(value_name = "TARGET", value_parser = path_arg)]
+    pub target: Option<PathBuf>,
 }
 
 /// `saule init <name>`
