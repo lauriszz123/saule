@@ -168,6 +168,25 @@ All three use `saule-lsp`, which the installer puts on the `PATH`, and give
 diagnostics, hover, go-to-definition, references, symbols, inlay hints,
 signature help, completion and formatting.
 
+## Built with Saule
+
+- **[Saule Linux](https://github.com/lauriszz123/saule-linux)**: a minimal
+  Linux distribution that boots straight into Saule, for netbooks and
+  tablets. Its desktop is Saule too:
+  [saule-wm](https://github.com/lauriszz123/saule-wm), the display server
+  and window manager (a Mac's desktop on a computer, an iPad's on a
+  tablet), and
+  [saule-linux-apps](https://github.com/lauriszz123/saule-linux-apps), the
+  apps it ships with: Files, Settings, Terminal, a web browser and more.
+- **[saule-uikit](https://github.com/lauriszz123/saule-uikit)**: a
+  declarative, SwiftUI-flavoured view toolkit, the one those apps are
+  written in.
+- **[saule-shine](https://github.com/lauriszz123/saule-shine)**: a
+  Love2D-style 2D engine as a native package: windows, graphics on the
+  CPU or the GPU, input and sound.
+- **[saule-accel](https://github.com/lauriszz123/saule-accel)**:
+  accelerated n-dimensional arrays, the native kernels behind numsol.
+
 ## Status
 
 Saule is young and still changing. **Do not build something that cannot easily
