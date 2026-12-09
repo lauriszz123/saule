@@ -92,14 +92,21 @@ impl Stream {
             let mut chunk = [0u8; 8192];
             loop {
                 // Wait for room before reading, so a full buffer leaves the
-                // bytes in the pipe rather than dropping them here.
-                {
+                // bytes in the pipe rather than dropping them here. Then
+                // read no more than the room, so the limit is exact: a full
+                // chunk read just under it would carry the buffer past.
+                let room = {
                     let mut state = lock(&sink);
                     while state.data.len() >= MAX_BUFFERED && !state.unbounded {
                         state = sink.1.wait(state).unwrap_or_else(|e| e.into_inner());
                     }
-                }
-                match source.read(&mut chunk) {
+                    if state.unbounded {
+                        chunk.len()
+                    } else {
+                        (MAX_BUFFERED - state.data.len()).min(chunk.len())
+                    }
+                };
+                match source.read(&mut chunk[..room]) {
                     Ok(0) => break,
                     Ok(n) => lock(&sink).data.extend(&chunk[..n]),
                     // A read error ends the stream. The child's exit status
@@ -500,6 +507,44 @@ mod tests {
             waited < Duration::from_secs(10),
             "it should not wait for a stream that never ends, waited {waited:?}"
         );
+    }
+
+    /// A reader with no end, handing over `size` bytes a read — a child that
+    /// writes and is never read.
+    struct Flood {
+        size: usize,
+    }
+
+    impl Read for Flood {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let n = self.size.min(buf.len());
+            buf[..n].fill(0);
+            Ok(n)
+        }
+    }
+
+    #[test]
+    fn an_unread_stream_holds_exactly_the_limit_and_no_more() {
+        // 3000 does not divide 8 MiB, so a reader taking whole reads would
+        // stop past the limit.
+        let stream = Stream::spawn_reader(Flood { size: 3000 });
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while lock(&stream.0).data.len() < MAX_BUFFERED && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Given time to go past it, had it been going to.
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(lock(&stream.0).data.len(), MAX_BUFFERED);
+
+        // Taking some makes room, and the reader fills it again — to the
+        // limit, not past.
+        assert_eq!(stream.take(5000).len(), 5000);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while lock(&stream.0).data.len() < MAX_BUFFERED && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(lock(&stream.0).data.len(), MAX_BUFFERED);
     }
 
     #[test]

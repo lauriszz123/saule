@@ -107,7 +107,13 @@ class Main
 		-- A child that is never read stops at the buffer limit instead of
 		-- growing until the process dies. Nothing is dropped: the reader
 		-- stops taking from the pipe, so the child blocks on its next write.
+		-- Waits for the first bytes rather than a fixed time, which a
+		-- loaded machine can spend before the child has written any.
 		local flood: Process = Os.spawn("sh", {"-c", "head -c 20000000 /dev/zero"})!
+		local floodBy: float = Os.clock() + 30.0
+		while flood.available() == 0 and Os.clock() < floodBy do
+			Os.sleep(0.01)
+		end
 		Os.sleep(1.0)
 		local held: integer = flood.available()
 		println("buffer is capped: " .. tostring(held > 0 and held <= 8388608))

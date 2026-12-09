@@ -43,6 +43,8 @@ history.
 - **An uncaught `throw` in an imported module shows its line.** The report
   read the `throw`'s position out of the file that was run, and printed
   "Failed to read contents for label" in place of the code.
+- **A child process's unread output stops at 8 MiB exactly.** The last
+  read before the limit could carry it up to 8 KiB past.
 
 ## 26.35
 
