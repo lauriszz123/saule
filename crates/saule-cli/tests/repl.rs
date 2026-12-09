@@ -285,9 +285,13 @@ const TERMINAL: &str = r#"class Term
 	end
 
 	-- Type a line and wait for the prompt after it: the line editor drops
-	-- what arrives while it switches the terminal's mode.
+	-- what arrives while it switches the terminal's mode. The newline
+	-- first, because the editor redraws the prompt as each typed key
+	-- arrives, and a redraw of the line still being typed is no sign the
+	-- line was taken.
 	fn enter(line: string, prompt: string)
 		self.send(line)
+		self.expect("\n")
 		self.expect(prompt)
 	end
 

@@ -63,6 +63,12 @@ const NOT_TURN_BY_TURN: &[(&str, &str)] = &[
     ),
 ];
 
+/// Fixtures that need a Unix userland (`sh`, `stty`, `/dev/zero`), skipped
+/// on Windows as `run_tests.sh`'s `platform_skip` skips them. Some Windows
+/// machines have a `sh` that runs them part way, which is not a run either
+/// suite can judge.
+const NOT_ON_WINDOWS: &[&str] = &["run/stdlib/spawn.sau", "run/stdlib/pty.sau"];
+
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -83,6 +89,12 @@ fn fixtures(area: &str) -> Vec<PathBuf> {
     }
     let mut out = Vec::new();
     walk(&repo().join("tests").join(area), &mut out);
+    if cfg!(windows) {
+        out.retain(|p| {
+            let name = format!("{area}/{}", rel(area, p));
+            !NOT_ON_WINDOWS.contains(&name.as_str())
+        });
+    }
     out.sort();
     assert!(!out.is_empty(), "no fixtures under tests/{area}");
     out
@@ -214,6 +226,12 @@ fn every_program_typed_a_turn_at_a_time_prints_what_saule_run_prints() {
         assert!(
             repo().join("tests/run").join(name).exists(),
             "NOT_TURN_BY_TURN names `{name}`, which is gone"
+        );
+    }
+    for name in NOT_ON_WINDOWS {
+        assert!(
+            repo().join("tests").join(name).exists(),
+            "NOT_ON_WINDOWS names `{name}`, which is gone"
         );
     }
     let home = scratch_home("lines");
