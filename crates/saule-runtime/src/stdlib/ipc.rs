@@ -11,6 +11,11 @@
 //!   * `Looper.stop()` — make `run` return.
 //!   * `Looper.callerPid() -> integer?` — inside a method answering a call,
 //!     the process id of the caller, as the kernel reports it.
+//!   * `Looper.fds() -> table<integer>` — the descriptors a call arrives
+//!     on (the published services' sockets and every connection), for a
+//!     program that waits for something else as well: a window's input
+//!     (`Window.waitEvents` in Shine) wakes for a call too. Empty where
+//!     nothing is published or connected, and off Unix.
 //!
 //! `Ipc` is not for programs to call: it has no signatures, so the checker
 //! does not know it. `Display.connect("x")` compiles to
@@ -74,6 +79,7 @@ pub fn install(env: &Rc<RefCell<Prelude>>) {
             ("run", native("Looper.run", looper_run)),
             ("stop", native("Looper.stop", looper_stop)),
             ("callerPid", native("Looper.callerPid", looper_caller_pid)),
+            ("fds", native("Looper.fds", looper_fds)),
         ],
     );
     let ipc = static_class(
@@ -120,6 +126,11 @@ fn looper_caller_pid(_: &[Value]) -> Result<Vec<Value>, String> {
     Ok(vec![lang::caller_pid().map_or(Value::Nil, |p| Value::Int(p as i64))])
 }
 
+fn looper_fds(_: &[Value]) -> Result<Vec<Value>, String> {
+    let fds = lang::fds().into_iter().map(Value::Int).collect();
+    Ok(vec![Value::Table(Rc::new(RefCell::new(crate::value::TableObject::from_array(fds))))])
+}
+
 fn ipc_connect(args: &[Value]) -> Result<Vec<Value>, String> {
     let desc = str_arg(args, 0, "Ipc.connect")?;
     let name = str_arg(args, 1, "connect")?;
@@ -136,11 +147,12 @@ fn ipc_publish(args: &[Value]) -> Result<Vec<Value>, String> {
 
 /// Signatures for `Looper` only; `Ipc` stays unknown to the checker.
 pub fn register_sigs() {
-    use crate::stdlib::sigs::{register, t_named, t_nullable};
+    use crate::stdlib::sigs::{register, t_named, t_nullable, t_table};
     let i = || t_named("integer");
     let nil = || t_named("nil");
     register("Looper.dispatch", vec![t_nullable(i())], vec![i()]);
     register("Looper.run", vec![], vec![nil()]);
     register("Looper.stop", vec![], vec![nil()]);
     register("Looper.callerPid", vec![], vec![t_nullable(i())]);
+    register("Looper.fds", vec![], vec![t_table(i())]);
 }

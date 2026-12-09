@@ -45,7 +45,7 @@ saule --version
 
 The installer picks the right build for the machine, verifies it against the
 release's `SHA256SUMS`, and installs `saule` and `saule-lsp` into `~/.saule/bin`.
-Running it again upgrades in place.
+`saule upgrade`, or running it again, upgrades in place.
 
 That installs the **stable** channel. For the newest build of all, give the
 installer `SAULE_CHANNEL=latest`, on the `sh` after the pipe (before `curl`

@@ -4,6 +4,21 @@ Newest first. Releases not listed here had no notes written for them; see
 [GitHub Releases](https://github.com/lauriszz123/saule/releases) and the commit
 history.
 
+## 26.36
+
+### Added
+
+- **`saule upgrade` installs the newest release over the running saule.**
+  It runs the same installer as installing by hand, on the channel the
+  install was made from, and says so when there is nothing newer.
+  `--check` reports without installing (exit 1 when behind), `--channel`
+  moves to the other channel, and `--version 26.35` installs that release,
+  older ones included. A `saule` the installer did not put in
+  `~/.saule/bin`, such as a `cargo build`, is explained and replaced only
+  when the answer to "Overwrite it?" is yes, or with `--yes`.
+- **`SAULE_RESOLVE_ONLY=1`** makes `install.sh` and `install.ps1` print the
+  version they would install and stop, without downloading anything.
+
 ## 26.35
 
 ### Added

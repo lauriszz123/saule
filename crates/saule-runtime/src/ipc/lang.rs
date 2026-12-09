@@ -672,6 +672,25 @@ pub fn stop() {
     STOP.set(true);
 }
 
+/// The descriptors this thread's looper waits on, for a caller waiting on
+/// them with its own. None while there is no looper, or while it is in use
+/// further up the stack (a call being answered).
+pub fn fds() -> Vec<i64> {
+    #[cfg(unix)]
+    {
+        LOOPER.with(|l| {
+            l.borrow()
+                .as_ref()
+                .map(|lp| lp.raw_fds().into_iter().map(i64::from).collect())
+                .unwrap_or_default()
+        })
+    }
+    #[cfg(not(unix))]
+    {
+        Vec::new()
+    }
+}
+
 /// The process id of whoever made the call being answered, as the kernel
 /// reports it. `None` outside a call.
 pub fn caller_pid() -> Option<u32> {

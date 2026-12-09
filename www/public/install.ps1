@@ -15,6 +15,9 @@
 #   $env:SAULE_HOME              install root. Used verbatim — it *is* the
 #                                directory, not a parent to append `.saule` to.
 #   $env:SAULE_NO_MODIFY_PATH=1  install, but leave the user PATH alone.
+#   $env:SAULE_RESOLVE_ONLY=1    print the version this would install and
+#                                stop, downloading nothing. `saule upgrade`
+#                                uses it.
 
 $ErrorActionPreference = 'Stop'
 
@@ -114,6 +117,14 @@ if ($env:SAULE_VERSION) {
     $version = $tag -replace '^v', ''
     if (-not $version) { Fail "could not read a version from the $channel release. Set `$env:SAULE_VERSION to install a specific one." }
 }
+
+# `saule upgrade` asks which version this would install before deciding
+# whether to install it, so the one copy of the channel rules is this one.
+if ($env:SAULE_RESOLVE_ONLY -eq '1') {
+    Write-Output $version
+    exit 0
+}
+
 $archive   = "saule-$version-$triple.zip"
 $base      = "$Web/releases/download/$tag"
 

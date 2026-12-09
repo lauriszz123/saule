@@ -33,7 +33,7 @@ saule --version
 The installer picks the right build for the machine, verifies it against the
 release's `SHA256SUMS`, installs both binaries into `~/.saule/bin`
 (`%USERPROFILE%\.saule\bin` on Windows), and puts that directory on the
-`PATH`. Running it again upgrades in place.
+`PATH`. `saule upgrade`, or running it again, upgrades in place.
 
 ## Two channels
 
@@ -66,7 +66,8 @@ $env:SAULE_CHANNEL='latest'; irm https://lauriszz123.github.io/saule/install.ps1
 
 The choice is remembered in `~/.saule/channel`, so **re-running the installer
 upgrades within the chosen channel** rather than quietly moving to
-the other one. To switch, set `SAULE_CHANNEL` again. To see which one is
+the other one. To switch, set `SAULE_CHANNEL` again, or run
+`saule upgrade --channel latest` (or `stable`). To see which one is
 in use, read that file — and `saule --version` reports the version either way.
 
 :::caution[Reporting a bug]
@@ -96,6 +97,7 @@ never sees it and quietly installs the default.
 | `SAULE_VERSION` | Install one exact version, e.g. `26.7`. Overrides `SAULE_CHANNEL`, and does **not** change the remembered channel |
 | `SAULE_HOME` | Install root. Used **verbatim** — it *is* the directory, not a parent to append `.saule` to. Defaults to `~/.saule` |
 | `SAULE_NO_MODIFY_PATH=1` | Install the binaries but leave the shell profile and `PATH` alone |
+| `SAULE_RESOLVE_ONLY=1` | Print the version that would be installed and stop, downloading nothing. `saule upgrade` uses it |
 
 ```sh
 curl -fsSL https://lauriszz123.github.io/saule/install.sh | SAULE_VERSION=26.7 sh
@@ -165,7 +167,16 @@ or Finder finds the toolchain even though it never read `~/.zshrc`.
 
 ## Updating and uninstalling
 
-To update, run the install command again.
+To update, run:
+
+```sh
+saule upgrade
+```
+
+It runs the installer again on the same channel, and says so when there is
+nothing newer. `saule upgrade --check` only reports, and `--version 26.35` goes
+back to an earlier release. See [`saule upgrade`](/saule/reference/cli/#saule-upgrade).
+Saule 26.35 and older have no `saule upgrade`: run the install command again.
 
 To uninstall, delete `~/.saule` (on Windows, `%USERPROFILE%\\.saule`), which also
 removes every installed package. Then remove the line the installer added to the
