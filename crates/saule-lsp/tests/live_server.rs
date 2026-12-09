@@ -381,7 +381,7 @@ fn an_import_of_a_name_the_module_does_not_export_is_an_error() {
 
     let missing = format!(
         "import error: `twice` is not exported from `{}`",
-        tools.canonicalize().unwrap().display()
+        saule_project::user_path(&tools.canonicalize().unwrap())
     );
 
     // Renamed on disk, by another program or a `git checkout`.

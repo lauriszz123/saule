@@ -122,7 +122,7 @@ fn strip_verbatim(path: &str) -> String {
 
 /// Render `abs_path` as `<project_name>/<relative>` when it lives under the
 /// project root and the project has a non-empty name; otherwise return the
-/// absolute path unchanged.
+/// absolute path, as [`user_path`] spells it.
 ///
 /// The relative half is joined with `/` on **every** platform. This is a
 /// display-only module label — the one consumer puts it in a diagnostic
@@ -131,8 +131,10 @@ fn strip_verbatim(path: &str) -> String {
 /// separator for the rest produced `demo/src\main.sau` on Windows: neither
 /// convention, and different error text on different machines.
 ///
-/// The path *outside* the project is left alone, because that branch really
-/// is a filesystem path the reader may want to paste into a shell.
+/// The path *outside* the project keeps its separators, because that branch
+/// really is a filesystem path the reader may want to paste into a shell. It
+/// loses Windows' `\\?\` prefix where [`user_path`] can drop it, which every
+/// module would otherwise carry, the paths being canonical.
 pub fn pretty_path(abs_path: &Path) -> String {
     if let Some(info) = get()
         && !info.name.is_empty()
@@ -144,5 +146,5 @@ pub fn pretty_path(abs_path: &Path) -> String {
             .collect();
         return format!("{}/{}", info.name, rel.join("/"));
     }
-    abs_path.display().to_string()
+    user_path(abs_path)
 }

@@ -520,7 +520,7 @@ pub(crate) fn imported_layouts(
                 }
                 Some(Export::Alias) => {}
                 None => {
-                    let from = from_path.display().to_string();
+                    let from = saule_runtime::project::user_path(from_path);
                     return Err(not_exported(unit, orig, &from, &edge.span));
                 }
             }
@@ -785,8 +785,10 @@ fn load_one(
     if let Some(&i) = index.get(&abs) {
         return Ok(i);
     }
-    let source = std::fs::read_to_string(&abs)
-        .map_err(|e| Failure::Unreadable(format!("could not read `{}`: {e}", abs.display())))?;
+    let source = std::fs::read_to_string(&abs).map_err(|e| {
+        let shown = saule_runtime::project::user_path(&abs);
+        Failure::Unreadable(format!("could not read `{shown}`: {e}"))
+    })?;
     let label = saule_runtime::project::pretty_path(&abs);
     let dir = abs
         .parent()
@@ -915,7 +917,10 @@ fn load_source_unit(
             // module's `import` that does it.
             if in_flight.contains(&child) && !index.contains_key(&child) {
                 return Err(import_error(
-                    format!("circular import detected at `{}`", child.display()),
+                    format!(
+                        "circular import detected at `{}`",
+                        saule_runtime::project::user_path(&child)
+                    ),
                     &d.span,
                 ));
             }
