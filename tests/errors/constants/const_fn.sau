@@ -1,0 +1,7 @@
+-- `const` declares a value, not a function: `fn` is never reassigned by
+-- accident anyway.
+-- A parse error: expected a name after `const`, found `fn`.
+
+const fn twice(n: integer) -> integer
+	return n * 2
+end

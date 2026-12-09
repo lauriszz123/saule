@@ -560,6 +560,7 @@ mod tests {
                     },
                     0..5,
                 )),
+                is_const: false,
             },
             0..9,
         )]);

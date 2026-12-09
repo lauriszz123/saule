@@ -127,6 +127,7 @@ pub(crate) const PRIMITIVES: &[&str] = &[
 /// Keywords that can begin a statement.
 pub(crate) const STATEMENT_KEYWORDS: &[&str] = &[
     "local",
+    "const",
     "if",
     "for",
     "while",
@@ -153,7 +154,7 @@ pub(crate) const STATEMENT_KEYWORDS: &[&str] = &[
 ];
 
 /// The declarations `export` can introduce.
-pub(crate) const EXPORT_KEYWORDS: &[&str] = &["fn", "class", "interface", "enum", "type"];
+pub(crate) const EXPORT_KEYWORDS: &[&str] = &["const", "fn", "class", "interface", "enum", "type"];
 
 /// An interface body holds signatures and nothing else.
 pub(crate) const INTERFACE_KEYWORDS: &[&str] = &["fn"];

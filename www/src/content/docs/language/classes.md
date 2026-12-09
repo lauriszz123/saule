@@ -149,6 +149,33 @@ class Board
 end
 ```
 
+### Constant Fields
+
+A field declared `const` is set by its default or by `self.field = ...` in its own class's `init`, and never after. `init` may set it on any path, and more than once; everywhere else a write is a compile error:
+
+```saule
+class Player
+    const id: integer
+    const tags: table<string> = {}
+    static const maxHealth: integer = 100
+
+    fn init(id: integer)
+        self.id = id                -- ok: in `init`
+    end
+
+    fn rename(id: integer)
+        self.id = id                -- ERROR: cannot assign to constant field `Player.id`
+        Table.insert(self.tags, "renamed")  -- ok: only the field is constant
+    end
+end
+
+local p = Player(1)
+p.id = 2                            -- ERROR
+Player.maxHealth = 50               -- ERROR: cannot assign to static constant
+```
+
+`const` combines with `static` and `local` in any order. A `static const` has no `init` to set it, so its value is in its declaration. Inside `init` the one write allowed is to `self`'s own field, directly — not from a lambda written there, which can run after the object is built, not on another object of the class, and not from a subclass's `init`, which runs after its parent's has set the field. A subclass may redeclare an inherited `const` field with a new default, but only as `const`: a redeclared field is the same field.
+
 ### Static Members
 
 Static fields and methods belong to the class itself, not to instances. They are accessed via the class name from the outside, or by bare name (or `self.name` in a `static fn`) from inside:

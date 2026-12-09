@@ -200,8 +200,14 @@ impl<'a> Cx<'a> {
                 ty,
                 ty_span,
                 value,
+                is_const,
                 ..
             } => {
+                let label = if *is_const {
+                    "(export const)"
+                } else {
+                    "(export)"
+                };
                 if let Some(v) = value {
                     self.visit_expr(v);
                 }
@@ -214,7 +220,7 @@ impl<'a> Cx<'a> {
                     name_span.clone(),
                     with_doc(
                         format!(
-                            "```saule\n(export) {name}: {ty}\n```",
+                            "```saule\n{label} {name}: {ty}\n```",
                             ty = crate::hover::render::render_type(&resolved)
                         ),
                         doc.as_ref(),
@@ -295,6 +301,7 @@ impl<'a> Cx<'a> {
             ClassMember::Field {
                 is_static,
                 is_private,
+                is_const,
                 name,
                 ty,
                 default,
@@ -304,7 +311,7 @@ impl<'a> Cx<'a> {
                 self.record(
                     m.span.clone(),
                     with_doc(
-                        render_field(owner, *is_static, *is_private, name, ty),
+                        render_field(owner, *is_static, *is_private, *is_const, name, ty),
                         doc.as_ref(),
                     ),
                 );

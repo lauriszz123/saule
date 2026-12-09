@@ -92,6 +92,8 @@ impl std::fmt::Display for ReplError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnvKind {
     Var,
+    /// A variable declared `const`.
+    Const,
     Function,
     Class,
     Enum,
@@ -104,6 +106,7 @@ impl EnvKind {
     pub fn label(self) -> &'static str {
         match self {
             EnvKind::Var => "local",
+            EnvKind::Const => "const",
             EnvKind::Function => "fn",
             EnvKind::Class => "class",
             EnvKind::Enum => "enum",

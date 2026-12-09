@@ -24,8 +24,8 @@ const CONTROL = new Set([
 
 // keyword.declaration.saule
 const DECLARATION = new Set([
-	'class', 'interface', 'enum', 'type', 'fn', 'local', 'static', 'export',
-	'import', 'from', 'as', 'extends', 'implements',
+	'class', 'interface', 'enum', 'type', 'fn', 'local', 'const', 'static',
+	'export', 'import', 'from', 'as', 'extends', 'implements',
 ]);
 
 // keyword.operator.logical.saule

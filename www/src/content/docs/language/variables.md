@@ -63,6 +63,44 @@ There is no implicit-global form. Assigning to a name that was never declared is
 apName = "MyGame"            -- ERROR: cannot assign to undeclared variable
 ```
 
+### Constants
+
+`const` declares a name that is never assigned again. It takes its value where it is declared, and every later write is a compile error, wherever it is written: a function declared above it, a closure that captured it, a `+=`:
+
+```saule
+const MAX_PLAYERS: integer = 8
+const GREETING = "hello"            -- inferred string
+
+MAX_PLAYERS = 9                     -- ERROR: cannot assign to constant `MAX_PLAYERS`
+GREETING ..= "!"                    -- ERROR: the same
+const LIMIT: integer                -- ERROR: constant `LIMIT` has no value
+```
+
+Only the binding is fixed, not the value it holds — a table or an instance behind a constant can still change, as with `const` in JavaScript or `final` in Java:
+
+```saule
+const players: table<string> = {}
+Table.insert(players, "ana")        -- ok: the table changes, the name does not
+players = {}                        -- ERROR
+```
+
+A constant is scoped like a `local`, so a `local`, a parameter or a loop variable of the same name in an inner scope is a new binding that shadows it. At the top of a file, where each name is one module slot, a constant's name cannot be declared a second time. `export const` publishes one, and it stays constant in every module that imports it:
+
+```saule
+-- limits.sau
+export const MAX: integer = 8
+```
+
+```saule
+-- main.sau
+from "limits" import MAX
+MAX = 0                             -- ERROR: cannot assign to constant `MAX`
+```
+
+Each `const` declares one name; `const a, b = 1, 2` is two lines. Fields can be constant too — see [Constant Fields](/saule/language/classes/#constant-fields).
+
+In the REPL, a constant stays constant in every later turn; declaring the name again in a later turn replaces it, as it replaces any earlier declaration there.
+
 ### Inferred Type
 
 When the right-hand side is unambiguous, drop the `: T`:

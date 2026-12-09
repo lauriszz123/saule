@@ -7,6 +7,7 @@
 mod decls;
 mod exprs;
 mod infer;
+mod module_scope;
 mod scope;
 
 use std::collections::HashMap;
@@ -49,10 +50,12 @@ pub(super) fn run(
         best: None,
         imports,
         locals: Vec::new(),
+        module_locals: Vec::new(),
         enum_variant_fields: collect_enum_variant_fields(module),
         module_fns: collect_module_fns(module),
         namespaces: collect_namespaces(module),
     };
+    cx.collect_module_locals(module);
     cx.visit_module(module);
     cx.best.map(|h| (h.md, h.span))
 }
@@ -79,6 +82,7 @@ struct LocalVar {
 enum LocalKind {
     Param,
     Local,
+    Const,
     LoopVar,
     Catch,
     Binding,
@@ -103,6 +107,9 @@ struct Cx<'a> {
     best: Option<Hit>,
     imports: &'a ImportContext,
     locals: Vec<LocalVar>,
+    /// The module's top-level variables, which function bodies reach
+    /// though their own stack starts empty.
+    module_locals: Vec<LocalVar>,
     /// Tuple-variant payload field types, keyed by `(enum, variant)`.
     /// Populated once at the start of [`hover_at_with`] so pattern
     /// bindings inside `match` arms can be typed without re-walking
@@ -266,7 +273,13 @@ impl<'a> Cx<'a> {
                 ty,
                 ty_span,
                 value,
+                is_const,
             } => {
+                let (kind, label) = if *is_const {
+                    (LocalKind::Const, "(const)")
+                } else {
+                    (LocalKind::Local, "(local)")
+                };
                 if let Some(v) = value {
                     // Against the annotation, as the checker reads it: an
                     // untyped lambda — or a generic call whose lambda is —
@@ -295,7 +308,7 @@ impl<'a> Cx<'a> {
                 self.record(
                     name_span.clone(),
                     format!(
-                        "```saule\n(local) {name}: {ty}\n```",
+                        "```saule\n{label} {name}: {ty}\n```",
                         ty = render_type(&resolved)
                     ),
                 );
@@ -314,7 +327,7 @@ impl<'a> Cx<'a> {
                 self.locals.push(LocalVar {
                     name: name.clone(),
                     ty: resolved,
-                    kind: LocalKind::Local,
+                    kind,
                 });
             }
             Stmt::LocalMulti { names, values } => {

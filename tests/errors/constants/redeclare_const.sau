@@ -1,0 +1,7 @@
+-- A top-level constant's name cannot be declared again: both would be the
+-- same module slot, and the second would rewrite the first.
+-- A compile error: `MAX` is already declared as a constant.
+
+const MAX = 8
+local MAX = 9
+println(MAX)

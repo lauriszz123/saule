@@ -22,32 +22,39 @@ impl Parser {
             self.parse_interface_decl(true)?
         } else {
             match self.peek().value {
-            Token::Fn => self.parse_fn_decl(true, false)?,
-            Token::Class => self.parse_class_decl(true)?,
-            Token::Interface => self.parse_interface_decl(true)?,
-            Token::Enum => self.parse_enum_decl(true)?,
-            Token::Type => self.parse_type_alias(true)?,
-            Token::From => self.parse_from_import(true)?,
-            Token::Import => {
-                let tok = self.peek().clone();
-                return Err(ParseError::Expected {
-                    expected: "a declaration after `export`".into(),
-                    found: "`import`".into(),
-                    help: Some(
-                        "a namespace cannot be re-exported; name what to pass on with \
+                Token::Fn => self.parse_fn_decl(true, false)?,
+                Token::Class => self.parse_class_decl(true)?,
+                Token::Interface => self.parse_interface_decl(true)?,
+                Token::Enum => self.parse_enum_decl(true)?,
+                Token::Type => self.parse_type_alias(true)?,
+                Token::From => self.parse_from_import(true)?,
+                Token::Import => {
+                    let tok = self.peek().clone();
+                    return Err(ParseError::Expected {
+                        expected: "a declaration after `export`".into(),
+                        found: "`import`".into(),
+                        help: Some(
+                            "a namespace cannot be re-exported; name what to pass on with \
                          `export from path import Name` or `export from path import *`"
-                            .to_string(),
-                    ),
-                    span: tok.span,
-                    label: "here".into(),
-                });
-            }
-            // `export name: T = expr` — a module-level variable. No keyword
-            // introduces it, so an identifier here is the whole signal.
-            Token::Identifier(_) => self.parse_variable_decl(true, kw.span.start)?,
-            _ => {
-                return Err(self.expected_here("a declaration or `name: T = value` after `export`"));
-            }
+                                .to_string(),
+                        ),
+                        span: tok.span,
+                        label: "here".into(),
+                    });
+                }
+                // `export name: T = expr` — a module-level variable. No keyword
+                // introduces it, so an identifier here is the whole signal.
+                Token::Identifier(_) => self.parse_variable_decl(true, false, kw.span.start)?,
+                // `export const name: T = expr` — the same, never assigned again.
+                Token::Const => {
+                    self.advance();
+                    self.parse_variable_decl(true, true, kw.span.start)?
+                }
+                _ => {
+                    return Err(
+                        self.expected_here("a declaration or `name: T = value` after `export`")
+                    );
+                }
             }
         };
         Ok(stmt_decl(decl))
@@ -106,9 +113,16 @@ impl Parser {
     pub(crate) fn parse_variable_decl(
         &mut self,
         exported: bool,
+        is_const: bool,
         start: usize,
     ) -> Result<Spanned<Decl>, ParseError> {
-        let (name, name_span) = self.expect_ident_recover("variable name")?;
+        let what = if is_const {
+            "constant name"
+        } else {
+            "variable name"
+        };
+        let (name, name_span) = self.expect_ident_recover(what)?;
+        let ty_from = self.pos;
         let (ty, ty_span) = if self.eat(&Token::Colon) {
             let ty_start = self.peek().span.start;
             let t = self.parse_type()?;
@@ -121,6 +135,11 @@ impl Parser {
             let end = e.span.end;
             (Some(e), end)
         } else {
+            if is_const {
+                let ty_text = self.tokens_text(ty_from..self.pos);
+                let example = format!("export const {name}{ty_text} = value");
+                self.const_without_value(&name, name_span.clone(), &example)?;
+            }
             (None, self.last_consumed_end())
         };
         Ok(Spanned::new(
@@ -131,6 +150,7 @@ impl Parser {
                 ty,
                 ty_span,
                 value,
+                is_const,
             },
             start..end,
         ))
@@ -245,9 +265,11 @@ impl Parser {
 
     pub(crate) fn parse_class_member(&mut self) -> Result<Spanned<ClassMember>, ParseError> {
         let start = self.peek().span.start;
-        // Accept both `static local ...` and `local static ...`.
+        // `static`, `local` and `const` in any order: `static local ...`
+        // and `local static ...` read the same.
         let mut is_static = false;
         let mut has_local = false;
+        let mut const_at: Option<std::ops::Range<usize>> = None;
         loop {
             if !is_static && self.eat(&Token::Static) {
                 is_static = true;
@@ -257,10 +279,28 @@ impl Parser {
                 has_local = true;
                 continue;
             }
+            if const_at.is_none() && self.check(&Token::Const) {
+                const_at = Some(self.advance().span);
+                continue;
+            }
             break;
         }
+        let is_const = const_at.is_some();
 
         let member = match self.peek().value {
+            Token::Fn if let Some(at) = const_at => {
+                return Err(ParseError::Expected {
+                    expected: "a field after `const`".into(),
+                    found: "`fn`".into(),
+                    help: Some(
+                        "`const` marks a field that is never assigned again; a method \
+                         cannot be reassigned anyway, so drop `const`"
+                            .to_string(),
+                    ),
+                    span: at,
+                    label: "only a field can be `const`".into(),
+                });
+            }
             Token::Fn => {
                 let m_start = self.peek().span.start;
                 self.advance();
@@ -295,46 +335,37 @@ impl Parser {
             }
             // `type` and `is` too, so that a field left with one of those
             // names from before they were reserved is one clear error.
-            Token::Identifier(_) | Token::Type | Token::Is if !has_local => {
-                // Public field: `name: T [= default]` (also works after `static`).
-                let (name, _) = self.expect_ident_recover("field name")?;
+            // A field: `name: T [= default]`, public, or private after
+            // `local`; either one after `static` and `const` too.
+            Token::Identifier(_) | Token::Type | Token::Is => {
+                let (name, name_span) = self.expect_ident_recover("field name")?;
                 self.expect_recover(&Token::Colon, "`:` and type on field")?;
+                let ty_from = self.pos;
                 let ty = self.parse_type()?;
+                let ty_text = self.tokens_text(ty_from..self.pos);
                 let default = if self.eat(&Token::Assign) {
                     Some(self.parse_expression()?)
                 } else {
                     None
                 };
-                ClassMember::Field {
-                    is_static,
-                    is_private: false,
-                    name,
-                    ty,
-                    default,
+                if is_static && is_const && default.is_none() {
+                    let local = if has_local { "local " } else { "" };
+                    let example = format!("static {local}const {name}: {ty_text} = value");
+                    self.const_without_value(&name, name_span, &example)?;
                 }
-            }
-            Token::Identifier(_) | Token::Type | Token::Is if has_local => {
-                // Private field: `local name: T [= default]`.
-                let (name, _) = self.expect_ident_recover("field name")?;
-                self.expect_recover(&Token::Colon, "`:` and type on field")?;
-                let ty = self.parse_type()?;
-                let default = if self.eat(&Token::Assign) {
-                    Some(self.parse_expression()?)
-                } else {
-                    None
-                };
                 ClassMember::Field {
                     is_static,
-                    is_private: true,
+                    is_private: has_local,
+                    is_const,
                     name,
                     ty,
                     default,
                 }
             }
             _ => {
-                return Err(
-                    self.expected_here("a class member (`[local] name: type`, `fn`, or `static`)")
-                );
+                return Err(self.expected_here(
+                    "a class member (`[local] [const] name: type`, `fn`, or `static`)",
+                ));
             }
         };
         Ok(Spanned::new(member, self.span_to_here(start)))

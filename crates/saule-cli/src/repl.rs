@@ -39,6 +39,7 @@ const KEYWORDS: &[&str] = &[
     "case",
     "catch",
     "class",
+    "const",
     "continue",
     "do",
     "else",

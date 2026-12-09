@@ -856,6 +856,44 @@ There is no implicit-global form. Assigning to a name that was never declared is
 apName = "MyGame"            -- ERROR: cannot assign to undeclared variable
 ```
 
+### Constants
+
+`const` declares a name that is never assigned again. It takes its value where it is declared, and every later write is a compile error, wherever it is written: a function declared above it, a closure that captured it, a `+=`:
+
+```luau
+const MAX_PLAYERS: integer = 8
+const GREETING = "hello"            -- inferred string
+
+MAX_PLAYERS = 9                     -- ERROR: cannot assign to constant `MAX_PLAYERS`
+GREETING ..= "!"                    -- ERROR: the same
+const LIMIT: integer                -- ERROR: constant `LIMIT` has no value
+```
+
+Only the binding is fixed, not the value it holds — a table or an instance behind a constant can still change, as with `const` in JavaScript or `final` in Java:
+
+```luau
+const players: table<string> = {}
+Table.insert(players, "ana")        -- ok: the table changes, the name does not
+players = {}                        -- ERROR
+```
+
+A constant is scoped like a `local`, so a `local`, a parameter or a loop variable of the same name in an inner scope is a new binding that shadows it. At the top of a file, where each name is one module slot, a constant's name cannot be declared a second time. `export const` publishes one, and it stays constant in every module that imports it:
+
+```luau
+-- limits.sau
+export const MAX: integer = 8
+```
+
+```luau
+-- main.sau
+from "limits" import MAX
+MAX = 0                             -- ERROR: cannot assign to constant `MAX`
+```
+
+Each `const` declares one name; `const a, b = 1, 2` is two lines. Fields can be constant too — see [Constant Fields](#constant-fields).
+
+In the REPL, a constant stays constant in every later turn; declaring the name again in a later turn replaces it, as it replaces any earlier declaration there.
+
 ### Inferred Type
 
 When the right-hand side is unambiguous, drop the `: T`:
@@ -2078,6 +2116,33 @@ class Board
     static local totals: table<integer>         -- ERROR: never initialized
 end
 ```
+
+### Constant Fields
+
+A field declared `const` is set by its default or by `self.field = ...` in its own class's `init`, and never after. `init` may set it on any path, and more than once; everywhere else a write is a compile error:
+
+```luau
+class Player
+    const id: integer
+    const tags: table<string> = {}
+    static const maxHealth: integer = 100
+
+    fn init(id: integer)
+        self.id = id                -- ok: in `init`
+    end
+
+    fn rename(id: integer)
+        self.id = id                -- ERROR: cannot assign to constant field `Player.id`
+        Table.insert(self.tags, "renamed")  -- ok: only the field is constant
+    end
+end
+
+local p = Player(1)
+p.id = 2                            -- ERROR
+Player.maxHealth = 50               -- ERROR: cannot assign to static constant
+```
+
+`const` combines with `static` and `local` in any order. A `static const` has no `init` to set it, so its value is in its declaration. Inside `init` the one write allowed is to `self`'s own field, directly — not from a lambda written there, which can run after the object is built, not on another object of the class, and not from a subclass's `init`, which runs after its parent's has set the field. A subclass may redeclare an inherited `const` field with a new default, but only as `const`: a redeclared field is the same field.
 
 ### Static Members
 
@@ -4337,6 +4402,7 @@ of every construct, see the [Grammar](#grammar).
 | `self`                     | Reference the current instance                                           |
 | `static`                   | Declare a class-level member                                             |
 | `local`                    | Declare a private member or variable                                     |
+| `const`                    | Declare a name or field that is never assigned again                     |
 | `export`                   | Make a file member publicly importable                                   |
 | `import`                   | Import from another file                                                 |
 | `return`                   | Return a value from a function                                           |
@@ -4426,6 +4492,7 @@ chunk ::= {stat}
 
 stat ::= ';'
        | local
+       | const
        | assign
        | compoundAssign
        | exp
@@ -4442,6 +4509,7 @@ stat ::= ';'
        | decl
 
 local  ::= 'local' nameDecl {',' nameDecl} ['=' explist]
+const  ::= 'const' nameDecl '=' exp
 assign ::= exp {',' exp} '=' explist
 
 compoundAssign ::= exp compoundOp exp
@@ -4468,6 +4536,8 @@ that can actually be assigned to is decided later, by the semantic pass.
 
 ```ebnf
 decl ::= ['export'] (function | class | interface | enum | alias)
+       | 'export' nameDecl ['=' exp]
+       | 'export' 'const' nameDecl '=' exp
        | 'local' function
        | import
 
@@ -4480,9 +4550,9 @@ class     ::= 'class' Name [typeParams]
               ['implements' Name [typeArgs] {',' Name [typeArgs]}]
               {member} 'end'
 member    ::= modifiers (method | field)
-modifiers ::= ['static'] ['local'] | ['local'] ['static']
-method    ::= 'fn' Name [typeParams] params ['->' type] chunk 'end'
-field     ::= Name ':' type ['=' exp]
+modifiers ::= {'static' | 'local' | 'const'}    -- each at most once, in any order
+method    ::= 'fn' Name [typeParams] params ['->' type] chunk 'end'    -- never after 'const'
+field     ::= Name ':' type ['=' exp]           -- a 'static const' needs its '= exp'
 
 interface ::= 'interface' Name [typeParams]
               ['extends' Name [typeArgs] {',' Name [typeArgs]}]

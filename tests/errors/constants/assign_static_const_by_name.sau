@@ -1,0 +1,13 @@
+-- A class's methods reach its statics by bare name; that is no way round a
+-- `static const` either.
+-- A compile error: cannot assign to static constant `Config.retries`.
+
+class Config
+	static const retries: integer = 3
+
+	static fn reset()
+		retries = 0
+	end
+end
+
+Config.reset()

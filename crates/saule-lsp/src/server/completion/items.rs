@@ -275,6 +275,27 @@ pub(crate) fn collect_exports(
                 name,
                 ..
             } => (name, CompletionItemKind::TYPE_PARAMETER),
+            // `export const UNIT: integer = 1` is as much the module's
+            // surface as its classes are.
+            Decl::Variable {
+                exported: true,
+                name,
+                ty,
+                is_const,
+                ..
+            } => {
+                let (kind, what) = if *is_const {
+                    (CompletionItemKind::CONSTANT, "constant")
+                } else {
+                    (CompletionItemKind::VARIABLE, "variable")
+                };
+                let detail = match ty {
+                    Some(t) => format!("{what}: {}", render_type(t)),
+                    None => what.to_string(),
+                };
+                out.push(item(name.clone(), kind, Some(detail)));
+                continue;
+            }
             Decl::Import {
                 path,
                 names,

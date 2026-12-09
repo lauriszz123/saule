@@ -145,16 +145,20 @@ impl ReplSession {
         let locals = &checked.check.locals;
         for stmt in &checked.ast.stmts {
             match &stmt.value {
-                Stmt::Local { name, .. } => self.commit_variable(name, locals.get(name), slots),
+                Stmt::Local { name, is_const, .. } => {
+                    self.commit_variable(name, locals.get(name), *is_const, slots)
+                }
                 Stmt::LocalMulti { names, .. } => {
                     for (name, _, _) in names {
-                        self.commit_variable(name, locals.get(name), slots);
+                        self.commit_variable(name, locals.get(name), false, slots);
                     }
                 }
                 Stmt::Decl(d) => match &d.value {
-                    Decl::Variable { name, ty, .. } => {
+                    Decl::Variable {
+                        name, ty, is_const, ..
+                    } => {
                         let ty = ty.as_ref().or_else(|| locals.get(name));
-                        self.commit_variable(name, ty, slots);
+                        self.commit_variable(name, ty, *is_const, slots);
                     }
                     Decl::Function { name, params, .. } => {
                         self.clear_value_name(name);
@@ -221,12 +225,19 @@ impl ReplSession {
     }
 
     /// A variable the turn declared, with the type it was declared with.
-    fn commit_variable(&mut self, name: &str, ty: Option<&Type>, slots: &SlotMap) {
+    ///
+    /// A `const` stays constant in every later turn. Declaring the name
+    /// again in a later turn — `local` or `const` — is a new binding, not a
+    /// write, and replaces it, as it would any other.
+    fn commit_variable(&mut self, name: &str, ty: Option<&Type>, is_const: bool, slots: &SlotMap) {
         self.clear_value_name(name);
         self.take_slot(name, slots);
         self.var_names.insert(name.to_string());
         if let Some(ty) = ty {
             self.seed.variables.insert(name.to_string(), ty.clone());
+        }
+        if is_const {
+            self.seed.constants.insert(name.to_string());
         }
         self.record_wildcard(name);
     }
@@ -256,6 +267,7 @@ impl ReplSession {
         self.seed.enums.remove(name);
         self.seed.functions.remove(name);
         self.seed.variables.remove(name);
+        self.seed.constants.remove(name);
         self.layouts.index.remove(name);
         self.layouts.enums.remove(name);
         self.layouts.interfaces.remove(name);
@@ -305,6 +317,9 @@ impl ReplSession {
         }
         if let Some(v) = from.variables.get(name) {
             self.seed.variables.insert(name.to_string(), v.clone());
+        }
+        if from.constants.contains(name) {
+            self.seed.constants.insert(name.to_string());
         }
         if let Some(a) = from.aliases.get(name) {
             self.seed.aliases.insert(name.to_string(), a.clone());

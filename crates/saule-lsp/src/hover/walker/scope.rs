@@ -249,7 +249,11 @@ impl<'a> Cx<'a> {
     /// Returns `None` for free identifiers — the caller falls through
     /// to the registry / native-sig path.
     pub(crate) fn lookup_local(&self, name: &str) -> Option<&LocalVar> {
-        self.locals.iter().rev().find(|l| l.name == name)
+        self.locals
+            .iter()
+            .rev()
+            .find(|l| l.name == name)
+            .or_else(|| self.module_local(name))
     }
 
     /// Resolve a bare identifier to a hover blurb. Tries class /

@@ -9,8 +9,8 @@ use crate::expr::{
     types_compatible,
 };
 use crate::state::{
-    Scope, is_interface, pop_generics, push_generics, set_current_class, set_return_ty,
-    with_classes,
+    Scope, is_interface, pop_generics, push_generics, set_current_class, set_init_of,
+    set_return_ty, with_classes,
 };
 use crate::to_source_span;
 
@@ -190,9 +190,11 @@ pub(crate) fn check_decl(
             check_default_params(params, &scope, errors);
             seed_params(&mut scope, params);
             let prev_ret = set_return_ty(return_ty.clone());
+            let prev_init = set_init_of(None);
             for s in body {
                 check_stmt(s, &mut scope, errors);
             }
+            set_init_of(prev_init);
             set_return_ty(prev_ret);
             pop_generics(prev_generics);
         }
@@ -497,8 +499,18 @@ pub(crate) fn check_class(
     // of whether a constructor exists or the field is static. (Definite
     // assignment of constructor-set fields lives in `saule-semantic`.)
     for m in members {
-        if let ClassMember::Field { ty, default, .. } = &m.value {
+        if let ClassMember::Field {
+            name,
+            ty,
+            default,
+            is_const,
+            ..
+        } = &m.value
+        {
             check_binding_type(ty, m.span.clone(), errors);
+            if !is_const {
+                super::constants::check_not_unmade_const(class_name, name, m.span.clone(), errors);
+            }
             if let Some(default_expr) = default {
                 let scope = Scope::default();
                 // Walk the expression itself first, as a module variable's
@@ -538,9 +550,12 @@ pub(crate) fn check_class(
             check_default_params(&meth.params, &scope, errors);
             seed_params(&mut scope, &meth.params);
             let prev_ret = set_return_ty(meth.return_ty.clone());
+            let is_init = meth.name == "init" && !meth.is_static;
+            let prev_init = set_init_of(is_init.then(|| class_name.to_string()));
             for s in &meth.body {
                 check_stmt(s, &mut scope, errors);
             }
+            set_init_of(prev_init);
             set_return_ty(prev_ret);
             pop_generics(prev_generics);
         }

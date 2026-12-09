@@ -148,6 +148,7 @@ pub(crate) fn render_field(
     owner: &str,
     is_static: bool,
     is_private: bool,
+    is_const: bool,
     name: &str,
     ty: &Type,
 ) -> String {
@@ -157,6 +158,9 @@ pub(crate) fn render_field(
     }
     if is_static {
         s.push_str("static ");
+    }
+    if is_const {
+        s.push_str("const ");
     }
     if !owner.is_empty() {
         s.push_str(owner);

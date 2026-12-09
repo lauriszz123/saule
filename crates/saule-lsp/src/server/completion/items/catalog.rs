@@ -1,6 +1,8 @@
 //! Whole-namespace listings: every class, interface, type or value
 //! name a bare identifier position could mean.
 
+mod module_values;
+
 use super::*;
 use crate::server::sighelp::render_type;
 use lsp_types::{CompletionItem, CompletionItemKind};
@@ -146,8 +148,13 @@ pub(crate) fn export_items() -> Vec<CompletionItem> {
 
 /// What can begin a class member, in the order it is written: the modifiers
 /// not yet given, then `fn`. A field is the remaining possibility, and its
-/// name is the author's to invent.
-pub(crate) fn class_member_items(is_static: bool, is_private: bool) -> Vec<CompletionItem> {
+/// name is the author's to invent. After `const` only a field can follow, so
+/// `fn` is not offered there.
+pub(crate) fn class_member_items(
+    is_static: bool,
+    is_private: bool,
+    is_const: bool,
+) -> Vec<CompletionItem> {
     let mut keywords = Vec::new();
     if !is_static {
         keywords.push("static");
@@ -155,6 +162,10 @@ pub(crate) fn class_member_items(is_static: bool, is_private: bool) -> Vec<Compl
     if !is_private {
         keywords.push("local");
     }
+    if is_const {
+        return keyword_items(&keywords, "class member");
+    }
+    keywords.push("const");
     keywords.push("fn");
     keyword_items(&keywords, "class member")
 }
@@ -425,27 +436,8 @@ pub(crate) fn value_items(found: &Found, module: &Module, stmt_start: bool) -> V
         }
     }
 
-    // Module-level functions declared in this file.
-    for stmt in &module.stmts {
-        if let Stmt::Decl(d) = &stmt.value
-            && let Decl::Function {
-                name,
-                params,
-                return_ty,
-                ..
-            } = &d.value
-            && name != SENTINEL
-        {
-            items.push(sorted(
-                item(
-                    name.clone(),
-                    CompletionItemKind::FUNCTION,
-                    Some(render_fn_sig(name, params, return_ty.as_ref())),
-                ),
-                &slot.rank_ty(return_ty.as_ref(), "2"),
-            ));
-        }
-    }
+    // This file's functions, and what its imports bring in.
+    items.extend(module_values::module_value_items(module, &slot, &seen));
 
     // Classes and enums in scope (this file plus imports, courtesy of the
     // seeded registries). A class name doubles as its constructor.

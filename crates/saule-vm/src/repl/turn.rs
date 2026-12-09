@@ -283,8 +283,10 @@ fn merge_import_seed_into(target: &mut ModuleSeed, incoming: &ModuleSeed) {
     imported_names.extend(incoming.functions.keys().map(String::as_str));
     imported_names.extend(incoming.variables.keys().map(String::as_str));
     imported_names.extend(incoming.aliases.keys().map(String::as_str));
+    imported_names.extend(incoming.constants.iter().map(String::as_str));
 
     for name in &imported_names {
+        target.constants.remove(*name);
         target.classes.remove(*name);
         target.interfaces.remove(*name);
         target.interface_methods.remove(*name);
@@ -307,6 +309,7 @@ fn merge_import_seed_into(target: &mut ModuleSeed, incoming: &ModuleSeed) {
     target.functions.extend(incoming.functions.clone());
     target.variables.extend(incoming.variables.clone());
     target.aliases.extend(incoming.aliases.clone());
+    target.constants.extend(incoming.constants.iter().cloned());
 
     match (&mut target.wildcard_names, &incoming.wildcard_names) {
         (Some(dst), Some(src)) => dst.extend(src.iter().cloned()),

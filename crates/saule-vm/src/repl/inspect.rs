@@ -91,9 +91,14 @@ impl ReplSession {
                 .and_then(|&slot| self.vm.read_module_slot(slot))
                 .map(|v| format_value(&v))
                 .unwrap_or_else(|| "nil".to_string());
+            let kind = if self.seed.constants.contains(name) {
+                EnvKind::Const
+            } else {
+                EnvKind::Var
+            };
             entries.push(EnvEntry {
                 name: name.clone(),
-                kind: EnvKind::Var,
+                kind,
                 detail: format!("{ty_str} = {val_str}"),
             });
         }

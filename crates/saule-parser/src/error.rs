@@ -20,6 +20,7 @@ impl ParseError {
             | ParseError::EmptyTypeArgs { span }
             | ParseError::EmptyTypeParams { span }
             | ParseError::LtGtNotEqual { span }
+            | ParseError::ConstWithoutValue { span, .. }
             | ParseError::Eof { span }
             | ParseError::TooDeep { span, .. } => span,
         }
@@ -126,6 +127,20 @@ pub enum ParseError {
     #[diagnostic(help("Saule writes not-equal as `!=`"))]
     LtGtNotEqual {
         #[label("here")]
+        span: Range<usize>,
+    },
+    /// `const MAX: integer` with no `= value`. Its own variant because the
+    /// token after the name is no clue — it is the next line, or a class's
+    /// `end` — and the name is what is missing something.
+    #[error("constant `{name}` has no value")]
+    #[diagnostic(help(
+        "a constant can't be assigned later, so it takes its value where it is declared: `{example}`"
+    ))]
+    ConstWithoutValue {
+        name: String,
+        /// The declaration written out with a value.
+        example: String,
+        #[label("declared without `= value`")]
         span: Range<usize>,
     },
     #[error("unexpected end of input")]
