@@ -608,6 +608,10 @@ impl Vm {
         site: &Site<'_>,
     ) -> Result<(), RuntimeError> {
         self.sample_point();
+        // A chain of tail calls is a loop that never jumps back.
+        if self.interrupted() {
+            return Err(Vm::interruption(site.span()));
+        }
         let cl = Closure::from_handle(&handle).ok_or_else(|| RuntimeError::Internal {
             message: "internal: frame handle is not a bytecode closure".into(),
             span: site.span(),
@@ -704,11 +708,8 @@ impl Vm {
         n_ret: u8,
         site: &Site<'_>,
     ) -> Result<(), RuntimeError> {
-        if self.frames.len() >= self.shared.max_frames {
-            return Err(RuntimeError::StackOverflow {
-                limit: self.shared.max_frames as u32,
-                span: site.span(),
-            });
+        if self.frames.len() >= self.shared.max_frames || self.interrupted() {
+            return Err(self.stack_overflow(site));
         }
         let (proto, chunk) = {
             let cl = Closure::from_handle(&func).ok_or_else(|| RuntimeError::Internal {
@@ -759,10 +760,15 @@ impl Vm {
         Ok(())
     }
 
-    /// The error a call past `max_frames` raises.
+    /// The error a call [`push_frame_raw`](Self::push_frame_raw) refused
+    /// raises: one past `max_frames`, or any once the program has been
+    /// asked to stop.
     #[cold]
     #[inline(never)]
     pub(crate) fn stack_overflow(&self, site: &Site<'_>) -> RuntimeError {
+        if self.interrupted() {
+            return Vm::interruption(site.span());
+        }
         RuntimeError::StackOverflow {
             limit: self.shared.max_frames as u32,
             span: site.span(),
@@ -790,7 +796,10 @@ impl Vm {
         n_ret: u8,
     ) -> bool {
         self.sample_point();
-        if self.frames.len() >= self.shared.max_frames {
+        // A program asked to stop is refused its next call too: a recursion
+        // need not loop to run for ever. `stack_overflow` tells the two
+        // apart, out of line.
+        if self.frames.len() >= self.shared.max_frames || self.interrupted() {
             return true;
         }
         let pdata = &*proto;

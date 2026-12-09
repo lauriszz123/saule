@@ -852,6 +852,7 @@ name = "saule-cli"
 version = "26.0.0"
 dependencies = [
  "clap",
+ "libc",
  "miette",
  "rustyline",
  "saule-ast",
@@ -868,6 +869,7 @@ dependencies = [
  "saule-vm",
  "serde",
  "serde_json",
+ "windows-sys",
 ]
 
 [[package]]

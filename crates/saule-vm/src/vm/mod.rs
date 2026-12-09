@@ -61,6 +61,8 @@ pub mod upval;
 
 use std::cell::{RefCell, UnsafeCell};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use saule_runtime::value::VmFunctionRef;
 use saule_runtime::{RuntimeError, Value};
@@ -176,6 +178,13 @@ pub struct VmShared {
     /// `RefCell` because a re-entrant call can both read and write them.
     modules: RefCell<Vec<Value>>,
     max_frames: usize,
+    /// Set from outside — a signal handler, another thread — to stop the
+    /// program at its next jump back or call ([`RuntimeError::Interrupted`]).
+    /// Shared by every `Vm` over this program, a callback's and a resumed
+    /// coroutine's included. Nothing clears it but its owner, so a native
+    /// that turns a callback's failure into one of its own cannot swallow
+    /// the stop: the next check raises it again.
+    pub(crate) interrupt: Arc<AtomicBool>,
     /// Register files parked for reuse by the next re-entrant call.
     ///
     /// A callback needs a `Vm` of its own, and building one means two heap
@@ -281,6 +290,14 @@ impl Vm {
     /// Every chunk shares the same class/enum tables, so reading them
     /// through `chunks[0]` is not a choice of module; it is the one table.
     pub fn for_chunks(chunks: Vec<Rc<Chunk>>) -> Vm {
+        Vm::stopped_by(chunks, Arc::new(AtomicBool::new(false)))
+    }
+
+    /// [`for_chunks`](Self::for_chunks), stopped by `interrupt` rather than
+    /// a flag of its own (see [`interrupt_flag`](Self::interrupt_flag)): for
+    /// an owner whose handler outlives the program, as the REPL's outlives
+    /// `:reset`.
+    pub fn stopped_by(chunks: Vec<Rc<Chunk>>, interrupt: Arc<AtomicBool>) -> Vm {
         // One flat slot vector for the program: each module's slots were
         // rebased onto it at compile time, which is what lets an import be a
         // plain `GETMOD` + `SETMOD` with no cross-module opcode.
@@ -338,6 +355,7 @@ impl Vm {
                 }),
                 modules: RefCell::new(modules),
                 max_frames: max_frames_from_env(),
+                interrupt,
                 reentry_pool: RefCell::new(Vec::new()),
             }
         });
@@ -364,29 +382,51 @@ impl Vm {
         }
     }
 
+    /// The flag that stops this program: set it, from any thread or a
+    /// signal handler, and the run in progress fails with
+    /// [`RuntimeError::Interrupted`] at its next jump back or call. It stays
+    /// set — and every run fails — until whoever set it clears it.
+    pub fn interrupt_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.shared.interrupt)
+    }
+
+    /// Whether the program has been asked to stop.
+    #[inline(always)]
+    pub(crate) fn interrupted(&self) -> bool {
+        self.shared.interrupt.load(Ordering::Relaxed)
+    }
+
+    /// The error a stopped program fails with, at `span`.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn interruption(span: std::ops::Range<usize>) -> RuntimeError {
+        RuntimeError::Interrupted { span }
+    }
+
     /// Append newly compiled chunks and any newly defined classes/enums to a
     /// running VM, for incremental REPL execution.
     ///
-    /// Returns the module index of the last appended chunk.
+    /// Returns the module index of the last appended chunk, or why the
+    /// tables cannot be changed now. The checks are what makes the mutation
+    /// below sound, so they are made every time and refused rather than
+    /// asserted: a session that cannot run its next turn can still be used
+    /// for what it already has.
     pub(crate) fn append_chunks(
         &mut self,
         new_chunks: Vec<Rc<Chunk>>,
         class_protos: Rc<Vec<ClassProto>>,
         enum_protos: Rc<Vec<EnumProto>>,
         total_module_slots: usize,
-    ) -> usize {
+    ) -> Result<usize, String> {
         // Clear parked re-entrant VMs so no other strong `Rc<VmShared>` exists
         // while we obtain exclusive mutable access to `VmTables`.
         self.shared.reentry_pool.borrow_mut().clear();
-        assert!(
-            self.frames.is_empty(),
-            "cannot append chunks while frames are active"
-        );
-        assert_eq!(
-            Rc::strong_count(&self.shared),
-            1,
-            "cannot append chunks while shared state is aliased"
-        );
+        if !self.frames.is_empty() {
+            return Err("cannot load new code while a call is in progress".into());
+        }
+        if Rc::strong_count(&self.shared) != 1 {
+            return Err("cannot load new code while the program's state is shared".into());
+        }
 
         let weak = Rc::downgrade(&self.shared);
 
@@ -450,16 +490,21 @@ impl Vm {
             }
         }
 
-        tables.chunks.len() - 1
+        Ok(tables.chunks.len() - 1)
     }
 
     /// Pop the last appended chunk when it had no nested protos/closures and
     /// declared no classes or enums, so expression-only REPL turns do not grow
-    /// the chunk table or hit the 256-module `CALLK` limit.
+    /// the chunk table. Nothing can refer to such a chunk once it has run: it
+    /// made no closure, class or enum that would.
+    ///
+    /// Keeping the chunk is always safe, so when the checks that make the
+    /// pop sound do not hold, it is kept.
     pub(crate) fn pop_ephemeral_chunk(&mut self, expected_idx: usize) {
         self.shared.reentry_pool.borrow_mut().clear();
-        assert!(self.frames.is_empty());
-        assert_eq!(Rc::strong_count(&self.shared), 1);
+        if !self.frames.is_empty() || Rc::strong_count(&self.shared) != 1 {
+            return;
+        }
         // SAFETY: same exclusive-owner invariant as `append_chunks`.
         let tables = unsafe { &mut *self.shared.tables.get() };
         if tables.chunks.len() == expected_idx + 1 {
@@ -506,6 +551,7 @@ impl VmShared {
             }),
             modules: RefCell::new(Vec::new()),
             max_frames: 0,
+            interrupt: Arc::new(AtomicBool::new(false)),
             reentry_pool: RefCell::new(Vec::new()),
         }
     }
