@@ -141,7 +141,7 @@ fn collect_unexported(
             if !exports.contains(name) {
                 out.push(saule_semantic::UnexportedImport {
                     name: name.clone(),
-                    from: abs.display().to_string(),
+                    from: crate::project::user_path(&abs),
                     span: d.span.clone(),
                 });
             }

@@ -223,6 +223,14 @@ pub(crate) mod tests {
         let outside = s.root().parent().expect("parent").join("elsewhere.sau");
         assert_eq!(pretty_path(&outside), outside.display().to_string());
         clear();
+
+        // With no project, a module is named by its path, without the
+        // verbatim prefix canonicalising gives it on Windows.
+        assert_eq!(
+            pretty_path(Path::new(r"\\?\C:\proj\lib.sau")),
+            r"C:\proj\lib.sau"
+        );
+        assert_eq!(pretty_path(Path::new("/proj/lib.sau")), "/proj/lib.sau");
     }
 
     /// The bug this exists for: user code builds subpaths by concatenation,
