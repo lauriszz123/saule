@@ -797,9 +797,12 @@ fn an_uncaught_throw_from_an_imported_function_is_drawn_against_its_own_file() {
     let span = source
         .read_span(label.inner(), 0, 0)
         .expect("the label is inside the file it points into");
+    // Named as the loader labels a module: from its canonical path, which
+    // on Windows carries the `\\?\` prefix.
+    let lib = dir.join("lib.sau").canonicalize().unwrap();
     assert_eq!(
         span.name(),
-        Some(dir.join("lib.sau").to_string_lossy().as_ref())
+        Some(saule_runtime::project::pretty_path(&lib).as_str())
     );
     assert_eq!(
         std::str::from_utf8(span.data()).unwrap(),
