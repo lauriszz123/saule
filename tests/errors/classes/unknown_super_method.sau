@@ -1,0 +1,14 @@
+-- A method on the child alone cannot be called through self.super.
+class Parent
+end
+
+class Child extends Parent
+	fn childOnly()
+	end
+
+	fn test()
+		self.super.childOnly()
+	end
+end
+
+Child().test()
