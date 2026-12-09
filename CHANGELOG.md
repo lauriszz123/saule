@@ -4,6 +4,17 @@ Newest first. Releases not listed here had no notes written for them; see
 [GitHub Releases](https://github.com/lauriszz123/saule/releases) and the commit
 history.
 
+## 26.37
+
+### Fixed
+
+- **A safe method call checks its arguments.** `g?.twice("no")` against
+  `fn twice(n: integer)` passed `saule check` and then stopped inside
+  `twice` with an internal error. Its arguments are now checked the way a
+  plain `g.twice(...)` call's are: their types, their number, and the names
+  of named arguments ([#72](https://github.com/lauriszz123/saule/issues/72),
+  thanks @juanjopolo25).
+
 ## 26.36
 
 ### Added

@@ -1432,7 +1432,7 @@ mod null_safety {
                 fn init(n: string)
                     self.name = n
                 end
-                fn getName(self) -> string return self.name end
+                fn getName() -> string return self.name end
             end
             local p: P? = nil
             local n: string = p?.getName() ?? "Unknown"
