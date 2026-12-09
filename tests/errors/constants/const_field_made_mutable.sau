@@ -1,0 +1,14 @@
+-- A redeclared field is the same field, so a subclass cannot redeclare a
+-- `const` one without `const` and then change it.
+-- A compile error: `Badge.code` redeclares the constant field `Card.code`
+-- without `const`.
+
+class Card
+	const code: integer = 1
+end
+
+class Badge extends Card
+	code: integer = 2
+end
+
+Badge()

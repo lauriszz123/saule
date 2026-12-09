@@ -63,6 +63,15 @@ const NOT_TURN_BY_TURN: &[(&str, &str)] = &[
     ),
 ];
 
+/// `tests/errors` fixtures that are only an error in a file, checked
+/// `:load`ed but not typed in a turn at a time, and why. Each is a rule the
+/// REPL deliberately relaxes between turns.
+const ONLY_AN_ERROR_IN_A_FILE: &[(&str, &str)] = &[(
+    "constants/redeclare_const.sau",
+    "a later turn may declare a name again, replacing what an earlier one declared, \
+     constant or not",
+)];
+
 /// Fixtures that need a Unix userland (`sh`, `stty`, `/dev/zero`), skipped
 /// on Windows as `run_tests.sh`'s `platform_skip` skips them. Some Windows
 /// machines have a `sh` that runs them part way, which is not a run either
@@ -261,6 +270,12 @@ fn every_program_typed_a_turn_at_a_time_prints_what_saule_run_prints() {
 
 #[test]
 fn every_failing_program_leaves_a_working_session_either_way() {
+    for (name, _) in ONLY_AN_ERROR_IN_A_FILE {
+        assert!(
+            repo().join("tests/errors").join(name).exists(),
+            "ONLY_AN_ERROR_IN_A_FILE names `{name}`, which is gone"
+        );
+    }
     let home = scratch_home("errors");
     let failures = each(&fixtures("errors"), |path| {
         let dir = path.parent().unwrap();
@@ -270,7 +285,13 @@ fn every_failing_program_leaves_a_working_session_either_way() {
         let loaded = format!(":load {p}\n{entry}1 + 1\n");
         let typed = format!("{}\n{entry}\n1 + 1\n", src.trim_end());
         let mut bad = Vec::new();
+        let file_only = ONLY_AN_ERROR_IN_A_FILE
+            .iter()
+            .any(|(name, _)| rel("errors", path) == *name);
         for (how, input) in [("loaded", loaded), ("typed", typed)] {
+            if file_only && how == "typed" {
+                continue;
+            }
             let repl = saule(&["repl", &dir.to_string_lossy()], dir, Some(&input), &home);
             let last = repl.stdout.trim_end().lines().last().unwrap_or("");
             if !repl.ok

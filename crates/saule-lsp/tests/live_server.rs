@@ -1367,3 +1367,7 @@ fn the_editor_knows_the_built_in_error_classes() {
     server.change(&main, ERRORS);
     assert_eq!(server.errors(&main), Vec::<String>::new());
 }
+
+// `const` through the real server: diagnostics, hover, completion, formatting.
+#[path = "live_server/constants.rs"]
+mod constants;

@@ -1,0 +1,4 @@
+-- A `const` declares one name.
+-- A parse error: expected `=` and the value of the constant, found `,`.
+
+const low, high = 1, 10

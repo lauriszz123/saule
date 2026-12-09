@@ -77,7 +77,11 @@ pub(crate) enum Ctx {
     /// A class body, where a member is beginning. The modifiers already
     /// written are excluded — `static <caret>` has no second `static` to
     /// offer.
-    ClassMember { is_static: bool, is_private: bool },
+    ClassMember {
+        is_static: bool,
+        is_private: bool,
+        is_const: bool,
+    },
     /// `export <caret>` — only the four declaration keywords `export` can
     /// introduce. A bare identifier there parses as the start of an exported
     /// module variable, which is a name the author is inventing, so nothing
@@ -510,6 +514,7 @@ impl Walk {
                         ClassMember::Field {
                             is_static,
                             is_private,
+                            is_const,
                             name,
                             ty,
                             default,
@@ -523,6 +528,7 @@ impl Walk {
                                 self.record(Ctx::ClassMember {
                                     is_static: *is_static,
                                     is_private: *is_private,
+                                    is_const: *is_const,
                                 });
                                 continue;
                             }

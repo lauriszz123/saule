@@ -6,6 +6,7 @@ use miette::Report;
 
 use super::*;
 
+mod consts;
 mod ctrl_c;
 mod turns;
 

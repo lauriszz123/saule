@@ -86,6 +86,9 @@ pub enum Decl {
         /// Byte range of the type ascription, when one was written.
         ty_span: Option<std::ops::Range<usize>>,
         value: Option<Spanned<Expr>>,
+        /// `export const name: T = expr` — never assigned again, here or by
+        /// an importer. See [`crate::Stmt::Local`]'s `is_const`.
+        is_const: bool,
     },
     /// `type Name = T`, or `type Name<A, B> = T` — another name for a type.
     ///
@@ -221,6 +224,10 @@ pub enum ClassMember {
     Field {
         is_static: bool,
         is_private: bool,
+        /// `const name: T`: set by its default or in the class's own
+        /// `init`, and never assigned anywhere else. A `static const` takes
+        /// its value where it is declared.
+        is_const: bool,
         name: String,
         ty: Type,
         default: Option<Spanned<Expr>>,

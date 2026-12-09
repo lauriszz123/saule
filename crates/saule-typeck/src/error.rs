@@ -609,6 +609,43 @@ pub enum TypeCheckError {
         span: miette::SourceSpan,
     },
 
+    #[error("cannot assign to constant field `{class}.{field}`")]
+    #[diagnostic(help(
+        "a `const` field is set by its default or by `self.{field} = ...` in `{class}`'s own `init`, and never after; if it needs to change, declare it without `const`"
+    ))]
+    AssignToConstField {
+        class: String,
+        field: String,
+        /// Why this write is not the one allowed: outside `init`, inside a
+        /// function written in `init`, on another object, or in a subclass.
+        reason: String,
+        #[label("{reason}")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("`{class}.{field}` redeclares the constant field `{parent}.{field}` without `const`")]
+    #[diagnostic(help(
+        "a redeclared field is the same field, so it stays constant: write `const {field}: ...`, or give `{class}`'s field another name"
+    ))]
+    ConstFieldRedeclared {
+        class: String,
+        parent: String,
+        field: String,
+        #[label("`{parent}` declares `{field}` as `const`")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("cannot assign to static constant `{class}.{field}`")]
+    #[diagnostic(help(
+        "a `static const` keeps the value it was declared with; if `{field}` needs to change, declare it without `const`"
+    ))]
+    AssignToStaticConst {
+        class: String,
+        field: String,
+        #[label("`{class}.{field}` is a constant")]
+        span: miette::SourceSpan,
+    },
+
     #[error("enum `{enum_name}` has no variant `{variant}`")]
     #[diagnostic(help("check the spelling of the variant or add it to the enum"))]
     UnknownEnumVariant {

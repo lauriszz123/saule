@@ -85,6 +85,7 @@
 //! [`parse_recover`]: `parse` returns `Err` for exactly the inputs that
 //! produce them.
 
+mod constant;
 mod decl;
 mod error;
 mod expr;

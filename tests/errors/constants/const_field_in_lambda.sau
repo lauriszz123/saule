@@ -1,0 +1,16 @@
+-- A function written inside `init` may run long after the object is
+-- built, so it cannot set a `const` field.
+-- A compile error: cannot assign to constant field `Timer.started`.
+
+class Timer
+	const started: integer = 0
+	onTick: (fn() -> nil)?
+
+	fn init()
+		self.onTick = fn()
+			self.started = 5
+		end
+	end
+end
+
+Timer()

@@ -8,6 +8,15 @@ history.
 
 ### Added
 
+- **`const`: names and fields that are never assigned again.** `const MAX:
+  integer = 8` takes its value where it is declared, and every later write
+  is a compile error, from a function declared above it, a closure that
+  captured it, or a `+=`. `export const` stays constant in every module
+  that imports it. A `const` field is set by its default or in its class's
+  own `init`; a `static const` only where it is declared. Only the binding
+  is fixed: a table behind a constant can still change. The editor marks
+  each write, hovers say `const`, and completion offers the keyword
+  ([#48](https://github.com/lauriszz123/saule/issues/48)).
 - **`saule upgrade` installs the newest release over the running saule.**
   It runs the same installer as installing by hand, on the channel the
   install was made from, and says so when there is nothing newer.

@@ -33,11 +33,12 @@ impl Resolver {
                         _ => None,
                     })
                     .collect();
+                let static_consts = super::consts::static_constants(members);
 
                 for m in members {
                     match &m.value {
                         ClassMember::Method(meth) => {
-                            self.method(name, meth, &static_names, m.id);
+                            self.method(name, meth, &static_names, &static_consts, m.id);
                         }
                         ClassMember::Field {
                             default: Some(d), ..
@@ -104,6 +105,7 @@ impl Resolver {
         class_name: &str,
         meth: &Method,
         static_names: &[String],
+        static_consts: &[String],
         node: NodeId,
     ) {
         self.check_variadic_shape(&meth.params);
@@ -126,7 +128,7 @@ impl Resolver {
         // *not* frame slots — a static lives on the class — so they go into
         // their own set rather than consuming a register.
         for n in static_names {
-            self.declare_static(n);
+            self.declare_static(n, static_consts.contains(n));
         }
         for p in &meth.params {
             self.declare_param(&p.name);

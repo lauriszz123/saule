@@ -1,0 +1,10 @@
+-- A function cannot assign a top-level constant, not even one declared
+-- below it.
+-- A compile error: cannot assign to constant `LIMIT`.
+
+fn reset()
+	LIMIT = 0
+end
+
+const LIMIT = 10
+reset()

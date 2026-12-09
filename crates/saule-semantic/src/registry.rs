@@ -85,6 +85,10 @@ pub struct ClassInfo {
     /// (`Player.maxHealth`) and an instance field through an object, so
     /// tooling that lists one kind of access must be able to tell them apart.
     pub static_fields: HashSet<String>,
+    /// The fields declared `const`, static or not. An instance one is
+    /// assigned by its default or in this class's own `init`; a static one
+    /// only where it is declared.
+    pub const_fields: HashSet<String>,
     /// Method-name -> full signature. Populated for every `fn` declared
     /// on the class so the typechecker can answer "what does
     /// `Foo.bar(...)` return?".
@@ -489,6 +493,30 @@ pub fn lookup_field_type(class: &str, name: &str) -> Option<Type> {
     })
 }
 
+/// The field `name` as the class reaches it — its own or an ancestor's —
+/// when that field is `const`: the class that declares it, and whether it is
+/// static. `None` for a field that may be assigned, or no field at all.
+///
+/// Stops at the first class that declares `name`, as a read does, so a
+/// subclass that redeclares an inherited `const` field without `const`
+/// answers for its own.
+pub fn lookup_const_field(class: &str, name: &str) -> Option<(String, bool)> {
+    with_classes(|reg| {
+        let mut cur = Some(class.to_string());
+        while let Some(cname) = cur {
+            let info = reg.get(&cname)?;
+            if info.field_types.contains_key(name) {
+                return info
+                    .const_fields
+                    .contains(name)
+                    .then(|| (cname.clone(), info.static_fields.contains(name)));
+            }
+            cur = info.parent.clone();
+        }
+        None
+    })
+}
+
 /// Does the class (or any ancestor) declare it implements `Iterable` or
 /// `Iterable2`? Used by the `for ... in` static check.
 pub fn class_implements_iterable(class: &str) -> bool {
@@ -535,6 +563,7 @@ pub fn build_registry(
                         members: HashMap::new(),
                         field_types: HashMap::new(),
                         static_fields: HashSet::new(),
+                        const_fields: HashSet::new(),
                         methods: HashMap::new(),
                         // A class declared in Saule source is no package's.
                         native_module: None,
@@ -545,6 +574,7 @@ pub fn build_registry(
                                 name,
                                 is_private,
                                 is_static,
+                                is_const,
                                 ty,
                                 ..
                             } => {
@@ -552,6 +582,9 @@ pub fn build_registry(
                                 info.field_types.insert(name.clone(), ty.clone());
                                 if *is_static {
                                     info.static_fields.insert(name.clone());
+                                }
+                                if *is_const {
+                                    info.const_fields.insert(name.clone());
                                 }
                             }
                             ClassMember::Method(meth) => {

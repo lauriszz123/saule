@@ -1,0 +1,7 @@
+-- Only a field can be `const`.
+-- A parse error: expected a field after `const`, found `fn`.
+
+class Door
+	const fn open()
+	end
+end

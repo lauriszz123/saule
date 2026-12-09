@@ -1,0 +1,7 @@
+-- A `static const` has no `init` to set it, so it takes its value where it
+-- is declared.
+-- A parse error: constant `limit` has no value.
+
+class Pool
+	static const limit: integer
+end

@@ -63,6 +63,7 @@ No metatable, no `__index`, no `:` against `.`. And `a.deposit("fifty")`, or
 |---|---|---|
 | `function f(a) … end` | `fn f(a: integer) -> integer … end` | Parameters and results are typed |
 | `function(x) return x * 2 end` | `x => x * 2` | The long form `fn(x: integer) -> integer … end` works too |
+| `local x <const> = 8` | `const x = 8` | Checked before the program runs; fields can be `const` too |
 | `~=` | `!=` | |
 | `obj:method(x)` | `obj.method(x)` | `self` is always there |
 | `a // b` | `a / b` | On two integers `/` already truncates |

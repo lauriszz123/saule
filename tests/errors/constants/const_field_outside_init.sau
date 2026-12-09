@@ -1,0 +1,18 @@
+-- A `const` field is set by its default or in its class's own `init`; a
+-- method cannot change it.
+-- A compile error, from the type checker: cannot assign to constant field
+-- `Player.id`, assigned outside `init`.
+
+class Player
+	const id: integer
+
+	fn init(id: integer)
+		self.id = id
+	end
+
+	fn rename(id: integer)
+		self.id = id
+	end
+end
+
+Player(1).rename(2)

@@ -23,7 +23,7 @@ use saule_ast::{CallArg, Expr, LambdaBody, Param, Spanned, TableEntry, Type};
 
 use super::TypeCheckError;
 use super::matches::check_match;
-use super::state::{Scope, current_class, set_return_ty, with_classes};
+use super::state::{Scope, current_class, set_init_of, set_return_ty, with_classes};
 use super::stmt::{check_stmt, seed_params};
 use super::to_source_span;
 
@@ -426,6 +426,9 @@ fn check_lambda_body(
     // the enclosing function's would check these returns against a signature
     // they have nothing to do with.
     let prev_ret = set_return_ty(expected_ret.cloned());
+    // A lambda written in `init` can run after the object is built, so its
+    // body is not `init`'s: a `const` field is not assignable there.
+    let prev_init = set_init_of(None);
     match body {
         LambdaBody::Expr(e) => {
             check_expr(e, &lscope, errors);
@@ -440,6 +443,7 @@ fn check_lambda_body(
             }
         }
     }
+    set_init_of(prev_init);
     set_return_ty(prev_ret);
 }
 

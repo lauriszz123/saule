@@ -146,8 +146,13 @@ pub(crate) fn export_items() -> Vec<CompletionItem> {
 
 /// What can begin a class member, in the order it is written: the modifiers
 /// not yet given, then `fn`. A field is the remaining possibility, and its
-/// name is the author's to invent.
-pub(crate) fn class_member_items(is_static: bool, is_private: bool) -> Vec<CompletionItem> {
+/// name is the author's to invent. After `const` only a field can follow, so
+/// `fn` is not offered there.
+pub(crate) fn class_member_items(
+    is_static: bool,
+    is_private: bool,
+    is_const: bool,
+) -> Vec<CompletionItem> {
     let mut keywords = Vec::new();
     if !is_static {
         keywords.push("static");
@@ -155,6 +160,10 @@ pub(crate) fn class_member_items(is_static: bool, is_private: bool) -> Vec<Compl
     if !is_private {
         keywords.push("local");
     }
+    if is_const {
+        return keyword_items(&keywords, "class member");
+    }
+    keywords.push("const");
     keywords.push("fn");
     keyword_items(&keywords, "class member")
 }

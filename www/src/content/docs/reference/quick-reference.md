@@ -23,6 +23,7 @@ of every construct, see the [Grammar](/saule/reference/grammar/).
 | `self`                     | Reference the current instance                                           |
 | `static`                   | Declare a class-level member                                             |
 | `local`                    | Declare a private member or variable                                     |
+| `const`                    | Declare a name or field that is never assigned again                     |
 | `export`                   | Make a file member publicly importable                                   |
 | `import`                   | Import from another file                                                 |
 | `return`                   | Return a value from a function                                           |

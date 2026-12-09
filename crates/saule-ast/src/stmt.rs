@@ -20,6 +20,11 @@ pub enum Stmt {
         /// annotation.
         ty_span: Option<Range<usize>>,
         value: Option<Spanned<Expr>>,
+        /// Written `const x: T = expr`: the name is bound once and never
+        /// assigned again. Only the binding is fixed — a table or an
+        /// instance it holds can still change. Nothing at runtime differs
+        /// from a `local`; the checker refuses every later write.
+        is_const: bool,
     },
     /// `local a: T, b: U = e1, e2` — parallel binding. Extra names are nil,
     /// extra values are dropped. Each entry is `(name, name_span, ty)`

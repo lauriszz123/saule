@@ -13,6 +13,7 @@ pub enum Token {
     Self_,
     Static,
     Local,
+    Const,
     Export,
     Import,
     Return,
@@ -148,6 +149,7 @@ impl Token {
             Token::Self_ => "self",
             Token::Static => "static",
             Token::Local => "local",
+            Token::Const => "const",
             Token::Export => "export",
             Token::Import => "import",
             Token::Return => "return",
@@ -260,6 +262,7 @@ impl Token {
                 | Token::Self_
                 | Token::Static
                 | Token::Local
+                | Token::Const
                 | Token::Export
                 | Token::Import
                 | Token::Return

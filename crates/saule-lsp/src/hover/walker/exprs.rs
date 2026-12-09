@@ -451,6 +451,7 @@ impl<'a> Cx<'a> {
                     let label = match local.kind {
                         LocalKind::Param => "(parameter)",
                         LocalKind::Local => "(local)",
+                        LocalKind::Const => "(const)",
                         LocalKind::LoopVar => "(loop var)",
                         LocalKind::Catch => "(error)",
                         LocalKind::Binding => "(binding)",

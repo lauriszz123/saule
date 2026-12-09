@@ -1,0 +1,5 @@
+-- `+=` and the other compound assignments are writes too.
+-- A compile error: cannot assign to constant `total`.
+
+const total = 1
+total += 1

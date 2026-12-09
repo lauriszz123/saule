@@ -40,7 +40,8 @@ fn complete(marked: &str) -> Vec<String> {
         Ctx::ClassMember {
             is_static,
             is_private,
-        } => class_member_items(*is_static, *is_private),
+            is_const,
+        } => class_member_items(*is_static, *is_private, *is_const),
         _ => Vec::new(),
     };
     filter(items, &prefix)
@@ -311,7 +312,7 @@ fn an_interface_signature_is_not_a_member_position() {
 fn a_class_body_offers_the_member_keywords() {
     assert_eq!(
         complete("class Player\n    @\nend\n"),
-        vec!["static", "local", "fn"]
+        vec!["static", "local", "const", "fn"]
     );
     assert_eq!(
         complete("class Player\n    name: string\n    f@\nend\n"),
@@ -325,20 +326,45 @@ fn a_class_body_offers_the_member_keywords() {
 fn a_class_member_modifier_is_not_repeated() {
     assert_eq!(
         complete("class Player\n    static @\nend\n"),
-        vec!["local", "fn"]
+        vec!["local", "const", "fn"]
     );
     assert_eq!(
         complete("class Player\n    local @\nend\n"),
-        vec!["static", "fn"]
+        vec!["static", "const", "fn"]
     );
     assert_eq!(
         complete("class Player\n    static local @\nend\n"),
-        vec!["fn"]
+        vec!["const", "fn"]
     );
     assert_eq!(
         complete("class Player\n    local static @\nend\n"),
-        vec!["fn"]
+        vec!["const", "fn"]
     );
+}
+
+/// After `const` only a field can follow: no `fn`, and no second `const`.
+#[test]
+fn a_const_member_offers_only_the_other_modifiers() {
+    assert_eq!(
+        complete("class Player\n    const @\nend\n"),
+        vec!["static", "local"]
+    );
+    assert_eq!(
+        complete("class Player\n    static const @\nend\n"),
+        vec!["local"]
+    );
+    assert!(complete("class Player\n    local static const @\nend\n").is_empty());
+}
+
+/// `const` begins a statement and follows `export`.
+#[test]
+fn const_is_offered_where_a_declaration_begins() {
+    let got = complete("@");
+    assert!(got.iter().any(|i| i == "const"), "{got:?}");
+    let got = complete("fn go()\n    @\nend\n");
+    assert!(got.iter().any(|i| i == "const"), "{got:?}");
+    let got = complete("export @");
+    assert!(got.iter().any(|i| i == "const"), "{got:?}");
 }
 
 /// The member keywords stay inside the class body — a method body is
@@ -863,9 +889,10 @@ fn export_completes_the_declaration_keywords() {
     assert_eq!(complete("export en@\n"), vec!["enum"]);
     assert_eq!(complete("export cl@\n"), vec!["class"]);
     assert_eq!(complete("export ty@\n"), vec!["type"]);
+    assert_eq!(complete("export co@\n"), vec!["const"]);
     assert_eq!(
         complete("export @\n"),
-        vec!["fn", "class", "interface", "enum", "type"]
+        vec!["const", "fn", "class", "interface", "enum", "type"]
     );
 }
 
@@ -2156,7 +2183,8 @@ fn an_alias_completion_says_what_it_stands_for() {
 /// locals and functions a value position would list.
 #[test]
 fn the_right_of_is_offers_types() {
-    let src = "class Dog\nend\nfn f(v: any) -> boolean\n  local dozen = 12\n  return v is D@\nend\n";
+    let src =
+        "class Dog\nend\nfn f(v: any) -> boolean\n  local dozen = 12\n  return v is D@\nend\n";
     let got = complete(src);
     assert!(got.contains(&"Dog".to_string()), "{got:?}");
     assert!(!got.contains(&"dozen".to_string()), "{got:?}");

@@ -439,6 +439,10 @@ fn collect_seed(
         // is the wrong way round: the declaring file can read the body.
         saule_semantic::infer_missing_returns(imported, &mut reg, &ifaces, &enums, &mut funcs);
         let vars = saule_semantic::build_variable_registry(imported);
+        // Its `export const`s stay constant under whatever name the import
+        // gives them: `MAX = 0` here would only rebind this module's copy,
+        // and the module that declared it promised it never changes.
+        let consts = saule_semantic::module_constants(imported);
 
         // For each top-level decl in the imported module, decide which
         // (local) alias to register it under. Wildcard imports adopt the
@@ -473,6 +477,9 @@ fn collect_seed(
             }
             if let Some(sig) = funcs.get(&orig).cloned() {
                 seed.functions.entry(alias.clone()).or_insert(sig);
+            }
+            if consts.contains(&orig) {
+                seed.constants.insert(alias.clone());
             }
             if let Some(ty) = vars.get(&orig).cloned() {
                 seed.variables.entry(alias).or_insert(ty);
@@ -911,6 +918,9 @@ pub(crate) fn merge_reexported_seed(
     merge_into(&mut seed.enums, sub.enums, names);
     merge_into(&mut seed.functions, sub.functions, names);
     merge_into(&mut seed.variables, sub.variables, names);
+    for name in sub.constants {
+        seed.constants.extend(local_names(names, &name));
+    }
 }
 
 /// Resolve which `(original_name, local_alias)` pairs come into the

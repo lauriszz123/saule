@@ -71,6 +71,37 @@ pub enum SemanticError {
         span: miette::SourceSpan,
     },
 
+    #[error("cannot assign to constant `{name}`")]
+    #[diagnostic(help(
+        "a `const` keeps the value it was declared with; if `{name}` needs to change, declare it with `local` instead"
+    ))]
+    AssignToConstant {
+        name: String,
+        #[label("`{name}` is a constant")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("cannot assign to static constant `{class}.{name}`")]
+    #[diagnostic(help(
+        "a `static const` keeps the value it was declared with; if `{name}` needs to change, declare it without `const`"
+    ))]
+    AssignToStaticConstant {
+        class: String,
+        name: String,
+        #[label("`{name}` is a constant")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("`{name}` is already declared as a constant")]
+    #[diagnostic(help(
+        "a top-level `const` keeps its name for the whole module; give this one another name"
+    ))]
+    ConstantRedeclared {
+        name: String,
+        #[label("declared again here")]
+        span: miette::SourceSpan,
+    },
+
     #[error("`self` is only valid inside a method body")]
     #[diagnostic(help(
         "`self` refers to the receiving instance of a method and isn't available at module scope"
@@ -204,7 +235,9 @@ pub enum SemanticError {
     },
 
     #[error("a `type` alias can only be declared at the top level of a module")]
-    #[diagnostic(help("move `type {name} = ...` out of this block, beside the module's other declarations"))]
+    #[diagnostic(help(
+        "move `type {name} = ...` out of this block, beside the module's other declarations"
+    ))]
     AliasNotAtTopLevel {
         name: String,
         #[label("declared inside a block")]

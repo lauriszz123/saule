@@ -1,0 +1,6 @@
+-- A constant among the targets of a multiple assignment is refused.
+-- A compile error: cannot assign to constant `a`.
+
+const a = 1
+local b = 2
+a, b = b, a

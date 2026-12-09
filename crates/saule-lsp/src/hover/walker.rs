@@ -79,6 +79,7 @@ struct LocalVar {
 enum LocalKind {
     Param,
     Local,
+    Const,
     LoopVar,
     Catch,
     Binding,
@@ -266,7 +267,13 @@ impl<'a> Cx<'a> {
                 ty,
                 ty_span,
                 value,
+                is_const,
             } => {
+                let (kind, label) = if *is_const {
+                    (LocalKind::Const, "(const)")
+                } else {
+                    (LocalKind::Local, "(local)")
+                };
                 if let Some(v) = value {
                     // Against the annotation, as the checker reads it: an
                     // untyped lambda — or a generic call whose lambda is —
@@ -295,7 +302,7 @@ impl<'a> Cx<'a> {
                 self.record(
                     name_span.clone(),
                     format!(
-                        "```saule\n(local) {name}: {ty}\n```",
+                        "```saule\n{label} {name}: {ty}\n```",
                         ty = render_type(&resolved)
                     ),
                 );
@@ -314,7 +321,7 @@ impl<'a> Cx<'a> {
                 self.locals.push(LocalVar {
                     name: name.clone(),
                     ty: resolved,
-                    kind: LocalKind::Local,
+                    kind,
                 });
             }
             Stmt::LocalMulti { names, values } => {
