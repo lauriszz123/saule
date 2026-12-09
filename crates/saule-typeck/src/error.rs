@@ -484,9 +484,7 @@ pub enum TypeCheckError {
     },
 
     #[error("`throw` takes an `Error`, and this is `{ty}`")]
-    #[diagnostic(help(
-        "throw `Error(\"...\")`, or an instance of a class that extends `Error`"
-    ))]
+    #[diagnostic(help("throw `Error(\"...\")`, or an instance of a class that extends `Error`"))]
     ThrowNotAnError {
         ty: String,
         #[label("not an `Error`")]
@@ -565,6 +563,19 @@ pub enum TypeCheckError {
     BoundOnUnknownParam {
         param: String,
         #[label("no such type parameter")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("`self.super` must be used to call a parent method from an instance method")]
+    InvalidSuperReceiver {
+        #[label("invalid parent method receiver")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("no parent instance method `{member}`")]
+    UnknownSuperMethod {
+        member: String,
+        #[label("no ancestor declares this instance method")]
         span: miette::SourceSpan,
     },
 

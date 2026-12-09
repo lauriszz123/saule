@@ -30,6 +30,7 @@ pub(super) use saule_semantic::{
 /// refused the very line that advances the loop.
 #[derive(Default, Clone)]
 pub(super) struct Scope {
+    pub(super) has_instance_self: bool,
     vars: HashMap<String, Type>,
     declared: HashMap<String, Type>,
     /// Locals declared with no type from a table read: `local v = t[k]`.

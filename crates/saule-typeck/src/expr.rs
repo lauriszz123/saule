@@ -35,6 +35,12 @@ use super::to_source_span;
 pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<TypeCheckError>) {
     match &expr.value {
         Expr::Member { obj, name } => {
+            if expr.value.super_receiver().is_some() {
+                errors.push(TypeCheckError::InvalidSuperReceiver {
+                    span: to_source_span(expr.span.clone()),
+                });
+                return;
+            }
             check_expr(obj, scope, errors);
             report_if_nullable_receiver(obj, name, scope, errors);
             report_if_private(obj, name, scope, errors);
@@ -49,12 +55,34 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
             // `obj.method(args)` is parsed as Call(Member { obj, name }, args)
             // — same nullable-receiver rule applies.
             if let Expr::Member { obj, name } = &callee.value {
-                check_expr(obj, scope, errors);
-                report_if_nullable_receiver(obj, name, scope, errors);
-                report_if_private(obj, name, scope, errors);
-                report_if_unknown_member(obj, name, scope, errors);
-                crate::receivers::check_member(obj, name, scope, errors);
-                report_if_enum_variant_arity(obj, name, args, errors, expr.span.clone());
+                if obj.value.super_receiver().is_some() {
+                    let span = to_source_span(callee.span.clone());
+                    if !scope.has_instance_self {
+                        errors.push(TypeCheckError::InvalidSuperReceiver { span });
+                    } else {
+                        match receiver_method(obj, name, scope) {
+                            None => errors.push(TypeCheckError::UnknownSuperMethod {
+                                member: name.clone(),
+                                span,
+                            }),
+                            Some((class, sig)) if sig.is_private => {
+                                errors.push(TypeCheckError::PrivateMemberAccess {
+                                    class,
+                                    member: name.clone(),
+                                    span,
+                                });
+                            }
+                            _ => {}
+                        }
+                    }
+                } else {
+                    check_expr(obj, scope, errors);
+                    report_if_nullable_receiver(obj, name, scope, errors);
+                    report_if_private(obj, name, scope, errors);
+                    report_if_unknown_member(obj, name, scope, errors);
+                    crate::receivers::check_member(obj, name, scope, errors);
+                    report_if_enum_variant_arity(obj, name, args, errors, expr.span.clone());
+                }
             } else {
                 check_expr(callee, scope, errors);
                 crate::receivers::check_call(callee, scope, errors);

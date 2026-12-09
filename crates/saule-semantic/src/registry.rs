@@ -404,6 +404,12 @@ pub fn lookup_method(class: &str, method: &str) -> Option<MethodSig> {
 /// a parent's `fn init(x: T)` takes an `integer`, so the parent's parameters
 /// are written in terms of the arguments `S` gave it.
 pub fn super_init_target(class: &str) -> Option<(String, MethodSig)> {
+    super_method_target(class, "init")
+}
+
+/// Find the nearest ancestor's instance method, with its signature expressed
+/// in terms of the subclass's type arguments.
+pub fn super_method_target(class: &str, method: &str) -> Option<(String, MethodSig)> {
     with_classes(|reg| {
         let start = reg.get(class)?;
         let mut cur = start.parent.clone();
@@ -413,11 +419,25 @@ pub fn super_init_target(class: &str) -> Option<(String, MethodSig)> {
             // What this ancestor's own parameters mean here, for this level
             // and for the arguments it hands to the next one up.
             let bound = |ty: &Type| substitute_type_params(ty, &info.type_params, &args);
-            if let Some(sig) = info.methods.get("init") {
+            if let Some(sig) = info.methods.get(method).filter(|sig| !sig.is_static) {
                 let mut sig = sig.clone();
+                let args: Vec<_> = info
+                    .type_params
+                    .iter()
+                    .zip(&args)
+                    .map(|(param, arg)| {
+                        if sig.type_params.contains(param) {
+                            Type::Named(param.clone())
+                        } else {
+                            arg.clone()
+                        }
+                    })
+                    .collect();
+                let substitute = |ty: &Type| substitute_type_params(ty, &info.type_params, &args);
                 for p in &mut sig.params {
-                    p.ty = bound(&p.ty);
+                    p.ty = substitute(&p.ty);
                 }
+                sig.return_ty = sig.return_ty.as_ref().map(substitute);
                 return Some((name, sig));
             }
             let next_args = info.parent_args.iter().map(bound).collect();

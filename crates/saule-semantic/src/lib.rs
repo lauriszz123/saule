@@ -47,15 +47,14 @@ pub use binding::{Binding, Bindings, FunctionInfo, FunctionTable, ResolveTable, 
 pub use error::SemanticError;
 pub use registry::{
     ClassInfo, ClassRegistry, EnumInfo, EnumRegistry, FunctionRegistry, FunctionSig,
-    InterfaceMethodRegistry, InterfaceRegistry, InterfaceTypeParamRegistry, MethodSig,
+    InterfaceMethodRegistry, InterfaceRegistry, InterfaceTypeParamRegistry, MethodSig, Remote,
     VariableRegistry, VariantInfo, build_function_registry, build_registry,
     build_variable_registry, class_implements, class_implements_iterable, clear_registries,
     install_functions, install_registries, install_variables, interface_extends,
-    Remote, interface_required_methods, interface_type_params, is_extern_interface, is_interface,
-    is_subtype_named,
-    lookup_field_type, lookup_function, lookup_interface_method, lookup_member, lookup_method,
-    substitute_type_params, super_init_target, with_classes, with_enums, with_functions,
-    with_interfaces, with_variables,
+    interface_required_methods, interface_type_params, is_extern_interface, is_interface,
+    is_subtype_named, lookup_field_type, lookup_function, lookup_interface_method, lookup_member,
+    lookup_method, substitute_type_params, super_init_target, super_method_target, with_classes,
+    with_enums, with_functions, with_interfaces, with_variables,
 };
 pub use return_infer::infer_missing_returns;
 
