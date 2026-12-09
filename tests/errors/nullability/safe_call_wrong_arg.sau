@@ -1,0 +1,15 @@
+-- A safe method call checks its arguments: `g?.twice("no")` passes a string
+-- where `twice` declares an `integer`, and must be refused at check time
+-- rather than trapping inside `twice` at runtime.
+class G
+  fn twice(n: integer) -> integer
+    return n * 2
+  end
+end
+
+class Main
+  static fn main()
+    local g: G? = G()
+    println(g?.twice("no"))
+  end
+end
