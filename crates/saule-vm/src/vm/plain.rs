@@ -70,6 +70,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use saule_runtime::value::{TableObject, Value};
 
@@ -857,8 +858,12 @@ impl Plan {
     /// `regs` is `R[0]` of the frame running the proto this plan was made
     /// from, whose verifier kept every operand inside the frame's
     /// registers (`compile::verify`).
+    ///
+    /// `stop` is the program's interrupt flag (`Vm::interrupt_flag`). Once
+    /// it is set, the loop goes back to the main loop at its next jump back,
+    /// which is where the main loop raises the interruption.
     #[inline(never)]
-    pub(crate) unsafe fn run(&self, regs: *mut Value) -> Option<usize> {
+    pub(crate) unsafe fn run(&self, regs: *mut Value, stop: &AtomicBool) -> Option<usize> {
         // The numbers, by place, and the kind each was last written as; 0
         // for a register not read from the frame and not written yet,
         // which is then never read (`Plan::over` saw to that) and is left
@@ -894,7 +899,7 @@ impl Plan {
             kinds[place as usize] = kind as u8;
         }
 
-        let at = self.steps(&mut words, &mut kinds, &mut held);
+        let at = self.steps(&mut words, &mut kinds, &mut held, stop);
 
         for &place in &self.written {
             let bits = words[place as usize];
@@ -922,6 +927,7 @@ impl Plan {
         words: &mut [u64; MOST],
         kinds: &mut [u8; MOST],
         held: &mut [Option<Table>; MOST],
+        stop: &AtomicBool,
     ) -> usize {
         // SAFETY, for every index into the three arrays below: a step
         // names a register by its place, which `Plan::over` made less than
@@ -1059,6 +1065,11 @@ impl Plan {
                     Does::LeF => set_bool!(s.a, float!(s.b) <= float!(s.c)),
                     Does::EqF => set_bool!(s.a, float!(s.b) == float!(s.c)),
                     Does::Jump => {
+                        // Back to the main loop at this jump back, which
+                        // raises the interruption there.
+                        if (s.n as usize) <= at && stop.load(Ordering::Relaxed) {
+                            return self.first + at;
+                        }
                         at = s.n as usize;
                         continue;
                     }
@@ -1079,9 +1090,7 @@ impl Plan {
                     Does::JleF => at += (float!(s.a) <= float!(s.b)) as usize,
                     Does::JgtF => at += (float!(s.a) > float!(s.b)) as usize,
                     Does::JgeF => at += (float!(s.a) >= float!(s.b)) as usize,
-                    Does::Test => {
-                        at += ((word!(s.a) != 0) != (s.c != 0)) as usize
-                    }
+                    Does::Test => at += ((word!(s.a) != 0) != (s.c != 0)) as usize,
                     Does::PrepI => {
                         let (from, limit, step) = (int!(s.a), int!(s.a + 1), int!(s.a + 2));
                         if step == 0 {
@@ -1098,6 +1107,10 @@ impl Plan {
                         let (i, limit, step) = (int!(s.a), int!(s.a + 1), int!(s.a + 2));
                         let (next, overflow) = i.overflowing_add(step);
                         if !overflow && int_in_range(next, limit, step) {
+                            // As `Jump`: the main loop's `FORLOOP_I` raises it.
+                            if stop.load(Ordering::Relaxed) {
+                                return self.first + at;
+                            }
                             set_int!(s.a, next);
                             set_int!(s.a + 3, next);
                             at = s.n as usize;
@@ -1105,8 +1118,7 @@ impl Plan {
                         }
                     }
                     Does::PrepF => {
-                        let (from, limit, step) =
-                            (float!(s.a), float!(s.a + 1), float!(s.a + 2));
+                        let (from, limit, step) = (float!(s.a), float!(s.a + 1), float!(s.a + 2));
                         if step == 0.0 {
                             return self.first + at;
                         }
@@ -1121,6 +1133,9 @@ impl Plan {
                         let (i, limit, step) = (float!(s.a), float!(s.a + 1), float!(s.a + 2));
                         let next = i + step;
                         if float_in_range(next, limit, step) {
+                            if stop.load(Ordering::Relaxed) {
+                                return self.first + at;
+                            }
                             set_float!(s.a, next);
                             set_float!(s.a + 3, next);
                             at = s.n as usize;

@@ -9,6 +9,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use miette::{NamedSource, Report};
 use saule_ast::{Decl, Expr, Module, Param, Stmt, Type};
@@ -139,6 +141,11 @@ pub struct ReplSession {
 impl ReplSession {
     /// Start a new REPL session whose relative imports resolve from `dir`.
     pub fn new(dir: PathBuf) -> Result<Self, CompileError> {
+        Self::stopped_by(dir, Arc::new(AtomicBool::new(false)))
+    }
+
+    /// [`new`](Self::new), whose turns `flag` stops.
+    fn stopped_by(dir: PathBuf, flag: Arc<AtomicBool>) -> Result<Self, CompileError> {
         saule_runtime::init();
 
         // Compile an empty bootstrap chunk so `Error` and `RuntimeError` are
@@ -163,7 +170,7 @@ impl ReplSession {
         boot.classes = Rc::new(tables.classes.clone());
         boot.interfaces = Rc::new(tables.interfaces.clone());
         boot.enums = Rc::new(tables.enums.clone());
-        let vm = Vm::new(Rc::new(boot));
+        let vm = Vm::stopped_by(vec![Rc::new(boot)], flag);
 
         let seed = ModuleSeed {
             wildcard_names: Some(HashSet::new()),
@@ -192,9 +199,20 @@ impl ReplSession {
     }
 
     /// Clear all bindings, classes, enums, and imports and start fresh.
+    /// The interrupt flag is the same one, so a handler holding it still
+    /// stops the new session's turns.
     pub fn reset(&mut self) -> Result<(), CompileError> {
-        *self = ReplSession::new(self.dir.clone())?;
+        *self = ReplSession::stopped_by(self.dir.clone(), self.interrupt_flag())?;
         Ok(())
+    }
+
+    /// The flag that stops the turn running now: set it — from a signal
+    /// handler, another thread — and the turn fails with
+    /// [`RuntimeError::Interrupted`] at its next jump back or call, however
+    /// long it would have run. The session is then as after any failed
+    /// turn. Each turn starts with it clear and clears it when it ends.
+    pub fn interrupt_flag(&self) -> Arc<AtomicBool> {
+        self.vm.interrupt_flag()
     }
 
     /// Evaluate a Saule snippet as the next interactive turn.
@@ -202,7 +220,18 @@ impl ReplSession {
         self.turn += 1;
         let label = format!("<repl:{}>", self.turn);
         let dir = self.dir.clone();
-        self.eval_in(&label, source, &dir)
+        self.interruptible(|s| s.eval_in(&label, source, &dir))
+    }
+
+    /// Run a turn with the interrupt flag clear when it starts and when it
+    /// ends: a Ctrl-C that lands as the last turn finished — or while the
+    /// prompt was waiting — must not stop this one.
+    fn interruptible<T>(&mut self, turn: impl FnOnce(&mut Self) -> T) -> T {
+        let flag = self.vm.interrupt_flag();
+        flag.store(false, Ordering::Relaxed);
+        let out = turn(self);
+        flag.store(false, Ordering::Relaxed);
+        out
     }
 
     /// Read and execute a `.sau` file into the current REPL session, resolving
@@ -220,7 +249,7 @@ impl ReplSession {
             .and_then(|p| p.parent().map(Path::to_path_buf))
             .or_else(|| path.parent().map(Path::to_path_buf))
             .unwrap_or_else(|| self.dir.clone());
-        self.eval_in(&label, &source, &dir)
+        self.interruptible(|s| s.eval_in(&label, &source, &dir))
     }
 
     /// Infer and format the static type of `expr_source` without executing it
@@ -255,7 +284,7 @@ impl ReplSession {
             });
         }
 
-        let check = saule_typeck::check_and_resolve_for_repl(&mut ast);
+        let check = saule_typeck::check_and_resolve_for_repl(&mut ast, &self.seed.variables);
         if !check.errors.is_empty() {
             return Err(ReplError {
                 reports: check
@@ -484,7 +513,7 @@ impl ReplSession {
         let finalized_aliases = saule_semantic::with_aliases(|r| r.clone());
 
         // 4. Typecheck + cast resolution + local/last-expr type extraction.
-        let check = saule_typeck::check_and_resolve_for_repl(&mut ast);
+        let check = saule_typeck::check_and_resolve_for_repl(&mut ast, &self.seed.variables);
         if !check.errors.is_empty() {
             return Err(ReplError {
                 reports: check
@@ -503,11 +532,16 @@ impl ReplSession {
         let last_expr_info = match ast.stmts.last().map(|s| &s.value) {
             Some(Stmt::Expr(e)) => {
                 let is_call = matches!(e.value, Expr::Call { .. });
+                // A function declared with no return type has no type the
+                // checker can name (`fn hi()` is `any` to it, in a file as
+                // here), and it returns `nil`: that `nil` is not a result.
+                // One typed `integer?` that returns `nil` still prints it.
                 let is_void_call = is_call
-                    && matches!(
-                        &check.last_expr_ty,
-                        Some(Type::Named(n)) if n == "nil"
-                    );
+                    && match &check.last_expr_ty {
+                        None => true,
+                        Some(Type::Named(n)) => n == "nil" || n == "any",
+                        Some(_) => false,
+                    };
                 Some(is_void_call)
             }
             _ => None,
@@ -805,9 +839,19 @@ impl ReplSession {
         } else {
             old_module_slots
         };
-        let last_idx =
-            self.vm
-                .append_chunks(all_new_chunks, class_protos, enum_protos, total_slots);
+        let last_idx = self
+            .vm
+            .append_chunks(all_new_chunks, class_protos, enum_protos, total_slots)
+            .map_err(|e| ReplError::message(format!("internal error: {e}")))?;
+
+        // From here the VM holds this turn's chunks, classes and enums, and
+        // it never takes them back. A turn that fails while running keeps
+        // none of its names, but the compiler tables must still count what
+        // the VM has, or the next turn's first class or enum is numbered as
+        // one the VM already built for this one.
+        if !has_new_slots {
+            staged_tables.module_slots = old_module_slots;
+        }
 
         crate::vm::trace::clear();
 
@@ -822,65 +866,27 @@ impl ReplSession {
                 if let Err(e) =
                     saule_runtime::dynamic_packages::preload(pkg, span.clone()).map_err(at_import)
                 {
-                    let trace = take_stack_trace();
-                    self.vm.reset_after_failure();
-                    return Err(ReplError {
-                        reports: vec![
-                            Report::new(e)
-                                .with_source_code(NamedSource::new(label, source.to_string())),
-                        ],
-                        trace,
-                    });
+                    return Err(self.failed_run(e, staged_tables, None, label, source));
                 }
             }
             if let Err(e) = self.vm.run_module(chunk_idx).map_err(at_import) {
-                let trace = take_stack_trace();
-                self.vm.reset_after_failure();
-                return Err(ReplError {
-                    reports: vec![
-                        Report::new(e)
-                            .with_source_code(NamedSource::new(label, source.to_string())),
-                    ],
-                    trace,
-                });
+                return Err(self.failed_run(e, staged_tables, None, label, source));
             }
         }
+
+        let ephemeral = turn_is_ephemeral.then_some(last_idx);
 
         // Preload any dynamic native packages imported directly by this turn.
         let turn_dyn_idx = all_dynamic.len() - 1;
         for (pkg, span) in &all_dynamic[turn_dyn_idx] {
             if let Err(e) = saule_runtime::dynamic_packages::preload(pkg, span.clone()) {
-                let trace = take_stack_trace();
-                self.vm.reset_after_failure();
-                if turn_is_ephemeral {
-                    self.vm.pop_ephemeral_chunk(last_idx);
-                }
-                return Err(ReplError {
-                    reports: vec![
-                        Report::new(e)
-                            .with_source_code(NamedSource::new(label, source.to_string())),
-                    ],
-                    trace,
-                });
+                return Err(self.failed_run(e, staged_tables, ephemeral, label, source));
             }
         }
 
         let results = match self.vm.run_module(last_idx) {
             Ok(v) => v,
-            Err(e) => {
-                let trace = take_stack_trace();
-                self.vm.reset_after_failure();
-                if turn_is_ephemeral {
-                    self.vm.pop_ephemeral_chunk(last_idx);
-                }
-                return Err(ReplError {
-                    reports: vec![
-                        Report::new(e)
-                            .with_source_code(NamedSource::new(label, source.to_string())),
-                    ],
-                    trace,
-                });
-            }
+            Err(e) => return Err(self.failed_run(e, staged_tables, ephemeral, label, source)),
         };
 
         if turn_is_ephemeral {
@@ -888,16 +894,14 @@ impl ReplSession {
         }
 
         // 8. Commit turn state to the session!
-        if !has_new_slots {
-            staged_tables.module_slots = old_module_slots;
-        }
         self.tables = staged_tables;
         self.imported_index = staged_index;
         self.imported_paths = staged_paths;
         self.imported_exports = staged_exports;
 
         // Commit imported names from this turn.
-        let (_, own_ifaces, _, own_iface_methods, _) = saule_semantic::build_registry(&ast);
+        let (_, own_ifaces, _, own_iface_methods, own_iface_params) =
+            saule_semantic::build_registry(&ast);
 
         let slot_of = |name: &str| -> Option<u16> {
             let local = bindings
@@ -977,7 +981,7 @@ impl ReplSession {
         for stmt in &ast.stmts {
             match &stmt.value {
                 Stmt::Local { name, .. } => {
-                    self.clear_name(name);
+                    self.clear_value_name(name);
                     if let Some(g) = slot_of(name) {
                         self.slots.insert(name.clone(), g);
                     }
@@ -989,7 +993,7 @@ impl ReplSession {
                 }
                 Stmt::LocalMulti { names, .. } => {
                     for (name, _, _) in names {
-                        self.clear_name(name);
+                        self.clear_value_name(name);
                         if let Some(g) = slot_of(name) {
                             self.slots.insert(name.clone(), g);
                         }
@@ -1002,7 +1006,7 @@ impl ReplSession {
                 }
                 Stmt::Decl(d) => match &d.value {
                     Decl::Variable { name, ty, .. } => {
-                        self.clear_name(name);
+                        self.clear_value_name(name);
                         if let Some(g) = slot_of(name) {
                             self.slots.insert(name.clone(), g);
                         }
@@ -1013,7 +1017,7 @@ impl ReplSession {
                         self.record_wildcard(name);
                     }
                     Decl::Function { name, params, .. } => {
-                        self.clear_name(name);
+                        self.clear_value_name(name);
                         if let Some(g) = slot_of(name) {
                             self.slots.insert(name.clone(), g);
                         }
@@ -1062,10 +1066,15 @@ impl ReplSession {
                                 .interface_methods
                                 .insert(name.clone(), methods.clone());
                         }
+                        if let Some(params) = own_iface_params.get(name) {
+                            self.seed
+                                .interface_type_params
+                                .insert(name.clone(), params.clone());
+                        }
                         self.record_wildcard(name);
                     }
                     Decl::TypeAlias { name, .. } => {
-                        self.clear_name(name);
+                        self.clear_type_name(name);
                         if let Some(info) = finalized_aliases.get(name) {
                             self.seed.aliases.insert(name.clone(), info.clone());
                         }
@@ -1098,14 +1107,48 @@ impl ReplSession {
         })
     }
 
+    /// A turn whose chunks were appended failed while running: put the VM
+    /// back to no call in progress, and keep the compiler tables the VM now
+    /// matches (see the note where the chunks are appended). Nothing else of
+    /// the turn is committed: none of its names, imports or types.
+    fn failed_run(
+        &mut self,
+        e: RuntimeError,
+        staged_tables: Tables,
+        ephemeral: Option<usize>,
+        label: &str,
+        source: &str,
+    ) -> ReplError {
+        let trace = take_stack_trace();
+        self.vm.reset_after_failure();
+        if let Some(idx) = ephemeral {
+            self.vm.pop_ephemeral_chunk(idx);
+        }
+        self.tables = staged_tables;
+        ReplError {
+            reports: vec![runtime_report(e, label, source)],
+            trace,
+        }
+    }
+
+    /// Forget what an earlier turn bound to `name`, before this turn binds it.
     fn clear_name(&mut self, name: &str) {
+        self.clear_value_name(name);
+        self.seed.aliases.remove(name);
+    }
+
+    /// [`clear_name`](Self::clear_name) for a variable or a function. A type
+    /// alias is a name for a type only, and a value may share it — `type
+    /// Size = integer` beside `fn Size(...)`, as a file may have — so the
+    /// alias stays.
+    fn clear_value_name(&mut self, name: &str) {
         self.seed.classes.remove(name);
         self.seed.interfaces.remove(name);
         self.seed.interface_methods.remove(name);
+        self.seed.interface_type_params.remove(name);
         self.seed.enums.remove(name);
         self.seed.functions.remove(name);
         self.seed.variables.remove(name);
-        self.seed.aliases.remove(name);
         self.layouts.index.remove(name);
         self.layouts.enums.remove(name);
         self.layouts.interfaces.remove(name);
@@ -1113,6 +1156,21 @@ impl ReplSession {
         self.var_names.remove(name);
         self.fn_params.remove(name);
         self.native_imports.remove(name);
+    }
+
+    /// [`clear_name`](Self::clear_name) for a type alias: the value of the
+    /// same name, if any, stays — the converse of
+    /// [`clear_value_name`](Self::clear_value_name).
+    fn clear_type_name(&mut self, name: &str) {
+        self.seed.classes.remove(name);
+        self.seed.interfaces.remove(name);
+        self.seed.interface_methods.remove(name);
+        self.seed.interface_type_params.remove(name);
+        self.seed.enums.remove(name);
+        self.seed.aliases.remove(name);
+        self.layouts.index.remove(name);
+        self.layouts.enums.remove(name);
+        self.layouts.interfaces.remove(name);
     }
 
     fn copy_seed_name(&mut self, name: &str, from: &ModuleSeed) {
@@ -1126,6 +1184,11 @@ impl ReplSession {
             self.seed
                 .interface_methods
                 .insert(name.to_string(), m.clone());
+        }
+        if let Some(p) = from.interface_type_params.get(name) {
+            self.seed
+                .interface_type_params
+                .insert(name.to_string(), p.clone());
         }
         if let Some(e) = from.enums.get(name) {
             self.seed.enums.insert(name.to_string(), e.clone());
@@ -1372,6 +1435,7 @@ fn merge_import_seed_into(target: &mut ModuleSeed, incoming: &ModuleSeed) {
         target.classes.remove(*name);
         target.interfaces.remove(*name);
         target.interface_methods.remove(*name);
+        target.interface_type_params.remove(*name);
         target.enums.remove(*name);
         target.functions.remove(*name);
         target.variables.remove(*name);
@@ -1383,6 +1447,9 @@ fn merge_import_seed_into(target: &mut ModuleSeed, incoming: &ModuleSeed) {
     target
         .interface_methods
         .extend(incoming.interface_methods.clone());
+    target
+        .interface_type_params
+        .extend(incoming.interface_type_params.clone());
     target.enums.extend(incoming.enums.clone());
     target.functions.extend(incoming.functions.clone());
     target.variables.extend(incoming.variables.clone());
@@ -1394,6 +1461,24 @@ fn merge_import_seed_into(target: &mut ModuleSeed, incoming: &ModuleSeed) {
         (None, Some(src)) => target.wildcard_names = Some(src.clone()),
     }
     target.unexported.extend(incoming.unexported.clone());
+}
+
+/// A runtime failure as a report, drawn against the turn that ran.
+///
+/// A failure inside a function an earlier turn declared arrives anchored in
+/// that turn (`RuntimeError::InModule`), which is right, but its wrapper is
+/// worded for a file a program imported: "runtime error in `<repl:3>`" around
+/// the actual error. An earlier turn is not something the user imported, so
+/// the error is shown on its own, still drawn against the turn it points at.
+/// A `:load`ed or imported file keeps the wrapper, which names a real file.
+fn runtime_report(e: RuntimeError, label: &str, source: &str) -> Report {
+    match e {
+        RuntimeError::InModule {
+            module_label,
+            inner,
+        } if module_label.starts_with("<repl:") => Report::new_boxed(inner),
+        e => Report::new(e).with_source_code(NamedSource::new(label, source.to_string())),
+    }
 }
 
 fn with_source<E>(err: E, label: &str, source: &str) -> ReplError
@@ -1858,5 +1943,457 @@ end
         );
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// What the REPL would print for `src`: `None` for nothing, the error's
+    /// text when it fails.
+    fn shown(repl: &mut ReplSession, src: &str) -> Option<String> {
+        match repl.eval(src) {
+            Ok(out) => out.value.as_ref().map(format_value),
+            Err(e) => Some(format!("error: {e}")),
+        }
+    }
+
+    /// The source text a report's first label points at, read the way a
+    /// renderer reads it.
+    fn labelled_text(report: &Report) -> String {
+        let source = report.source_code().expect("the report has a source");
+        let label = report.labels().and_then(|mut l| l.next()).expect("a label");
+        let span = source
+            .read_span(label.inner(), 0, 0)
+            .expect("the label is inside its source");
+        String::from_utf8_lossy(span.data()).into_owned()
+    }
+
+    #[test]
+    fn a_class_declared_by_a_failing_turn_does_not_take_the_next_ones_place() {
+        // The VM keeps a failed turn's classes; the compiler tables used to
+        // forget them, so the next class was numbered as the failed one and
+        // its instances were built as that class.
+        let mut repl = session();
+        assert!(
+            repl.eval(
+                "class A\n    fn hi() -> string\n        return \"A\"\n    end\nend\n\
+                 throw Error(\"after A\")"
+            )
+            .is_err()
+        );
+        repl.eval("class B\n    fn hi() -> string\n        return \"B\"\n    end\nend")
+            .unwrap();
+        assert_eq!(shown(&mut repl, "B()").as_deref(), Some("B {}"));
+        assert_eq!(shown(&mut repl, "B().hi()").as_deref(), Some("\"B\""));
+        // The failed turn's name was not kept.
+        assert!(repl.eval("A()").is_err());
+
+        // Enums are numbered the same way.
+        assert!(
+            repl.eval("enum E\n    X\nend\nthrow Error(\"after E\")")
+                .is_err()
+        );
+        repl.eval("enum F\n    Y\nend").unwrap();
+        assert_eq!(shown(&mut repl, "F.Y").as_deref(), Some("F.Y"));
+    }
+
+    #[test]
+    fn many_failing_turns_between_declarations_keep_every_class_itself() {
+        let mut repl = session();
+        repl.eval("local nothing: integer? = nil").unwrap();
+        for i in 0..40 {
+            repl.eval(&format!("class Ok{i}\n    n: integer = {i}\nend"))
+                .unwrap();
+            assert!(
+                repl.eval(&format!(
+                    "class Failed{i}\nend\nlocal v{i}: integer = 1\nthrow Error(\"no\")"
+                ))
+                .is_err()
+            );
+            // A turn of expressions alone that fails while running — the
+            // kind whose chunk is dropped again — between the two.
+            let err = repl.eval("nothing!").unwrap_err();
+            assert!(err.to_string().contains("nil"), "{err}");
+        }
+        for i in 0..40 {
+            assert_eq!(
+                shown(&mut repl, &format!("Ok{i}()")),
+                Some(format!("Ok{i} {{ n = {i} }}"))
+            );
+            assert!(repl.eval(&format!("v{i}")).is_err());
+        }
+    }
+
+    #[test]
+    fn a_nil_check_narrows_an_earlier_turns_variable() {
+        let mut repl = session();
+        repl.eval("local p: string? = \"a\"").unwrap();
+        repl.eval("local out = \"\"\nif p != nil then\n    out = String.upper(p)\nend")
+            .unwrap();
+        assert_eq!(shown(&mut repl, "out").as_deref(), Some("\"A\""));
+        repl.eval("while p != nil do\n    out = out .. String.upper(p)\n    p = nil\nend")
+            .unwrap();
+        assert_eq!(shown(&mut repl, "out").as_deref(), Some("\"AA\""));
+        // Narrowing does not outlive its turn: `p` is `string?` again.
+        assert!(repl.eval("String.upper(p)").is_err());
+    }
+
+    #[test]
+    fn a_call_with_no_return_type_prints_nothing_but_a_typed_nil_does() {
+        let mut repl = session();
+        repl.eval("fn hi()\n    local x = 1\nend").unwrap();
+        assert_eq!(shown(&mut repl, "hi()"), None);
+        repl.eval("fn maybe() -> integer?\n    return nil\nend")
+            .unwrap();
+        assert_eq!(shown(&mut repl, "maybe()").as_deref(), Some("nil"));
+        assert_eq!(shown(&mut repl, "nil").as_deref(), Some("nil"));
+    }
+
+    #[test]
+    fn a_type_alias_and_a_value_share_a_name_across_turns() {
+        let mut repl = session();
+        repl.eval("type Size = integer").unwrap();
+        repl.eval("fn Size(w: integer, h: integer) -> Size\n    return w * h\nend")
+            .unwrap();
+        assert_eq!(shown(&mut repl, "Size(3, 4)").as_deref(), Some("12"));
+        repl.eval("local area: Size = Size(2, 5)").unwrap();
+        assert_eq!(shown(&mut repl, "area").as_deref(), Some("10"));
+        // An alias alone is still not a value.
+        repl.eval("type Only = integer").unwrap();
+        assert!(repl.eval("Only").is_err());
+    }
+
+    #[test]
+    fn a_generic_interface_from_an_earlier_turn_keeps_its_type_parameters() {
+        let mut repl = session();
+        repl.eval("interface Box<T>\n    fn get() -> T\nend")
+            .unwrap();
+        repl.eval(
+            "class IntBox implements Box<integer>\n    v: integer = 5\n    \
+             fn get() -> integer\n        return self.v\n    end\nend",
+        )
+        .unwrap();
+        repl.eval("fn unbox(b: Box<integer>) -> integer\n    return b.get() + 1\nend")
+            .unwrap();
+        assert_eq!(shown(&mut repl, "unbox(IntBox())").as_deref(), Some("6"));
+    }
+
+    #[test]
+    fn a_failure_in_an_earlier_turns_function_is_reported_on_its_own() {
+        let mut repl = session();
+        repl.eval("fn deep(n: integer) -> integer\n    return 1 + deep(n + 1)\nend")
+            .unwrap();
+        let err = repl.eval("deep(0)").unwrap_err();
+        let text = err.reports[0].to_string();
+        assert!(text.starts_with("stack overflow"), "{text}");
+        assert_eq!(labelled_text(&err.reports[0]), "deep(n + 1)");
+        // And the session goes on.
+        assert_eq!(shown(&mut repl, "1 + 1").as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn an_uncaught_throw_in_an_earlier_turns_function_points_into_that_turn() {
+        let mut repl = session();
+        repl.eval("fn boom() -> integer\n    throw Error(\"kaboom\")\nend")
+            .unwrap();
+        let err = repl.eval("boom()").unwrap_err();
+        assert_eq!(labelled_text(&err.reports[0]), "throw Error(\"kaboom\")");
+        // One in the turn itself is drawn against the turn.
+        let err = repl.eval("throw Error(\"here\")").unwrap_err();
+        assert_eq!(labelled_text(&err.reports[0]), "throw Error(\"here\")");
+    }
+
+    #[test]
+    fn a_callbacks_failure_from_an_earlier_turn_keeps_its_message() {
+        let mut repl = session();
+        repl.eval(
+            "fn cmp(a: integer, b: integer) -> boolean\n    local x: integer? = nil\n    \
+             return x! < b\nend",
+        )
+        .unwrap();
+        repl.eval(
+            "local msg = \"\"\ntry\n    Table.sort({2, 1}, cmp)\ncatch e: RuntimeError\n    \
+             msg = e.message\nend",
+        )
+        .unwrap();
+        let msg = shown(&mut repl, "msg").unwrap();
+        assert!(msg.contains("force-unwrapped a `nil` value"), "{msg}");
+        assert!(!msg.contains("<repl:"), "{msg}");
+    }
+
+    /// Run `src` as a turn that would never end, stopping it from another
+    /// thread the way the CLI's Ctrl-C handler does, and hand back why it
+    /// failed. The flag is set again and again until the turn returns: the
+    /// turn clears it as it starts, and a stop set before that is not for it.
+    fn stopped(repl: &mut ReplSession, src: &str) -> String {
+        let flag = repl.interrupt_flag();
+        let done = Arc::new(AtomicBool::new(false));
+        let stopper = {
+            let done = Arc::clone(&done);
+            std::thread::spawn(move || {
+                while !done.load(Ordering::Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    flag.store(true, Ordering::Relaxed);
+                }
+            })
+        };
+        let started = std::time::Instant::now();
+        let out = repl.eval(src);
+        done.store(true, Ordering::Relaxed);
+        stopper.join().unwrap();
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(20),
+            "took {:?} to stop",
+            started.elapsed()
+        );
+        match out {
+            Ok(o) => panic!(
+                "`{src}` finished instead of being stopped: {:?}",
+                o.value.as_ref().map(format_value)
+            ),
+            Err(e) => e.to_string(),
+        }
+    }
+
+    #[test]
+    fn ctrl_c_stops_every_kind_of_loop() {
+        let mut repl = session();
+        repl.eval("local kept = 7\nlocal n = 0\nlocal f = 0.5")
+            .unwrap();
+        for (what, src) in [
+            ("an empty while", "while true do\nend"),
+            // Arithmetic alone, which runs on plain numbers (`vm::plain`).
+            ("an arithmetic while", "while true do\n    n = n + 1\nend"),
+            (
+                "a while on a local",
+                "local i = 0\nwhile i >= 0 do\n    i = i + 1\nend",
+            ),
+            ("a repeat", "repeat\n    n = n + 1\nuntil n < 0"),
+            (
+                "a numeric for",
+                "for i = 1, 4000000000000000000 do\n    n = n + i\nend",
+            ),
+            (
+                "a numeric for, empty",
+                "for i = 1, 4000000000000000000 do\nend",
+            ),
+            (
+                "a float for",
+                "for x: float = 0.0, 1.0, 0.0000000000000001 do\n    f = f + x\nend",
+            ),
+            (
+                "a float for, empty",
+                "for x: float = 0.0, 1.0, 0.0000000000000001 do\nend",
+            ),
+            (
+                "a table loop",
+                "local t: table<integer> = {1, 2, 3}\nlocal i = 1\n\
+                 while true do\n    i = t[1] + t[2]\nend",
+            ),
+            (
+                "nested loops",
+                "for i = 1, 1000000000 do\n    for j = 1, 1000000000 do\n        n = i + j\n    end\nend",
+            ),
+            (
+                "a loop calling",
+                "fn step(x: integer) -> integer\n    return x + 1\nend\n\
+                 while true do\n    n = step(n)\nend",
+            ),
+            (
+                "a loop over a string",
+                "local s = \"\"\nwhile true do\n    s = String.sub(s .. \"ab\", 1, 4)\nend",
+            ),
+        ] {
+            let err = stopped(&mut repl, src);
+            assert!(err.contains("interrupted"), "{what}: {err}");
+            assert_eq!(shown(&mut repl, "kept").as_deref(), Some("7"), "{what}");
+            assert_eq!(shown(&mut repl, "1 + 1").as_deref(), Some("2"), "{what}");
+        }
+    }
+
+    #[test]
+    fn ctrl_c_stops_recursion_that_never_loops() {
+        let mut repl = session();
+        repl.eval(
+            "fn fib(n: integer) -> integer\n    if n < 2 then\n        return n\n    end\n    \
+             return fib(n - 1) + fib(n - 2)\nend",
+        )
+        .unwrap();
+        let err = stopped(&mut repl, "fib(80)");
+        assert!(err.contains("interrupted"), "{err}");
+
+        // A tail call replaces its frame: no depth limit ever ends it.
+        repl.eval("fn spin(n: integer) -> integer\n    return spin(n + 1)\nend")
+            .unwrap();
+        let err = stopped(&mut repl, "spin(0)");
+        assert!(err.contains("interrupted"), "{err}");
+
+        // A method, calling itself through `self`.
+        repl.eval(
+            "class Walker\n    fn walk(n: integer) -> integer\n        if n < 2 then\n            \
+             return n\n        end\n        return self.walk(n - 1) + self.walk(n - 2)\n    \
+             end\nend",
+        )
+        .unwrap();
+        let err = stopped(&mut repl, "Walker().walk(80)");
+        assert!(err.contains("interrupted"), "{err}");
+        assert_eq!(shown(&mut repl, "fib(10)").as_deref(), Some("55"));
+    }
+
+    #[test]
+    fn ctrl_c_is_not_something_a_catch_can_take() {
+        let mut repl = session();
+        repl.eval("local caught = 0").unwrap();
+        // The loop's own `catch` takes the failures it was written for, and
+        // must not take the stop.
+        let err = stopped(
+            &mut repl,
+            "while true do\n    try\n        local z: integer? = nil\n        local w = z!\n    \
+             catch e: RuntimeError\n        caught = caught + 1\n    end\nend",
+        );
+        assert!(err.contains("interrupted"), "{err}");
+        let before = shown(&mut repl, "caught").unwrap();
+        assert_ne!(before, "0", "the loop's own failures were caught");
+
+        // A `catch` around a callback that a native turns into its own
+        // failure is not handed the stop either.
+        repl.eval("local sorted = false").unwrap();
+        let err = stopped(
+            &mut repl,
+            "try\n    Table.sort({3, 1, 2}, fn(a: integer, b: integer) -> boolean\n        \
+             while true do\n        end\n        return a < b\n    end)\n\
+             catch e: RuntimeError\n    sorted = true\nend",
+        );
+        assert!(err.contains("interrupted"), "{err}");
+        assert_eq!(shown(&mut repl, "sorted").as_deref(), Some("false"));
+    }
+
+    #[test]
+    fn ctrl_c_stops_a_coroutine_and_whoever_resumed_it() {
+        let mut repl = session();
+        repl.eval(
+            "local co: Coroutine<integer> = Coroutine.create(fn(c)\n    \
+             while true do\n    end\nend)",
+        )
+        .unwrap();
+        let err = stopped(&mut repl, "co.resume()");
+        assert!(err.contains("interrupted"), "{err}");
+        // The coroutine was stopped part-way, so it is over, and says why.
+        assert_eq!(shown(&mut repl, "co.status()").as_deref(), Some("\"dead\""));
+        let why = shown(&mut repl, "co.error()").unwrap();
+        assert!(why.contains("interrupted"), "{why}");
+
+        // A generator driven by a loop, stopped inside the generator.
+        repl.eval(
+            "local gen: Coroutine<integer> = Coroutine.create(fn(c)\n    local i = 0\n    \
+             while true do\n        i = i + 1\n        if i > 1000000000000 then\n            \
+             c.yield(i)\n        end\n    end\nend)",
+        )
+        .unwrap();
+        let err = stopped(&mut repl, "for v in gen do\n    println(v)\nend");
+        assert!(err.contains("interrupted"), "{err}");
+    }
+
+    #[test]
+    fn a_stop_between_turns_does_not_stop_the_next() {
+        let mut repl = session();
+        let flag = repl.interrupt_flag();
+        // Ctrl-C while the prompt waited, or as the last turn ended.
+        flag.store(true, Ordering::Relaxed);
+        assert_eq!(shown(&mut repl, "1 + 1").as_deref(), Some("2"));
+        repl.eval("local total = 0\nfor i = 1, 1000 do\n    total = total + i\nend")
+            .unwrap();
+        assert_eq!(shown(&mut repl, "total").as_deref(), Some("500500"));
+        // And after a turn that was stopped, the next runs to its end.
+        let _ = stopped(&mut repl, "while true do\nend");
+        repl.eval("for i = 1, 100000 do\n    total = total + 1\nend")
+            .unwrap();
+        assert_eq!(shown(&mut repl, "total").as_deref(), Some("600500"));
+    }
+
+    #[test]
+    fn the_same_flag_stops_turns_after_a_reset_and_a_load() {
+        let mut repl = session();
+        let flag = repl.interrupt_flag();
+        repl.reset().unwrap();
+        assert!(Arc::ptr_eq(&flag, &repl.interrupt_flag()));
+        let err = stopped(&mut repl, "while true do\nend");
+        assert!(err.contains("interrupted"), "{err}");
+
+        let dir = std::env::temp_dir().join(format!("saule_repl_stop_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("forever.sau");
+        std::fs::write(
+            &file,
+            "local ticks = 0\nwhile true do\n    ticks = ticks + 1\nend\n",
+        )
+        .unwrap();
+        let done = Arc::new(AtomicBool::new(false));
+        let stopper = {
+            let done = Arc::clone(&done);
+            std::thread::spawn(move || {
+                while !done.load(Ordering::Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    flag.store(true, Ordering::Relaxed);
+                }
+            })
+        };
+        let err = repl.load_file(&file).unwrap_err().to_string();
+        done.store(true, Ordering::Relaxed);
+        stopper.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(err.contains("interrupted"), "{err}");
+        // A loaded file is one turn: what it declared went with it.
+        assert!(repl.eval("ticks").is_err());
+    }
+
+    #[test]
+    fn a_stop_points_at_the_loop_in_the_turn_that_wrote_it() {
+        let mut repl = session();
+        repl.eval(
+            "fn forever()\n    local i = 0\n    while true do\n        i = i + 1\n    end\nend",
+        )
+        .unwrap();
+        let flag = repl.interrupt_flag();
+        let done = Arc::new(AtomicBool::new(false));
+        let stopper = {
+            let done = Arc::clone(&done);
+            std::thread::spawn(move || {
+                while !done.load(Ordering::Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    flag.store(true, Ordering::Relaxed);
+                }
+            })
+        };
+        let err = repl.eval("forever()").unwrap_err();
+        done.store(true, Ordering::Relaxed);
+        stopper.join().unwrap();
+        let report = err.reports[0].to_string();
+        assert!(report.starts_with("interrupted"), "{report}");
+        // Into the loop, in the turn that wrote it — not the turn that
+        // called it, whose source is only `forever()`.
+        let r = &err.reports[0];
+        let label = r.labels().and_then(|mut l| l.next()).expect("a label");
+        let span = r
+            .source_code()
+            .expect("a source")
+            .read_span(label.inner(), 0, 0)
+            .expect("the label is inside its source");
+        assert_eq!(span.name(), Some("<repl:1>"));
+        let at = String::from_utf8_lossy(span.data()).into_owned();
+        assert!(
+            "    while true do\n        i = i + 1\n    end".contains(at.as_str()) && !at.is_empty(),
+            "points at `{at}`"
+        );
+    }
+
+    #[test]
+    fn a_runtime_error_rolls_back_names_but_not_effects() {
+        let mut repl = session();
+        repl.eval("local t: table<integer> = {}").unwrap();
+        // The insert happened before the throw; the new name did not stick.
+        let err = repl
+            .eval("Table.insert(t, 1)\nlocal later = 2\nthrow Error(\"stop\")")
+            .unwrap_err();
+        assert!(err.to_string().contains("stop"), "{err}");
+        assert_eq!(shown(&mut repl, "#t").as_deref(), Some("1"));
+        assert!(repl.eval("later").is_err());
     }
 }

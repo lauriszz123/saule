@@ -215,6 +215,11 @@ pub enum RuntimeError {
         value: String,
         #[label("uncaught `throw`")]
         span: std::ops::Range<usize>,
+        /// The file the `throw` is in, which `span` is an offset into. The
+        /// caller draws a report against the file it ran, and a throw from
+        /// a function another file declared would otherwise be drawn there.
+        #[source_code]
+        file: Option<std::sync::Arc<miette::NamedSource<String>>>,
     },
 
     /// Calls nested deeper than the limit — the VM's frame cap, or
@@ -233,6 +238,21 @@ pub enum RuntimeError {
     StackOverflow {
         limit: u32,
         #[label("while evaluating this")]
+        span: std::ops::Range<usize>,
+    },
+
+    /// The program was stopped from outside while it ran: Ctrl-C at the
+    /// REPL. Raised where the engine next jumps back or calls, so a loop or
+    /// a recursion of any length stops promptly.
+    ///
+    /// No `catch` is offered it, and none is offered anything else while it
+    /// is pending: a loop around a `try` could otherwise never be stopped.
+    #[error("interrupted")]
+    #[diagnostic(help(
+        "stopped with Ctrl-C while it was running; what it changed before that stays changed"
+    ))]
+    Interrupted {
+        #[label("stopped here")]
         span: std::ops::Range<usize>,
     },
 
@@ -256,6 +276,28 @@ pub enum RuntimeError {
 }
 
 impl RuntimeError {
+    /// What went wrong, as one line of text for a program to read: a
+    /// coroutine's `error()`, a native's own message around a callback's
+    /// failure.
+    ///
+    /// The same as `to_string()`, except for a failure anchored in another
+    /// module ([`InModule`](Self::InModule), [`ImportFailed`](Self::ImportFailed)):
+    /// their `Display` names the module, which is the heading of a report and
+    /// says nothing about the failure itself. Their message is the inner
+    /// error's, without the help [`ImportedDiagnostic`] appends to it.
+    pub fn plain_message(&self) -> String {
+        match self {
+            RuntimeError::InModule { inner, .. } | RuntimeError::ImportFailed { inner, .. } => {
+                let text = inner.to_string();
+                match text.split_once(ImportedDiagnostic::HELP_SEPARATOR) {
+                    Some((message, _)) => message.to_string(),
+                    None => text,
+                }
+            }
+            other => other.to_string(),
+        }
+    }
+
     /// A [`RuntimeError::Fault`] with no help yet; add one with
     /// [`with_help`](Self::with_help).
     pub fn fault(
@@ -414,6 +456,11 @@ pub struct ImportedDiagnostic {
 }
 
 impl ImportedDiagnostic {
+    /// What [`from_inner`](Self::from_inner) puts between the inner error's
+    /// message and its help, so [`RuntimeError::plain_message`] can take the
+    /// message back off.
+    pub(crate) const HELP_SEPARATOR: &'static str = "\n  help: ";
+
     /// Build an `ImportedDiagnostic` from any `miette::Diagnostic` plus the
     /// source it came from. Pulls the first label off the inner diagnostic
     /// if any, otherwise falls back to a zero-length span at the start.
@@ -437,7 +484,7 @@ impl ImportedDiagnostic {
         if let Some(help) = inner.help() {
             let help_str = help.to_string();
             if !help_str.is_empty() {
-                message.push_str("\n  help: ");
+                message.push_str(Self::HELP_SEPARATOR);
                 message.push_str(&help_str);
             }
         }

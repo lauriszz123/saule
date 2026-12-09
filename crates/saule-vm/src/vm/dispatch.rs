@@ -37,6 +37,8 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use saule_runtime::value::{SauleStr, TableObject, VmFunctionRef};
 use saule_runtime::{RuntimeError, Value};
@@ -423,6 +425,21 @@ impl Vm {
         &mut self,
         entry_depth: usize,
     ) -> Result<(), RuntimeError> {
+        // The flag that stops the program (`Vm::interrupt_flag`), read at
+        // every jump back. Its address, taken once: reaching it through
+        // `self.shared` each time is two more dependent loads per turn of
+        // every loop.
+        //
+        // SAFETY: `shared` holds the `Arc` for as long as this `Vm` holds
+        // `shared`, which is the whole call — the argument at `proto` below.
+        let stop: *const AtomicBool = Arc::as_ptr(&self.shared.interrupt);
+        /// Whether the program has been asked to stop.
+        macro_rules! stopped {
+            () => {
+                // SAFETY: see `stop`.
+                unsafe { (*stop).load(Ordering::Relaxed) }
+            };
+        }
         'reentry: loop {
             // Re-derived once per frame activation, then held in locals
             // across the whole inner loop (§5.3). The clones are what let
@@ -646,6 +663,11 @@ impl Vm {
                         // SAFETY: see above.
                         let next = unsafe { *code.get_unchecked(pc) };
                         if next.raw_op() == Op::JMP as u8 && next.a() == 0 {
+                            // A jump back taken here is a loop's — a
+                            // `repeat … until` ends in one.
+                            if next.sbx() < 0 && stopped!() {
+                                return Err(Vm::interruption(proto.span_at(here)));
+                            }
                             pc = jump(pc + 1, next.sbx());
                         }
                     }};
@@ -897,6 +919,11 @@ impl Vm {
                             self.close_upvalues((base + a - 1) as u32);
                         }
                         let by = ins.sbx();
+                        // Every loop that is not a numeric `for` goes round
+                        // through a jump back, so this is where one stops.
+                        if by < 0 && stopped!() {
+                            return Err(Vm::interruption(proto.span_at(here)));
+                        }
                         pc = jump(pc, by);
                         // A jump back ends a loop, and a loop of nothing
                         // but arithmetic is run on plain numbers from
@@ -909,7 +936,7 @@ impl Vm {
                             && let Some(plan) = proto.plain_loop(here, &chunk)
                             && plan.due()
                             // SAFETY: as at `FORPREP_I`.
-                            && let Some(next) = unsafe { plan.run(regs) }
+                            && let Some(next) = unsafe { plan.run(regs, &*stop) }
                         {
                             pc = next;
                         }
@@ -1081,8 +1108,8 @@ impl Vm {
                                 && plan.worth(super::plain::turns(from, limit, step))
                                 // SAFETY: `regs` is this frame's `R[0]`,
                                 // and the proto is the verified one the
-                                // plan was made from.
-                                && let Some(next) = unsafe { plan.run(regs) }
+                                // plan was made from; `stop` as above.
+                                && let Some(next) = unsafe { plan.run(regs, &*stop) }
                             {
                                 pc = next;
                                 continue;
@@ -1104,6 +1131,11 @@ impl Vm {
                         // forever — the guard `run_numeric_loop_int` has.
                         let (next, overflow) = i.overflowing_add(step);
                         if !overflow && int_in_range(next, limit, step) {
+                            // Finite, but `for i = 1, 1 << 62` may as well
+                            // not be.
+                            if stopped!() {
+                                return Err(Vm::interruption(proto.span_at(here)));
+                            }
                             w!(a, Value::Int(next));
                             w!(a + 3, Value::Int(next));
                             pc = jump(pc, ins.sbx());
@@ -1126,7 +1158,7 @@ impl Vm {
                                 && let Some(plan) = proto.plain_loop(here, &chunk)
                                 && plan.worth(super::plain::turns_float(from, limit, step))
                                 // SAFETY: as there.
-                                && let Some(next) = unsafe { plan.run(regs) }
+                                && let Some(next) = unsafe { plan.run(regs, &*stop) }
                             {
                                 pc = next;
                                 continue;
@@ -1145,6 +1177,9 @@ impl Vm {
                         let (limit, step) = (*limit, *step);
                         let next = i + step;
                         if float_in_range(next, limit, step) {
+                            if stopped!() {
+                                return Err(Vm::interruption(proto.span_at(here)));
+                            }
                             w!(a, Value::Float(next));
                             w!(a + 3, Value::Float(next));
                             pc = jump(pc, ins.sbx());

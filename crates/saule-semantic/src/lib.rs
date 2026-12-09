@@ -179,6 +179,11 @@ pub struct ModuleSeed {
     /// reason the registry is: that map's value type is the `extends` list
     /// and six LSP call sites destructure it.
     pub interface_methods: InterfaceMethodRegistry,
+    /// Type parameters of the generic interfaces the imports bring in, keyed
+    /// by the local name. Without them an imported `interface Box<T>` is
+    /// taken for one that declares none, and `implements Box<integer>` is
+    /// refused.
+    pub interface_type_params: InterfaceTypeParamRegistry,
     pub enums: EnumRegistry,
     /// Signatures of the top-level `fn`s the imports bring in, keyed by the
     /// name they are bound to locally.
@@ -282,7 +287,12 @@ fn analyze_inner(
         &rewritten
     };
 
-    let (mut reg, mut ifaces, mut enums, mut iface_methods, iface_params) = build_registry(module);
+    let (mut reg, mut ifaces, mut enums, mut iface_methods, mut iface_params) =
+        build_registry(module);
+    // This module's own declaration of a name wins, as for the others.
+    for (name, params) in seed.interface_type_params {
+        iface_params.entry(name).or_insert(params);
+    }
     // A type this module declares wins over an imported one of the same
     // name *whatever kind either is*. Each registry already keeps its own
     // entry over the seed's; this is the cross-kind half. Without it a

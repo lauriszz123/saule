@@ -393,6 +393,7 @@ One install brings all of it:
 | Command | What it does |
 |---|---|
 | `saule run` | Check and run a file or a project |
+| `saule repl` | Start an interactive REPL session |
 | `saule check` | Check without running |
 | `saule fmt -w <file>` | Format a file in place |
 | `saule test` | Run the project's tests |

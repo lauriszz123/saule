@@ -206,7 +206,7 @@ impl Coroutine {
                 call_args.push(Value::Coroutine(Rc::clone(&self.yielder)));
                 call_args.extend_from_slice(args);
                 if let Err(e) = vm.enter_invocation(&body, &call_args, span) {
-                    return Ok(self.fail(&mut vm, e));
+                    return self.failed(&mut vm, e);
                 }
                 vm
             }
@@ -242,7 +242,21 @@ impl Coroutine {
                 *self.state.borrow_mut() = State::Suspended(vm);
                 Ok(out)
             }
-            Err(e) => Ok(self.fail(&mut vm, e)),
+            Err(e) => self.failed(&mut vm, e),
+        }
+    }
+
+    /// What `resume` answers when the body failed: `nil`, with the failure
+    /// recorded — except for an interruption, which is recorded the same
+    /// way and raised as well. The program was asked to stop, not this
+    /// coroutine; answering `nil` would let whoever resumed it carry on.
+    fn failed(&self, vm: &mut Vm, e: RuntimeError) -> Result<Vec<Value>, RuntimeError> {
+        match e {
+            RuntimeError::Interrupted { span } => {
+                self.fail(vm, RuntimeError::Interrupted { span: span.clone() });
+                Err(RuntimeError::Interrupted { span })
+            }
+            e => Ok(self.fail(vm, e)),
         }
     }
 
@@ -278,7 +292,7 @@ impl Coroutine {
         // threw a string wants back; anything else reports itself.
         let message = match &e {
             RuntimeError::Thrown { value, .. } => value.clone(),
-            other => other.to_string(),
+            other => other.plain_message(),
         };
         // The failure is handled — by being reported here — so the call
         // stack recorded on its way out must not be shown later as if it

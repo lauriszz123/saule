@@ -21,6 +21,9 @@
 #                   a parent to append `.saule` to. Defaults to ~/.saule.
 #   SAULE_NO_MODIFY_PATH=1
 #                   install the binaries but leave shell rc files alone.
+#   SAULE_RESOLVE_ONLY=1
+#                   print the version this would install and stop, without
+#                   downloading anything. `saule upgrade` uses it.
 
 set -eu
 
@@ -303,6 +306,13 @@ main() {
     tag="$(resolve_tag "$channel")"
     version="${tag#v}"
     saule_home="${SAULE_HOME:-$HOME/.saule}"
+
+    # `saule upgrade` asks which version this would install before deciding
+    # whether to install it, so the one copy of the channel rules is this one.
+    if [ "${SAULE_RESOLVE_ONLY:-}" = "1" ]; then
+        printf '%s\n' "$version"
+        return 0
+    fi
 
     archive="saule-$version-$triple.tar.gz"
     base="$WEB/releases/download/$tag"
