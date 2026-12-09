@@ -863,3 +863,47 @@ fn a_callbacks_failure_in_another_module_keeps_its_message() {
         assert!(!line.contains("runtime error in"), "{out}");
     }
 }
+
+#[test]
+fn self_super_calls_a_method_of_a_parent_from_another_module() {
+    // The parent's method is compiled into the module that declares it, so
+    // the call has to name that module's proto, not the importer's.
+    let dir = project(
+        "super_method_across_modules",
+        &[
+            (
+                "animals.sau",
+                "export class Animal\n\
+                 \x20 fn sound() -> string\n\
+                 \x20   return \"...\"\n\
+                 \x20 end\n\
+                 end\n\
+                 export class Dog extends Animal\n\
+                 \x20 fn sound() -> string\n\
+                 \x20   return \"woof \" .. self.super.sound()\n\
+                 \x20 end\n\
+                 end\n",
+            ),
+            (
+                "main.sau",
+                "from animals import Animal, Dog\n\
+                 class Puppy extends Dog\n\
+                 \x20 fn sound() -> string\n\
+                 \x20   return \"yip \" .. self.super.sound()\n\
+                 \x20 end\n\
+                 end\n\
+                 class Cat extends Animal\n\
+                 \x20 fn sound() -> string\n\
+                 \x20   return \"meow \" .. self.super.sound()\n\
+                 \x20 end\n\
+                 end\n\
+                 println(Puppy().sound())\n\
+                 println(Cat().sound())\n",
+            ),
+        ],
+    );
+    assert_eq!(
+        run_capturing(compile(&dir.join("main.sau"))).trim(),
+        "yip woof ...\nmeow ..."
+    );
+}

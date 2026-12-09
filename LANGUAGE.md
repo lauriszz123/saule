@@ -4333,7 +4333,7 @@ of every construct, see the [Grammar](#grammar).
 | `fn`                       | Declare a function or method                                             |
 | `extends`                  | Inherit from a class                                                     |
 | `implements`               | Fulfill one or more interfaces                                           |
-| `super`                    | Call the parent's `init`                                                 |
+| `super`                    | Call the parent's `init`, or a parent's method as `self.super.name(...)` |
 | `self`                     | Reference the current instance                                           |
 | `static`                   | Declare a class-level member                                             |
 | `local`                    | Declare a private member or variable                                     |

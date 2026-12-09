@@ -1,0 +1,12 @@
+-- `self.super` only calls a parent's method; a parent's field is `self.n`.
+class Parent
+	n: integer = 1
+end
+
+class Child extends Parent
+	fn get() -> integer
+		return self.super.n
+	end
+end
+
+println(Child().get())

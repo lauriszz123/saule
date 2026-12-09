@@ -24,19 +24,19 @@ max_width: 100
 
 Recognised keys:
 
-| Key | Purpose |
-|---|---|
-| `name` | Project name; also the import prefix exposed to dependents |
-| `version` | Free-form version string (semver recommended) |
-| `entry` | Path to the entry `.sau` file, relative to the project root (apps only) |
-| `kind` | `"app"` (default) or `"library"` — a library has no entry point and is imported rather than run |
-| `src_dirs` | List of directories to search when resolving imports |
-| `dependencies` | Packages (`owner@repo`, pinned with `:version`) and paths to other Saule projects (each must itself contain a `saule.config`); `~/` expands to the home directory. Managed with `saule install` / `update` / `remove` — see [Packages](/saule/language/project-configuration/#packages) |
-| `min_saule_version` | Refuses to run if the toolchain reports a lower version |
-| `bundle` | Files and directories `saule build` packs into the executable, relative to the project root (default `["assets"]`, when it exists) — see [Building an executable](/saule/language/project-configuration/#building-an-executable) |
-| `indent_style` | Formatting: `"tab"` or `"space"` (default `"space"`) |
-| `indent_width` | Formatting: columns per indent level, 1–16 (default `2`) |
-| `max_width` | Formatting: the column lines are broken to fit, 40–400 (default `100`) |
+| Key                 | Purpose                                                                                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`              | Project name; also the import prefix exposed to dependents                                                                                                                                                                                        |
+| `version`           | Free-form version string (semver recommended)                                                                                                                                                                                                     |
+| `entry`             | Path to the entry `.sau` file, relative to the project root (apps only)                                                                                                                                                                           |
+| `kind`              | `"app"` (default) or `"library"` — a library has no entry point and is imported rather than run                                                                                                                                                   |
+| `src_dirs`          | List of directories to search when resolving imports                                                                                                                                                                                              |
+| `dependencies`      | Packages (`owner@repo`, pinned with `:version`) and paths to other Saule projects (each must itself contain a `saule.config`); `~/` expands to the home directory. Managed with `saule install` / `update` / `remove` — see [Packages](/saule/language/project-configuration/#packages) |
+| `min_saule_version` | Refuses to run if the toolchain reports a lower version                                                                                                                                                                                           |
+| `bundle`            | Files and directories `saule build` packs into the executable, relative to the project root (default `["assets"]`, when it exists) — see [Building an executable](/saule/language/project-configuration/#building-an-executable)                                                        |
+| `indent_style`      | Formatting: `"tab"` or `"space"` (default `"space"`)                                                                                                                                                                                              |
+| `indent_width`      | Formatting: columns per indent level, 1–16 (default `2`)                                                                                                                                                                                          |
+| `max_width`         | Formatting: the column lines are broken to fit, 40–400 (default `100`)                                                                                                                                                                            |
 
 Unknown keys are ignored.
 
@@ -51,7 +51,7 @@ dependencies: ["lauriszz123@saule-uikit:main", "../shared-lib"]
 A **package** is `owner@repo`, optionally pinned with `:version`, and is
 fetched from GitHub into `SAULE_HOME` where every project on the machine
 shares one copy. A **path** is anything else — absolute, `~`-prefixed, or
-relative to the project root — and is used *where it lies*, so nothing is
+relative to the project root — and is used _where it lies_, so nothing is
 copied and edits to it take effect immediately.
 
 ```sh
@@ -206,7 +206,7 @@ Top-level statements in the entry file still execute first (handy for one-off se
 
 **Single-file mode** — `saule run path/to/file.sau`, naming a file rather than a directory. The file is executed top-to-bottom like a Lua script; no `class Main` is required, and any surrounding `saule.config` is ignored. If the script happens to define a `Main` with a `static fn main()`, it is invoked as a convenience after the top-level body finishes.
 
-Whether the target is a directory is the *only* thing that picks between the two modes. Arguments for the program itself go after `--`, where the CLI passes them through untouched to `Os.args()`:
+Whether the target is a directory is the _only_ thing that picks between the two modes. Arguments for the program itself go after `--`, where the CLI passes them through untouched to `Os.args()`:
 
 ```sh
 saule run -- input.bf          # project in the cwd, Os.args() = ["input.bf"]

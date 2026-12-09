@@ -1,0 +1,15 @@
+-- A parent's static method is not reached through `self.super`; it is
+-- called through its class, `Parent.make()`.
+class Parent
+	static fn make() -> string
+		return "made"
+	end
+end
+
+class Child extends Parent
+	fn get() -> string
+		return self.super.make()
+	end
+end
+
+println(Child().get())

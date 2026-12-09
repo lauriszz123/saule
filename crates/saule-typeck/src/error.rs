@@ -567,12 +567,20 @@ pub enum TypeCheckError {
     },
 
     #[error("`self.super` must be used to call a parent method from an instance method")]
+    #[diagnostic(help(
+        "inside a method that is not `static`, write `self.super.name(...)` to run the parent's \
+         `name`; a field is read as `self.field`"
+    ))]
     InvalidSuperReceiver {
         #[label("invalid parent method receiver")]
         span: miette::SourceSpan,
     },
 
     #[error("no parent instance method `{member}`")]
+    #[diagnostic(help(
+        "`self.super` reaches only the instance methods a parent class declares; a method this \
+         class adds is called as `self.{member}(...)`, and a static one through its class"
+    ))]
     UnknownSuperMethod {
         member: String,
         #[label("no ancestor declares this instance method")]

@@ -2385,6 +2385,57 @@ end
     }
 
     #[test]
+    fn self_super_reaches_a_parent_declared_in_an_earlier_turn() {
+        let mut repl = session();
+        repl.eval("class A\n    fn describe() -> string\n        return \"A\"\n    end\nend")
+            .unwrap();
+        repl.eval(
+            "class B extends A\n    fn describe() -> string\n        \
+             return \"B+\" .. self.super.describe()\n    end\nend",
+        )
+        .unwrap();
+        assert_eq!(
+            shown(&mut repl, "B().describe()").as_deref(),
+            Some("\"B+A\"")
+        );
+        repl.eval(
+            "class C extends B\n    fn describe() -> string\n        \
+             return \"C+\" .. self.super.describe()\n    end\nend",
+        )
+        .unwrap();
+        assert_eq!(
+            shown(&mut repl, "C().describe()").as_deref(),
+            Some("\"C+B+A\"")
+        );
+        // A redeclared parent serves the classes declared after it; the
+        // ones before keep the parent they were declared against.
+        repl.eval("class A\n    fn describe() -> string\n        return \"A2\"\n    end\nend")
+            .unwrap();
+        repl.eval(
+            "class D extends A\n    fn describe() -> string\n        \
+             return \"D+\" .. self.super.describe()\n    end\nend",
+        )
+        .unwrap();
+        assert_eq!(
+            shown(&mut repl, "D().describe()").as_deref(),
+            Some("\"D+A2\"")
+        );
+        assert_eq!(
+            shown(&mut repl, "B().describe()").as_deref(),
+            Some("\"B+A\"")
+        );
+        // And a call `self.super` cannot make is refused in its turn alone.
+        assert!(
+            repl.eval(
+                "class E extends A\n    fn other() -> string\n        \
+                 return self.super.missing()\n    end\nend"
+            )
+            .is_err()
+        );
+        assert_eq!(shown(&mut repl, "1 + 1").as_deref(), Some("2"));
+    }
+
+    #[test]
     fn a_runtime_error_rolls_back_names_but_not_effects() {
         let mut repl = session();
         repl.eval("local t: table<integer> = {}").unwrap();

@@ -29,6 +29,10 @@ const NOT_TURN_BY_TURN: &[(&str, &str)] = &[
         "an alias refers to one declared on a later line",
     ),
     (
+        "classes/super_method_later_parent.sau",
+        "a class extends one declared on a later line",
+    ),
+    (
         "generics/generic_bounds.sau",
         "a method calls a function declared on a later line",
     ),

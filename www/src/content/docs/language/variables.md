@@ -192,7 +192,7 @@ receiver runs a single time — `queue[next()] += 1` calls `next()` once, not
 twice.
 
 Typing follows `target = target op value` exactly: the operator's own operand
-rules apply, and the *result* has to fit the target's declared type. Both of
+rules apply, and the _result_ has to fit the target's declared type. Both of
 these are compile errors:
 
 ```saule

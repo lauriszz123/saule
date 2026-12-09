@@ -30,6 +30,11 @@ history.
   the program is: a loop, a recursion, a callback, a coroutine. No `catch`
   can take it. Pressed again while the program waits on the operating
   system, in `Os.sleep` or a read, it ends the REPL.
+- **`self.super.name(...)` calls the parent's `name`** from an overriding
+  method, so an override can extend the method it replaces. It runs the
+  nearest ancestor's implementation on the same instance, through any
+  number of levels and across modules. `saule check` accepted the call
+  before, and the compiler then refused it.
 
 ### Fixed
 
