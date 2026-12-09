@@ -16,6 +16,7 @@ pub(super) fn run(module: &Module, source: &str, symbol: &Symbol) -> Vec<Hit> {
         symbol,
         enclosing_class: None,
         locals: Vec::new(),
+        module_locals: super::module_scope::module_bindings(module, source),
         out: Vec::new(),
     };
     cx.visit_module(module);
@@ -27,6 +28,9 @@ struct CollectCx<'a> {
     symbol: &'a Symbol,
     enclosing_class: Option<String>,
     locals: Vec<LocalBind>,
+    /// The module's own variables, which a function body reaches though
+    /// its scope starts empty.
+    module_locals: Vec<LocalBind>,
     out: Vec<Hit>,
 }
 

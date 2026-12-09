@@ -7,6 +7,7 @@
 mod decls;
 mod exprs;
 mod infer;
+mod module_scope;
 mod scope;
 
 use std::collections::HashMap;
@@ -49,10 +50,12 @@ pub(super) fn run(
         best: None,
         imports,
         locals: Vec::new(),
+        module_locals: Vec::new(),
         enum_variant_fields: collect_enum_variant_fields(module),
         module_fns: collect_module_fns(module),
         namespaces: collect_namespaces(module),
     };
+    cx.collect_module_locals(module);
     cx.visit_module(module);
     cx.best.map(|h| (h.md, h.span))
 }
@@ -104,6 +107,9 @@ struct Cx<'a> {
     best: Option<Hit>,
     imports: &'a ImportContext,
     locals: Vec<LocalVar>,
+    /// The module's top-level variables, which function bodies reach
+    /// though their own stack starts empty.
+    module_locals: Vec<LocalVar>,
     /// Tuple-variant payload field types, keyed by `(enum, variant)`.
     /// Populated once at the start of [`hover_at_with`] so pattern
     /// bindings inside `match` arms can be typed without re-walking

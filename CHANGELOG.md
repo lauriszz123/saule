@@ -47,6 +47,16 @@ history.
 
 ### Fixed
 
+- **The editor follows a top-level variable into the functions that read
+  it.** Go to definition, find references, highlights and hover lost a
+  module's `local`s and `const`s inside every function body, and completion
+  left out the ones declared further down the file. A bare `count` in a
+  method of the class that declares `static count` now navigates to that
+  field, and the names on a `from … import` line go to their declarations
+  and appear in their references.
+- **Completion offers what an import brings in:** an imported function or
+  variable by its bare name, the `ns` of `import path as ns`, and a module's
+  exported variables after `ns.` and in `from path import`.
 - **An interface with type parameters can be imported.** `implements
   Box<integer>` refused an imported `Box<T>` as an interface declaring no
   type parameters.

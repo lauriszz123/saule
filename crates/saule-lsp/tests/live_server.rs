@@ -1371,3 +1371,15 @@ fn the_editor_knows_the_built_in_error_classes() {
 // `const` through the real server: diagnostics, hover, completion, formatting.
 #[path = "live_server/constants.rs"]
 mod constants;
+
+// Navigation from every occurrence of every kind of name.
+#[path = "live_server/navigation.rs"]
+mod navigation;
+
+// Every request at every position, and while the file is half typed.
+#[path = "live_server/robustness.rs"]
+mod robustness;
+
+// What completion offers on each kind of receiver and in each scope.
+#[path = "live_server/suggestions.rs"]
+mod suggestions;

@@ -1,6 +1,8 @@
 //! Whole-namespace listings: every class, interface, type or value
 //! name a bare identifier position could mean.
 
+mod module_values;
+
 use super::*;
 use crate::server::sighelp::render_type;
 use lsp_types::{CompletionItem, CompletionItemKind};
@@ -434,27 +436,8 @@ pub(crate) fn value_items(found: &Found, module: &Module, stmt_start: bool) -> V
         }
     }
 
-    // Module-level functions declared in this file.
-    for stmt in &module.stmts {
-        if let Stmt::Decl(d) = &stmt.value
-            && let Decl::Function {
-                name,
-                params,
-                return_ty,
-                ..
-            } = &d.value
-            && name != SENTINEL
-        {
-            items.push(sorted(
-                item(
-                    name.clone(),
-                    CompletionItemKind::FUNCTION,
-                    Some(render_fn_sig(name, params, return_ty.as_ref())),
-                ),
-                &slot.rank_ty(return_ty.as_ref(), "2"),
-            ));
-        }
-    }
+    // This file's functions, and what its imports bring in.
+    items.extend(module_values::module_value_items(module, &slot, &seen));
 
     // Classes and enums in scope (this file plus imports, courtesy of the
     // seeded registries). A class name doubles as its constructor.

@@ -9,6 +9,8 @@ use saule_ast::{
 
 use super::*;
 
+mod module_vars;
+
 /// A binding visible at the caret.
 pub(crate) struct Visible {
     pub(crate) name: String,
@@ -168,6 +170,8 @@ pub(crate) struct Walk {
     returns: Option<Type>,
     /// The module each `import path as name` so far refers to, by name.
     namespaces: std::collections::HashMap<String, String>,
+    /// Every top-level variable, for the function bodies declared above it.
+    module_vars: Vec<module_vars::ModuleVar>,
 }
 
 impl Walk {
@@ -214,6 +218,7 @@ impl Walk {
             count_operand: false,
             returns: None,
             namespaces: Default::default(),
+            module_vars: module_vars::module_vars(module),
         };
         w.block(&module.stmts);
         w.found
@@ -483,6 +488,7 @@ impl Walk {
                 self.params(params);
                 self.ty(return_ty.as_ref());
                 let mark = self.scope.len();
+                self.bind_later_module_vars();
                 for p in params {
                     self.bind(&p.name, Some(p.ty.clone()), "parameter");
                 }
@@ -542,6 +548,7 @@ impl Walk {
                             self.params(&method.params);
                             self.ty(method.return_ty.as_ref());
                             let mark = self.scope.len();
+                            self.bind_later_module_vars();
                             for p in &method.params {
                                 self.bind(&p.name, Some(p.ty.clone()), "parameter");
                             }
