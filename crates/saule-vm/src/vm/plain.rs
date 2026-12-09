@@ -16,9 +16,8 @@
 //! ([`Plan::run`]), and what it wrote is copied back as values when it
 //! leaves. The body is decoded once, when the plan is made.
 //!
-//! This is also the way out `PERF_TASKS.md` names for the main loop, whose
-//! arms cannot be made cheaper from inside it: a hot loop that is not that
-//! function.
+//! This is also the way out for the main loop, whose arms cannot be made
+//! cheaper from inside it: a hot loop that is not that function.
 //!
 //! ## Which loops
 //!

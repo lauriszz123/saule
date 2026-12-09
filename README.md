@@ -181,7 +181,8 @@ string functions), up to about a third slower on others (coroutines, some
 of the larger programs). There is no JIT.
 
 What is planned, and what is known to be missing, is in the
-[roadmap](./ROADMAP.md).
+[issues](https://github.com/lauriszz123/saule/issues), and the road to 1.0
+is [discussion #104](https://github.com/lauriszz123/saule/discussions/104).
 
 ## Contributing
 

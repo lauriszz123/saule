@@ -52,3 +52,13 @@ www/src/lib/saule_wasm/
 
 # macOS Finder metadata
 .DS_Store
+
+# Private planning notes, kept on the maintainer's machine. What is left to do
+# is tracked in issues and discussions instead.
+/ROADMAP.md
+/docs/internal/CIRCLECI.md
+/docs/internal/PERF_TASKS.md
+/docs/internal/PRODUCTION.md
+/docs/internal/RELEASE_PLAN.md
+/docs/internal/VM_TASKS.md
+/docs/internal/plan.md

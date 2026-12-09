@@ -86,4 +86,4 @@ span" is — and with nothing recorded, the person changing it is the only thing
 A fixture whose message is the generic `cannot determine the type of this
 expression` is a signal, not a pass — it usually means the precise check the
 fixture is named for does not exist yet. `match_variant_arity_mismatch.sau`
-is the current example, and it is recorded as a gap in `docs/internal/VM_TASKS.md`.
+was one, until the precise check landed.

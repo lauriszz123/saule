@@ -6,12 +6,14 @@
 > `crates/saule-runtime`. This document is kept as the design record: its
 > references to the tree-walker, to falling back, and to `saule-interpreter`
 > describe how the VM was built, not how Saule is structured now (§22 in
-> particular). **`VM_TASKS.md` is the live checklist.**
+> particular). The VM work still open is in issues #97 (bytecode cache), #98
+> (performance) and #99 (tests and cleanups).
 > **Audience:** anyone working on `crates/saule-vm`, `crates/saule-runtime`,
 > `crates/saule-typeck`, or `crates/saule-semantic`.
-> **Companion documents:** `PRODUCTION.md` §"How fast is it?" and Appendix A for
-> the measurements this design is arguing against; `README.md` for language
-> semantics the VM must preserve exactly.
+> **Companion documents:** the task list and the production assessment this
+> document cites (`VM_TASKS.md`, `PRODUCTION.md`) are no longer in the
+> repository; their citations are kept as the record. `LANGUAGE.md` holds the
+> language semantics the VM must preserve exactly.
 
 ---
 

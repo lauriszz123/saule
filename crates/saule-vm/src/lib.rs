@@ -1,7 +1,7 @@
 //! Saule's register-based bytecode compiler and virtual machine.
 //!
-//! The full design is `VM_DESIGN.md` at the repository root; the phased task
-//! list is `VM_TASKS.md`. This crate is how Saule programs run.
+//! The full design is `docs/internal/VM_DESIGN.md`. This crate is how Saule
+//! programs run.
 //!
 //! ```text
 //!   saule-parser ─► saule-semantic ─► saule-typeck ─► saule-vm (compile → execute)

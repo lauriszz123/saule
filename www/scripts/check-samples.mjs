@@ -130,8 +130,7 @@ const divergences = [];
  *
  * `SAULE_ENGINE` rather than a flag, because that is the spelling that also
  * restores the fallback note - which is what makes the fallback count below
- * possible (`docs/internal/VM_TASKS.md`, Phase 4's "the fallback note is printed only when
- * the VM was asked for").
+ * possible (the fallback note is printed only when the VM was asked for).
  */
 function runUnder(engine, path) {
 	try {
