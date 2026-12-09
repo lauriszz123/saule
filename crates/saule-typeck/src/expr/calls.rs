@@ -2,7 +2,7 @@
 //! functions, methods and enum variants, plus the member-access
 //! diagnostics (nullable receiver, private access, unknown member).
 
-use saule_ast::{CallArg, Expr, Param, Spanned, Type, TypeArgs};
+use saule_ast::{CallArg, Expr, Spanned, Type, TypeArgs};
 
 use crate::TypeCheckError;
 use crate::funcs;
@@ -598,17 +598,9 @@ pub(crate) fn check_user_method_args(
     errors: &mut Vec<TypeCheckError>,
     call_span: std::ops::Range<usize>,
 ) {
-    // An explicit `self` is bound by the receiver, never by an argument:
-    // `fn getName(self)` is called as `p.getName()`. The interpreter and the
-    // override check in `stmt::decls` skip it for the same reason, so it is
-    // not a slot here either — counting it made every such call one argument
-    // short.
-    let params: &[Param] = match sig.params.first() {
-        Some(first) if first.name == "self" => &sig.params[1..],
-        _ => &sig.params,
-    };
     // Required: leading non-variadic, non-defaulted, non-nullable params.
-    let required: usize = params
+    let required: usize = sig
+        .params
         .iter()
         .take_while(|p| !p.variadic && p.default.is_none() && !is_nullable(&p.ty))
         .count();
@@ -616,12 +608,12 @@ pub(crate) fn check_user_method_args(
         .iter()
         .filter(|a| matches!(a, CallArg::Positional(_)))
         .collect();
-    let has_variadic = params.last().is_some_and(|p| p.variadic);
+    let has_variadic = sig.params.last().is_some_and(|p| p.variadic);
     // A required slot counts as filled either by its position or by a named
     // argument carrying its name — `Box(w: 5, h: 6)` fills both of
     // `fn init(w, h = 2)` even though it passes nothing positionally. A
     // trailing block fills the callback slot nothing else claimed.
-    let param_slots = saule_ast::param_slots(params);
+    let param_slots = saule_ast::param_slots(&sig.params);
     let slots = saule_ast::resolve_arg_slots(args, &param_slots);
     let filled: usize = (0..required).filter(|i| slots.contains(&Some(*i))).count();
     if filled < required {
@@ -633,10 +625,10 @@ pub(crate) fn check_user_method_args(
         });
         return;
     }
-    if !has_variadic && positional.len() > params.len() {
+    if !has_variadic && positional.len() > sig.params.len() {
         errors.push(TypeCheckError::NativeArity {
             callee: callee_display.to_string(),
-            expected: params.len(),
+            expected: sig.params.len(),
             found: positional.len(),
             span: to_source_span(call_span.clone()),
         });
@@ -647,7 +639,7 @@ pub(crate) fn check_user_method_args(
     // a footgun (`obj.add(x, dueDate: y)` against `fn add(x)` looked OK).
     for arg in args {
         if let CallArg::Named { name, value } = arg
-            && !params.iter().any(|p| &p.name == name)
+            && !sig.params.iter().any(|p| &p.name == name)
         {
             errors.push(TypeCheckError::UnknownNamedArg {
                 callee: callee_display.to_string(),
@@ -675,13 +667,13 @@ pub(crate) fn check_user_method_args(
             value: value_expr, ..
         }) = arg;
         let (p, i) = match slot {
-            Some(slot) => (&params[*slot], *slot),
+            Some(slot) => (&sig.params[*slot], *slot),
             // Past the declared parameters: a variadic tail swallows it,
             // otherwise the arity check above already reported it. An unknown
             // named argument lands here too and was reported above.
             None if has_variadic && matches!(arg, CallArg::Positional(_)) => {
-                let last = params.len() - 1;
-                (&params[last], last)
+                let last = sig.params.len() - 1;
+                (&sig.params[last], last)
             }
             None => continue,
         };
