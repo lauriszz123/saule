@@ -1852,6 +1852,19 @@ end
 println(Table.remove(queue) == nil)         -- true, nothing left
 ```
 
+#### `Table.removeKey<K, V>(t: table<K, V>, key: K) -> V?`
+
+Removes an entry from the map part of `t` and returns its previous value.
+If the key is absent, the function returns `nil` without changing the table.
+If the key exists with a `nil` value, it still removes the key and returns
+`nil`. Array positions are left untouched; use `Table.remove` for those.
+
+```saule
+local names: table<string, string> = {name: "Arthur"}
+println(Table.removeKey(names, "name") ?? "missing")  -- Arthur
+println(#Table.keys(names))                          -- 0
+```
+
 #### `Table.sort<V>(t: table<V>, cmp: fn(V, V) -> boolean) -> nil`
 
 Sorts the array part in place. `cmp(a, b)` answers `true` when `a` must come

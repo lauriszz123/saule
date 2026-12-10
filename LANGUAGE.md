@@ -1297,11 +1297,19 @@ visits the key, though, and hands out the `nil` as `v`. On a table that will
 have entries cleared, declare the elements nullable (`table<string,
 integer?>`) so the loop's `v` says what it may be.
 
-There is no function that drops a single map key. `Table.remove(t, i)` takes
-an **integer position** in the array part and shifts the elements after it
-down, which is a different operation; `Table.clear(t)` empties the whole
-table. To build a map without a key, leave it out rather than setting it and
-removing it.
+Use [`Table.removeKey(t, key)`](./DOCS.md#table)
+when you want to remove the **key itself**, even if its value is already `nil`.
+The function returns the previous value, or `nil` if the key was absent.
+Continuing the example:
+
+```luau
+Table.removeKey(user, "draft")
+print(#Table.keys(user))             -- 1: the key is gone
+```
+
+Unlike `Table.remove(t, i)`, which removes an array element by position and
+shifts later elements down, `Table.removeKey` leaves the array part alone.
+`Table.clear(t)` empties both parts.
 
 ### Iterating
 

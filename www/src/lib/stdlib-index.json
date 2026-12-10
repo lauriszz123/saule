@@ -80,7 +80,7 @@
 			"signature": "error(msg: string, level: integer?) -> nil",
 			"params": "msg: string, level: integer?",
 			"returns": "nil",
-			"detail": "Raises `msg` as a runtime error, ending the program. The message is shown exactly as written, followed by the stack trace. Present for familiarity with Lua.",
+			"detail": "Raises `msg` as a runtime error. Uncaught, it ends the program: the message is shown exactly as written, followed by the stack trace. Present for familiarity with Lua.",
 			"section": "Failing",
 			"href": "/stdlib/prelude-always-in-scope/#error"
 		},
@@ -901,6 +901,18 @@
 			"href": "/stdlib/table/#table-remove"
 		},
 		{
+			"label": "Table.removeKey",
+			"owner": "Table",
+			"name": "removeKey",
+			"method": false,
+			"signature": "Table.removeKey<K, V>(t: table<K, V>, key: K) -> V?",
+			"params": "t: table<K, V>, key: K",
+			"returns": "V?",
+			"detail": "Removes an entry from the map part of `t` and returns its previous value. If the key is absent, the function returns `nil` without changing the table. If the key exists with a `nil` value, it still removes the key and returns `nil`. Array positions are left untouched; use `Table.remove` for those.",
+			"section": "Changing a table",
+			"href": "/stdlib/table/#table-removekey"
+		},
+		{
 			"label": "Table.sort",
 			"owner": "Table",
 			"name": "sort",
@@ -1340,7 +1352,7 @@
 			"signature": "gen.error() -> string?",
 			"params": "",
 			"returns": "string?",
-			"detail": "Why the coroutine failed, or `nil` if it has not. For an uncaught `throw` it is the thrown value; for any other failure, the runtime error's message.",
+			"detail": "Why the coroutine failed, or `nil` if it has not. For an uncaught `throw` it is the error as it prints, its class and its message; for any other failure, the runtime error's message.",
 			"section": "Coroutine methods",
 			"href": "/stdlib/prelude-always-in-scope/#gen-error"
 		},
