@@ -995,11 +995,17 @@ impl Vm {
                             pc += 1;
                         }
                     }
+                    // `c == "{"`: what a scanner asks of every character,
+                    // several times over. Not equal is the answer nearly
+                    // every time, and then the jump to the next test is
+                    // taken here, as `TEST`'s is.
                     Op::JEQK => {
-                        let eq = (*self.reg(base + a)) == chunk.constants[ins.c() as usize];
-                        if eq {
+                        if *r!(a) == chunk.constants[ins.c() as usize] {
                             pc += 1;
+                        } else {
+                            or_jump!();
                         }
+                        continue;
                     }
                     Op::TEST => {
                         if r!(a).is_truthy() != (ins.c() != 0) {
@@ -1493,6 +1499,17 @@ impl Vm {
                                             w!(a, Value::Float(f));
                                             continue;
                                         }
+                                        // A string, the same way: `words[i]!`
+                                        // is how a list of them is walked,
+                                        // and `clone` below sends it out of
+                                        // line to `retain` to find out
+                                        // again that it is one.
+                                        Value::Str(s) => {
+                                            let s = s.clone();
+                                            drop(t);
+                                            w!(a, Value::Str(s));
+                                            continue;
+                                        }
                                         other => other.clone(),
                                     },
                                     None => t.get(key),
@@ -1608,14 +1625,28 @@ impl Vm {
                         };
                         *self.reg_mut(base + a) = v;
                     }
+                    // `x!`. Tested where it is and copied by its kind: an
+                    // integer as an integer, which is what a `!` on the
+                    // answer of a search or a read of a byte holds. It
+                    // was cloned first and tested after, through two
+                    // bounds checks, and then left by the long way round.
                     Op::UNWRAPNIL => {
-                        let v = (*self.reg(base + ins.b() as usize)).clone();
-                        if matches!(v, Value::Nil) {
-                            return Err(RuntimeError::ForceUnwrapNil {
-                                span: proto.span_at(here),
-                            });
+                        match r!(ins.b() as usize) {
+                            Value::Nil => {
+                                return Err(RuntimeError::ForceUnwrapNil {
+                                    span: proto.span_at(here),
+                                });
+                            }
+                            Value::Int(n) => {
+                                let n = *n;
+                                w!(a, Value::Int(n));
+                            }
+                            v => {
+                                let v = v.clone();
+                                w!(a, v);
+                            }
                         }
-                        *self.reg_mut(base + a) = v;
+                        continue;
                     }
                     // `x as T`. The test is the tree-walker's own — deep for
                     // `table<T>`, subclass-aware for classes — because it
@@ -1730,7 +1761,7 @@ impl Vm {
                         // The callee is read **out of the constant pool in
                         // place**. It used to be cloned first, and a `Value`
                         // clone of a heap variant is a call to an
-                        // `#[inline(never)]` `clone_heap` plus a matching
+                        // `#[inline(never)]` `retain` plus a matching
                         // out-of-line drop at the end of the statement — two
                         // function calls per native call, to borrow a
                         // `Rc<NativeFn>` the chunk owns for its whole life

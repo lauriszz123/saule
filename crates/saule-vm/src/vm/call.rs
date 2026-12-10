@@ -393,7 +393,7 @@ impl Vm {
         // The bytecode case reads the register **in place** and clones only
         // the handle. It used to `Value::clone` the whole register first, and
         // `Value`'s clone sends every heap variant to an `#[inline(never)]`
-        // `clone_heap` — so a dynamic call paid an out-of-line function call
+        // `retain` — so a dynamic call paid an out-of-line function call
         // to bump one refcount, on the one path where the tag is already
         // known to be `VmFunction`. The native arm still clones, and has to:
         // `call_native` takes `&Value` and `&mut self`, so it cannot borrow
@@ -931,7 +931,18 @@ impl Vm {
         };
         self.ensure_stack(dst + wanted);
         if wanted > 0 {
-            self.stack[dst] = v;
+            // A number or a string by its parts, as `store_owned` below
+            // does it and for its reason: `v` has just been put together
+            // by the native, a tag and a payload, and moved whole it is
+            // read back in one load that waits on both
+            // (`Value::clone_parts`). A string is what `String.sub`
+            // answers with, once per character of a scan.
+            match v {
+                Value::Int(n) => self.set_reg(dst, Value::Int(n)),
+                Value::Float(f) => self.set_reg(dst, Value::Float(f)),
+                Value::Str(s) => self.set_reg(dst, Value::Str(s)),
+                v => self.set_reg(dst, v),
+            }
             for i in 1..wanted {
                 self.stack[dst + i] = Value::Nil;
             }

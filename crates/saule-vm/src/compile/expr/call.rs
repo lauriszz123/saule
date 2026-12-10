@@ -557,6 +557,50 @@ impl Compiler<'_> {
                 .or_else(|| cls.lookup_static_method(name).map(|m| m.to_value()))
             && matches!(v, Value::Native(_) | Value::NativeClosure(_))
         {
+            // `Table.insert(t, v)` as a statement is the push and nothing
+            // else, so it is `APPEND` — an opcode that has been in the
+            // instruction set, with an arm in the main loop, since Phase 1,
+            // and that nothing emitted. The call it replaces set up a
+            // window, went through `call_native`, and got back a `Vec` of
+            // one `nil` that was allocated to be thrown away: over a third
+            // of the time `wordfreq` spends building its text.
+            //
+            // The arm does what `tbl_insert` does with two arguments, to
+            // the letter: `array.push` on the borrowed table. Three things
+            // keep the rest the same:
+            //
+            // * **Two arguments.** The third is a position, which is an
+            //   insert and not a push.
+            // * **No result wanted.** As a value the call is `nil`, and
+            //   that shape is left to the call.
+            // * **A proved, non-nullable table.** With anything else the
+            //   call's own "argument 1 must be a table" is the error the
+            //   program is owed, so the call is what reports it.
+            if want == Want::Fixed(0)
+                && args.len() == 2
+                && matches!(&v, Value::NativeClosure(f) if f.name == "Table.insert")
+                && matches!(
+                    self.types.get(&args[0].id),
+                    Some(saule_ast::Type::Table { .. })
+                )
+            {
+                // Both read where they are when nothing can run between
+                // the two reads and the push; otherwise the table goes to
+                // a temporary first, which is the order a call evaluates
+                // its arguments in.
+                let in_place = self.operand_is_pure(args[0]) && self.operand_is_pure(args[1]);
+                let m = self.mark();
+                let table = self.operand_to_reg(args[0], in_place)?;
+                let value = self.operand_to_reg(args[1], in_place)?;
+                let (a, b) = (self.reg8(table, span)?, self.reg8(value, span)?);
+                self.emit(Instruction::abc(Op::APPEND, a, b, 0), span);
+                self.free_to(m);
+                return Ok(Results {
+                    base: dst,
+                    count: Some(0),
+                    terminated: false,
+                });
+            }
             let k = self.constant(v, span)?;
             let m = self.mark();
             let base = self.alloc_n((args.len() as u16 + 1).max(want.slots()), span)?;

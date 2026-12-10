@@ -32,8 +32,16 @@ use crate::fxhash::FxHasher;
 struct StrBox {
     /// The cached hash, or `UNHASHED` if it has not been asked for yet.
     hash: Cell<u32>,
+    /// Whether every byte is ASCII: `UNASKED`, `ASCII` or `NOT_ASCII`. In
+    /// the padding after `hash`, so the box is no bigger for it.
+    ascii: Cell<u8>,
     s: String,
 }
+
+/// [`StrBox::ascii`] before anything has asked, and its two answers.
+const UNASKED: u8 = 0;
+const ASCII: u8 = 1;
+const NOT_ASCII: u8 = 2;
 
 /// The "not computed yet" marker.
 ///
@@ -50,12 +58,46 @@ impl SauleStr {
     pub fn new(s: String) -> SauleStr {
         SauleStr(Rc::new(StrBox {
             hash: Cell::new(UNHASHED),
+            ascii: Cell::new(UNASKED),
             s,
         }))
     }
 
+    /// Whether every byte of this string is ASCII, looked at on the first
+    /// call only.
+    ///
+    /// A position in a string is a character, and in an ASCII string the
+    /// character is the byte: that is what lets `String.sub(s, i, i)` be
+    /// an index and not a walk. The answer never changes, so it is kept
+    /// with the string, where the call that wants it is already reading.
+    /// It used to be kept beside the last long string asked about, in a
+    /// thread-local, which every character of a scan went to and compared
+    /// a pointer against.
+    #[inline]
+    pub fn ascii(&self) -> bool {
+        match self.0.ascii.get() {
+            ASCII => true,
+            NOT_ASCII => false,
+            _ => self.look_for_ascii(),
+        }
+    }
+
+    #[cold]
+    fn look_for_ascii(&self) -> bool {
+        let ascii = self.0.s.is_ascii();
+        self.0.ascii.set(if ascii { ASCII } else { NOT_ASCII });
+        ascii
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0.s
+    }
+
+    /// How many handles share this string's allocation: for tests that
+    /// hold code which handles the count by hand to leaving it as it was.
+    #[cfg(test)]
+    pub(crate) fn share_count(&self) -> usize {
+        Rc::strong_count(&self.0)
     }
 
     /// Do these two name the same allocation?
@@ -205,6 +247,24 @@ mod tests {
                 h => h,
             };
             assert_eq!(first, bare, "for {text:?}");
+        }
+    }
+
+    #[test]
+    fn whether_it_is_ascii_is_looked_at_once_and_kept() {
+        for (text, ascii) in [
+            ("", true),
+            ("plain", true),
+            ("\u{e9}t\u{e9}", false),
+            ("almost plain\u{2026}", false),
+        ] {
+            let s = SauleStr::from(text);
+            assert_eq!(s.0.ascii.get(), UNASKED, "for {text:?}");
+            assert_eq!(s.ascii(), ascii, "for {text:?}");
+            assert_ne!(s.0.ascii.get(), UNASKED, "kept, for {text:?}");
+            assert_eq!(s.ascii(), ascii, "the kept answer, for {text:?}");
+            // A clone is the same string, so it has the answer too.
+            assert_ne!(s.clone().0.ascii.get(), UNASKED, "for {text:?}");
         }
     }
 

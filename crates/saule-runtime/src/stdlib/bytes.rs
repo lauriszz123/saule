@@ -49,8 +49,14 @@ pub fn install(env: &Rc<RefCell<Prelude>>) {
         "toString".to_string(),
         native("Bytes.toString", bytes_to_string),
     );
-    static_fields.insert("len".to_string(), native("Bytes.len", bytes_len));
-    static_fields.insert("byte".to_string(), native("Bytes.byte", bytes_byte));
+    static_fields.insert(
+        "len".to_string(),
+        pure("Bytes.len", bytes_len, bytes_len_quick),
+    );
+    static_fields.insert(
+        "byte".to_string(),
+        pure("Bytes.byte", bytes_byte, bytes_byte_quick),
+    );
     static_fields.insert(
         "toArray".to_string(),
         native("Bytes.toArray", bytes_to_array),
@@ -59,11 +65,14 @@ pub fn install(env: &Rc<RefCell<Prelude>>) {
         "fromArray".to_string(),
         native("Bytes.fromArray", bytes_from_array),
     );
-    static_fields.insert("sub".to_string(), native("Bytes.sub", bytes_sub));
+    static_fields.insert(
+        "sub".to_string(),
+        pure("Bytes.sub", bytes_sub, bytes_sub_quick),
+    );
     static_fields.insert("concat".to_string(), native("Bytes.concat", bytes_concat));
     static_fields.insert(
         "indexOf".to_string(),
-        native("Bytes.indexOf", bytes_index_of),
+        pure("Bytes.indexOf", bytes_index_of, bytes_index_of_quick),
     );
     static_fields.insert("toHex".to_string(), native("Bytes.toHex", bytes_to_hex));
     static_fields.insert(
@@ -143,13 +152,25 @@ fn native(name: &'static str, func: fn(&[Value]) -> Result<Value, String>) -> Va
     Value::Native(Rc::new(NativeFn::new(name, func)))
 }
 
+/// A native that only works something out from its arguments, with its
+/// shorter way in (`NativeFn::quick`): the four a scanner calls once per
+/// byte or per frame, `Bytes.byte`, `Bytes.len`, `Bytes.indexOf` and
+/// `Bytes.sub`. The call around `Bytes.byte` was most of what it cost.
+fn pure(
+    name: &'static str,
+    func: fn(&[Value]) -> Result<Value, String>,
+    quick: crate::value::QuickFn,
+) -> Value {
+    Value::Native(Rc::new(NativeFn::pure(name, func, quick)))
+}
+
 // ─── helpers ────────────────────────────────────────────────────────────────
 
-/// Borrow a `bytes` argument. Returns the `Rc`, not a copy of the buffer —
-/// the same reason `String`'s helper does.
-fn expect_bytes(name: &str, args: &[Value], idx: usize) -> Result<SauleBytes, String> {
+/// Borrow a `bytes` argument, where it is: neither a copy of the buffer nor
+/// a share of it, which every call took and gave back to read a byte.
+fn expect_bytes<'a>(name: &str, args: &'a [Value], idx: usize) -> Result<&'a SauleBytes, String> {
     match args.get(idx) {
-        Some(Value::Bytes(b)) => Ok(b.clone()),
+        Some(Value::Bytes(b)) => Ok(b),
         Some(other) => Err(super::wrong_arg(name, idx, "`bytes`", other)),
         None => Err(super::missing_arg(name, idx)),
     }
@@ -234,13 +255,55 @@ fn bytes_byte(args: &[Value]) -> Result<Value, String> {
     expect_arity("Bytes.byte", args, 2)?;
     let b = expect_bytes("Bytes.byte", args, 0)?;
     let i = expect_int("Bytes.byte", args, 1)?;
+    Ok(byte_at(b.as_slice(), i))
+}
+
+/// The byte at 1-based `i`, or `nil`: `Bytes.byte` once its arguments are
+/// known to be what they should be.
+#[inline]
+fn byte_at(b: &[u8], i: i64) -> Value {
     if i < 1 {
-        return Ok(Value::Nil);
+        return Value::Nil;
     }
-    match b.as_slice().get((i as usize) - 1) {
-        Some(byte) => Ok(Value::Int(*byte as i64)),
-        None => Ok(Value::Nil),
+    match b.get((i as usize) - 1) {
+        Some(byte) => Value::Int(*byte as i64),
+        None => Value::Nil,
     }
+}
+
+// The shorter ways in. Each answers the argument list its function is
+// written for and hands anything else — a missing argument, the wrong
+// kind of one — to the function, whose error is the `None`. The work is
+// the function's own, in `byte_at`, `slice` and `index_of`, so the two
+// cannot come to answer differently;
+// `the_shorter_ways_in_answer_as_their_functions_do` holds them to it.
+
+fn bytes_len_quick(args: &[Value]) -> Option<Value> {
+    if let [Value::Bytes(b)] = args {
+        return Some(Value::Int(b.len() as i64));
+    }
+    bytes_len(args).ok()
+}
+
+fn bytes_byte_quick(args: &[Value]) -> Option<Value> {
+    if let [Value::Bytes(b), Value::Int(i)] = args {
+        return Some(byte_at(b.as_slice(), *i));
+    }
+    bytes_byte(args).ok()
+}
+
+fn bytes_sub_quick(args: &[Value]) -> Option<Value> {
+    if let [Value::Bytes(b), Value::Int(i), Value::Int(j)] = args {
+        return Some(slice(b.as_slice(), *i, *j));
+    }
+    bytes_sub(args).ok()
+}
+
+fn bytes_index_of_quick(args: &[Value]) -> Option<Value> {
+    if let [Value::Bytes(hay), Value::Bytes(needle), Value::Int(from)] = args {
+        return Some(index_of(hay.as_slice(), needle.as_slice(), (*from).max(1)));
+    }
+    bytes_index_of(args).ok()
 }
 
 /// `Bytes.toArray(b)` — the buffer as a `byte[]`, one element per byte.
@@ -300,6 +363,13 @@ fn bytes_sub(args: &[Value]) -> Result<Value, String> {
         n
     };
 
+    Ok(slice(b.as_slice(), i, j))
+}
+
+/// The bytes from 1-based `i` to `j`, either counted from the end when
+/// negative: `Bytes.sub` once its arguments are known.
+fn slice(b: &[u8], i: i64, j: i64) -> Value {
+    let n = b.len() as i64;
     let mut start = if i < 0 { (n + i + 1).max(1) } else { i.max(1) };
     let mut end = if j < 0 { n + j + 1 } else { j };
     if end > n {
@@ -309,11 +379,9 @@ fn bytes_sub(args: &[Value]) -> Result<Value, String> {
         start = 1;
     }
     if start > end {
-        return Ok(bytes_value(Vec::new()));
+        return bytes_value(Vec::new());
     }
-    Ok(bytes_value(
-        b.as_slice()[(start as usize - 1)..(end as usize)].to_vec(),
-    ))
+    bytes_value(b[(start as usize - 1)..(end as usize)].to_vec())
 }
 
 fn bytes_concat(args: &[Value]) -> Result<Value, String> {
@@ -345,24 +413,39 @@ fn bytes_index_of(args: &[Value]) -> Result<Value, String> {
         1
     };
 
-    let h = hay.as_slice();
-    let nd = needle.as_slice();
+    Ok(index_of(hay.as_slice(), needle.as_slice(), from))
+}
+
+/// Where `nd` first is in `h` at or after 1-based `from`, which is at
+/// least 1: `Bytes.indexOf` once its arguments are known.
+///
+/// It looks for the needle's first byte and compares the rest only where
+/// that is found. It used to compare the whole needle at every position.
+fn index_of(h: &[u8], nd: &[u8], from: i64) -> Value {
     let start = (from as usize) - 1;
     if start > h.len() {
-        return Ok(Value::Nil);
+        return Value::Nil;
     }
-    if nd.is_empty() {
-        return Ok(Value::Int(from));
-    }
+    let Some((first, rest)) = nd.split_first() else {
+        return Value::Int(from);
+    };
     if nd.len() > h.len() {
-        return Ok(Value::Nil);
+        return Value::Nil;
     }
-    for at in start..=(h.len() - nd.len()) {
-        if &h[at..at + nd.len()] == nd {
-            return Ok(Value::Int((at + 1) as i64));
+    // The last place the needle still fits.
+    let last = h.len() - nd.len();
+    let mut at = start;
+    while at <= last {
+        let Some(skip) = h[at..=last].iter().position(|b| b == first) else {
+            return Value::Nil;
+        };
+        at += skip;
+        if h[at + 1..at + nd.len()] == *rest {
+            return Value::Int((at + 1) as i64);
         }
+        at += 1;
     }
-    Ok(Value::Nil)
+    Value::Nil
 }
 
 /// Lowercase hex, two characters per byte. This is how a buffer gets looked
@@ -544,5 +627,150 @@ mod tests {
             err,
             "argument 1 of `Bytes.len` must be `bytes`, got a `string`"
         );
+    }
+
+    /// What a native answered, in a form two answers can be compared in.
+    fn shown(v: Option<Value>) -> Option<String> {
+        v.map(|v| match &v {
+            Value::Bytes(b) => format!("bytes:{:?}", b.as_slice()),
+            other => format!("{}:{}", other.type_name(), other.to_display_string()),
+        })
+    }
+
+    #[test]
+    fn the_shorter_ways_in_answer_as_their_functions_do() {
+        // A shorter way in is its function with the error let go of. So
+        // every argument list here is put to both: places in the buffer,
+        // off either end of it and counted from the back, needles that are
+        // there, not there, empty and too long, and the wrong kinds and
+        // counts of argument, which are `None` on the one side and an
+        // error on the other.
+        let buffers: [&[u8]; 5] = [b"", b"a", b"FRabFRcd", b"aaab", &[0, 255, 0, 255, 7]];
+        let needles: [&[u8]; 7] = [b"", b"a", b"FR", b"ab", b"aab", &[255, 7], b"FRabFRcdX"];
+        let places = [-9i64, -3, -1, 0, 1, 2, 3, 5, 8, 9, 40];
+        let text = Value::Str(SauleStr::new("FR".into()));
+        let mut asked = 0;
+        for buffer in buffers {
+            let mut lists: Vec<Vec<Value>> = vec![
+                vec![],
+                vec![by(buffer)],
+                vec![text.clone()],
+                vec![by(buffer), text.clone()],
+                vec![by(buffer), Value::Nil],
+            ];
+            for i in places {
+                lists.push(vec![by(buffer), Value::Int(i)]);
+                lists.push(vec![by(buffer), Value::Float(i as f64)]);
+                lists.push(vec![by(buffer), Value::Int(i), Value::Nil]);
+                for j in places {
+                    lists.push(vec![by(buffer), Value::Int(i), Value::Int(j)]);
+                }
+            }
+            for needle in needles {
+                lists.push(vec![by(buffer), by(needle)]);
+                lists.push(vec![by(buffer), by(needle), Value::Nil]);
+                lists.push(vec![by(buffer), by(needle), text.clone()]);
+                for from in places {
+                    lists.push(vec![by(buffer), by(needle), Value::Int(from)]);
+                }
+            }
+            for args in &lists {
+                assert_eq!(
+                    shown(bytes_len_quick(args)),
+                    shown(bytes_len(args).ok()),
+                    "Bytes.len{args:?}"
+                );
+                assert_eq!(
+                    shown(bytes_byte_quick(args)),
+                    shown(bytes_byte(args).ok()),
+                    "Bytes.byte{args:?}"
+                );
+                assert_eq!(
+                    shown(bytes_sub_quick(args)),
+                    shown(bytes_sub(args).ok()),
+                    "Bytes.sub{args:?}"
+                );
+                assert_eq!(
+                    shown(bytes_index_of_quick(args)),
+                    shown(bytes_index_of(args).ok()),
+                    "Bytes.indexOf{args:?}"
+                );
+                asked += 1;
+            }
+        }
+        assert!(asked > 1000, "only {asked} argument lists were tried");
+    }
+
+    #[test]
+    fn index_of_agrees_with_comparing_at_every_place() {
+        // The search skips to the needle's first byte and compares the
+        // rest there. This is the search it replaced, a comparison of the
+        // whole needle at each place in turn, over every buffer of up to
+        // six bytes from an alphabet of two, every needle of up to three
+        // and every place to start from: among them a needle that begins
+        // again inside itself, one that only fits at the very end, and a
+        // start past the last place it fits.
+        fn every(len: usize) -> Vec<Vec<u8>> {
+            (0..1usize << len)
+                .map(|bits| (0..len).map(|k| b'a' + ((bits >> k) & 1) as u8).collect())
+                .collect()
+        }
+        fn by_comparing(h: &[u8], nd: &[u8], from: i64) -> Value {
+            let start = (from as usize) - 1;
+            if start > h.len() {
+                return Value::Nil;
+            }
+            if nd.is_empty() {
+                return Value::Int(from);
+            }
+            if nd.len() > h.len() {
+                return Value::Nil;
+            }
+            for at in start..=(h.len() - nd.len()) {
+                if &h[at..at + nd.len()] == nd {
+                    return Value::Int((at + 1) as i64);
+                }
+            }
+            Value::Nil
+        }
+        let mut asked = 0;
+        for hay_len in 0..=6 {
+            for hay in every(hay_len) {
+                for needle_len in 0..=3 {
+                    for needle in every(needle_len) {
+                        for from in 1..=(hay_len as i64 + 2) {
+                            assert_eq!(
+                                index_of(&hay, &needle, from),
+                                by_comparing(&hay, &needle, from),
+                                "{hay:?} for {needle:?} from {from}"
+                            );
+                            asked += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(asked > 5000, "only {asked} searches were tried");
+    }
+
+    #[test]
+    fn reading_a_buffer_takes_no_share_of_it() {
+        // The functions read their `bytes` argument where it is. A share
+        // taken and given back is the same count afterwards too, so what
+        // this holds is that none is ever left taken.
+        let buffer = by(b"FRabFRcd");
+        let Value::Bytes(handle) = buffer.clone() else {
+            unreachable!()
+        };
+        let needle = by(b"FR");
+        let before = handle.share_count();
+        for i in 1..=8 {
+            bytes_byte(&[buffer.clone(), Value::Int(i)]).unwrap();
+            bytes_byte_quick(&[buffer.clone(), Value::Int(i)]).unwrap();
+            bytes_sub_quick(&[buffer.clone(), Value::Int(1), Value::Int(i)]).unwrap();
+            bytes_index_of_quick(&[buffer.clone(), needle.clone(), Value::Int(i)]).unwrap();
+            bytes_len_quick(std::slice::from_ref(&buffer)).unwrap();
+        }
+        assert_eq!(handle.share_count(), before);
     }
 }

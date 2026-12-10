@@ -792,6 +792,60 @@ impl Plan {
                 step.c = place[step.c as usize];
             }
         }
+        // `local hit = a < b` and then `if hit`: the comparison writes a
+        // boolean and the test reads it back in the very next step. Every
+        // step waits for the one before it to say where it goes on, and a
+        // test says so from a word it has to read; read straight after it
+        // was written, that word is not there yet, and the whole turn
+        // waits. So such a test is done on the two integers the
+        // comparison read, which have been where they are for a while.
+        // The comparison still writes its boolean: something later may
+        // read it.
+        //
+        // Only where the test can be come to from nowhere but the
+        // comparison, so that the boolean it would have read is the
+        // comparison's; and only where the comparison did not write over
+        // one of its own operands. Integers only: `not (a < b)` is not
+        // `a >= b` for a NaN.
+        let mut comes_from = vec![0u32; n + 2];
+        for (i, ways) in next.iter().enumerate() {
+            if !reached[i] {
+                continue;
+            }
+            for to in ways.iter().flatten() {
+                comes_from[*to] += 1;
+            }
+        }
+        for i in 1..n {
+            let (was, test) = (steps[i - 1], steps[i]);
+            if test.does != Does::Test
+                || !reached[i - 1]
+                || comes_from[i] != 1
+                || next[i - 1] != [Some(i), None]
+                || was.a != test.a
+                || was.a == was.b
+                || was.a == was.c
+            {
+                continue;
+            }
+            // `Test` skips a step when the boolean is not `c`.
+            let does = match (was.does, test.c != 0) {
+                (Does::LtI, false) => Does::JltI,
+                (Does::LtI, true) => Does::JgeI,
+                (Does::LeI, false) => Does::JleI,
+                (Does::LeI, true) => Does::JgtI,
+                (Does::EqI, false) => Does::JeqI,
+                (Does::EqI, true) => Does::JneI,
+                _ => continue,
+            };
+            steps[i] = Step {
+                does,
+                a: was.b,
+                b: was.c,
+                c: 0,
+                n: 0,
+            };
+        }
         let placed = |which: &dyn Fn(u8) -> bool| -> Vec<u8> {
             used.iter()
                 .filter(|r| which(**r))

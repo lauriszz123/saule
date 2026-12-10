@@ -6,6 +6,45 @@ history.
 
 ## 26.37
 
+### Changed
+
+Nothing in the language changes; these are the same programs in less time.
+
+- **`Table.insert(t, v)` as a statement is the push itself**, where the
+  compiler knows `t` is a table. It was a call that built a list of one
+  `nil` to return and throw away. Filling an array this way takes about
+  two fifths less time, and it is most of what building a long string out
+  of pieces spends.
+- **`a or b` as a condition** of an `if`, a `while` or a `match` guard is
+  two tests and no value, as `a and b` already was. The left side leaves
+  for the body when it holds, and a comparison on either side is compiled
+  as the branch it is: `done or String.sub(s, i, i) == " "` tests `done`
+  where it is and the character against the constant in one instruction.
+  It was seven. The right side is still not evaluated when the left holds.
+- **A local tested by `if` or `while`** is read where it is and not copied
+  first.
+- **`String.sub`, `String.len` and `String.byte`** are called by a shorter
+  path, and a string remembers whether it is ASCII, which is what lets a
+  slice be taken by bytes. A loop over `String.sub(s, i, i)` takes about a
+  tenth less time.
+- **A read of a table by a string key** compares hashes and pointers
+  without a call through a trait object, and **a string read out of an
+  array** (`words[i]!`) is copied in place.
+- **A copy of a string, a table or an object** between registers no longer
+  waits on the copy being written to memory and read back.
+- **A comparison kept in a local and tested at once**, in a loop of
+  arithmetic, is tested on the two integers it compared.
+- **`Bytes.byte`, `Bytes.len`, `Bytes.indexOf` and `Bytes.sub`** are called
+  by the shorter path too, and no `Bytes` function takes a share of the
+  buffer to read it. `Bytes.indexOf` looks for the needle's first byte and
+  compares the rest only there: a scan for a two-byte marker takes about
+  a third less time.
+- **`x!` on a local** tests it where it is.
+
+On the benchmark suite: `array` and `tablelib` about 0.6 of the time they
+took, `wordfreq` 0.7 (now level with Lua 5.4), `json`, `match` and `sort`
+about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
+
 ### Fixed
 
 - **A safe method call checks its arguments.** `g?.twice("no")` against

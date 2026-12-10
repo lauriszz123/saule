@@ -951,20 +951,346 @@ fn an_and_as_a_value_still_materialises() {
 }
 
 #[test]
-fn an_or_in_branch_position_is_left_alone() {
-    // Not symmetry for its own sake: `a or b` needs a jump taken when `a`
-    // is **true**, and inverting a fused comparison at the `BinOp` level is
-    // wrong for floats — `!(a < b)` is true when either side is NaN, where
-    // `a >= b` is false. No profile asks for it, so `or` keeps the
-    // materialising path and this pins that it still works.
-    must_agree(
-        "fn check(a: integer, b: integer) -> string\n\
+fn an_or_in_branch_position_jumps_from_its_left_side() {
+    // `a or b` as a condition is two tests and no value: the left one
+    // leaves for the body when it holds, and only then is the right one
+    // asked. As a value it was `TESTSET` and a second test of the result,
+    // and a comparison on either side never reached its fused form.
+    //
+    // The left side is the *opposite* comparison, whose jump is taken when
+    // it fails — that is, when `a > 0` holds. Sound for integers, which is
+    // what these are; the float case has a test of its own below.
+    let src = "fn check(a: integer, b: integer) -> string\n\
          \x20 if a > 0 or b > 0 then\n\
          \x20   return \"some\"\n\
          \x20 end\n\
          \x20 return \"none\"\n\
          end\n\
-         check(1, 0) .. check(0, 1) .. check(0, 0) .. check(1, 1)",
+         check(1, 0) .. check(0, 1) .. check(0, 0) .. check(1, 1)";
+    let l = listing(src);
+    let check = proto(&l, "check");
+    assert!(
+        emits(check, "JLEII"),
+        "the left side is not the opposite comparison:{NL}{l}"
+    );
+    assert!(emits(check, "JGTII"), "the right side did not fuse:{NL}{l}");
+    assert!(
+        !emits(check, "TESTSET"),
+        "the `or` still materialises:{NL}{l}"
+    );
+    assert!(!emits(check, "TEST"), "the `or` is still tested:{NL}{l}");
+    must_agree(src);
+}
+
+#[test]
+fn an_or_still_short_circuits_its_right_hand_side() {
+    // The jump out of a true left side is emitted before the right side's
+    // code, so the right side is not evaluated. `bump` is what makes that
+    // observable: it runs for the `false or` and not for the `true or`.
+    must_agree(
+        "local calls: integer = 0\n\
+         fn bump() -> boolean\n\
+         \x20 calls = calls + 1\n\
+         \x20 return true\n\
+         end\n\
+         local r: integer = 0\n\
+         if true or bump() then\n\
+         \x20 r = r + 1\n\
+         end\n\
+         if false or bump() then\n\
+         \x20 r = r + 10\n\
+         end\n\
+         r .. \"/\" .. calls",
+    );
+}
+
+#[test]
+fn an_or_over_floats_does_not_ask_the_opposite_comparison() {
+    // `not (a < b)` is not `a >= b` when either is NaN: both comparisons
+    // are false. So a float on the left of an `or` keeps the comparison it
+    // was written with — `JLTF`, then a jump of its own for when it holds —
+    // and every one of these is false for a NaN, with or without an `or`.
+    let src = "fn low(x: float, also: boolean) -> integer\n\
+         \x20 if x < 1.0 or also then\n\
+         \x20   return 1\n\
+         \x20 end\n\
+         \x20 return 0\n\
+         end\n\
+         fn high(x: float, also: boolean) -> integer\n\
+         \x20 if x >= 1.0 or also then\n\
+         \x20   return 1\n\
+         \x20 end\n\
+         \x20 return 0\n\
+         end\n\
+         local zero: float = 0.0\n\
+         local nan: float = zero / zero\n\
+         low(nan, false) .. \"\" .. high(nan, false) .. low(nan, true) .. high(nan, true) \
+         .. low(0.5, false) .. high(0.5, false) .. low(2.0, false) .. high(2.0, false)";
+    let l = listing(src);
+    assert!(
+        emits(proto(&l, "low"), "JLTF"),
+        "`x < 1.0` is not the comparison written:{NL}{l}"
+    );
+    assert!(
+        !emits(proto(&l, "low"), "JGEF"),
+        "`x < 1.0` became its opposite, which a NaN tells apart:{NL}{l}"
+    );
+    must_agree(src);
+}
+
+#[test]
+fn an_or_whose_right_side_is_a_constant_test_fuses_it() {
+    // `benchmarks/sau/wordfreq.sau`'s scan, which is what asked for the
+    // split: a flag, or a character against a literal. The flag is tested
+    // where it is, and the character by `JEQK` — as a value the pair was
+    // `MOVE` `TEST` `JMP` `LOADK` `EQV` `TEST` `JMP`.
+    let src = "local doc: string = \"ab cd e\"\n\
+         local n: integer = String.len(doc)\n\
+         local words: integer = 0\n\
+         local start: integer = 1\n\
+         local i: integer = 1\n\
+         while i <= n + 1 do\n\
+         \x20 local atEnd: boolean = i > n\n\
+         \x20 if atEnd or String.sub(doc, i, i) == \" \" then\n\
+         \x20   if i > start then\n\
+         \x20     words = words + 1\n\
+         \x20   end\n\
+         \x20   start = i + 1\n\
+         \x20 end\n\
+         \x20 i = i + 1\n\
+         end\n\
+         words";
+    let l = listing(src);
+    assert!(emits(&l, "JEQK"), "the literal test did not fuse:{NL}{l}");
+    assert!(!emits(&l, "EQV"), "a boolean is still materialised:{NL}{l}");
+    assert!(!emits(&l, "TESTSET"), "the `or` is still a value:{NL}{l}");
+    must_agree(src);
+}
+
+#[test]
+fn ands_and_ors_nest_in_branch_position() {
+    // Each shape over all eight inputs, as a row of 1s and 0s. A label
+    // patched to the wrong place shows as one input of one shape taking
+    // the other branch: an `and` inside an `or` sends its false jumps to
+    // the next disjunct and not out of the condition, and an `or` inside
+    // an `and` sends its true jumps to the next conjunct and not to the
+    // body.
+    must_agree(
+        "fn bit(v: boolean) -> string\n\
+         \x20 if v then\n\
+         \x20   return \"1\"\n\
+         \x20 end\n\
+         \x20 return \"0\"\n\
+         end\n\
+         fn row(a: boolean, b: boolean, c: boolean) -> string\n\
+         \x20 local out: string = \"\"\n\
+         \x20 if (a and b) or c then out = out .. \"1\" else out = out .. \"0\" end\n\
+         \x20 if a or (b and c) then out = out .. \"1\" else out = out .. \"0\" end\n\
+         \x20 if (a or b) and c then out = out .. \"1\" else out = out .. \"0\" end\n\
+         \x20 if a and (b or c) then out = out .. \"1\" else out = out .. \"0\" end\n\
+         \x20 if a or b or c then out = out .. \"1\" else out = out .. \"0\" end\n\
+         \x20 return out\n\
+         end\n\
+         local all: string = \"\"\n\
+         for i: integer = 0, 1 do\n\
+         \x20 for j: integer = 0, 1 do\n\
+         \x20   for k: integer = 0, 1 do\n\
+         \x20     local a: boolean = i == 1\n\
+         \x20     local b: boolean = j == 1\n\
+         \x20     local c: boolean = k == 1\n\
+         \x20     all = all .. bit(a) .. bit(b) .. bit(c) .. \"=\" .. row(a, b, c) .. \" \"\n\
+         \x20   end\n\
+         \x20 end\n\
+         end\n\
+         all",
+    );
+}
+
+#[test]
+fn an_or_in_a_while_condition_and_a_guard_still_leaves_them() {
+    // The two other places a condition is compiled: a `while`, which
+    // patches the false jumps after its back edge, and a `match` guard,
+    // whose false jumps go to the next arm.
+    must_agree(
+        "local i: integer = 0\n\
+         local j: integer = 0\n\
+         while i < 3 or j < 5 do\n\
+         \x20 i = i + 1\n\
+         \x20 j = j + 2\n\
+         end\n\
+         enum Shape\n\
+         \x20 Line(n: integer)\n\
+         end\n\
+         fn kind(s: Shape) -> string\n\
+         \x20 return match s\n\
+         \x20   case Shape.Line(n) when n < 0 or n > 9 then \"out\"\n\
+         \x20   case _ then \"in\"\n\
+         \x20 end\n\
+         end\n\
+         i .. \"/\" .. j .. \"/\" .. kind(Shape.Line(-1)) .. kind(Shape.Line(5)) .. kind(Shape.Line(10))",
+    );
+}
+
+#[test]
+fn a_tested_local_is_read_where_it_is() {
+    // `if hit then` copied `hit` into a temporary to test it. The `TEST`
+    // reads the register the comparison wrote: no `MOVE` between them.
+    let src = "fn less(a: integer, b: integer) -> integer\n\
+         \x20 local hit: boolean = a < b\n\
+         \x20 if hit then\n\
+         \x20   return 1\n\
+         \x20 end\n\
+         \x20 return 0\n\
+         end\n\
+         less(1, 2) .. \"\" .. less(2, 1)";
+    let l = listing(src);
+    let ops: Vec<&str> = proto(&l, "less")
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(1))
+        .collect();
+    let at = ops
+        .iter()
+        .position(|op| *op == "LTI")
+        .unwrap_or_else(|| panic!("no `LTI`:{NL}{l}"));
+    assert_eq!(
+        ops[at + 1],
+        "TEST",
+        "the flag is not tested where the comparison put it:{NL}{l}"
+    );
+    must_agree(src);
+}
+
+#[test]
+fn a_table_insert_statement_is_an_append() {
+    // `Table.insert(t, v)` with nothing wanted back is the push itself.
+    // The call it replaces allocated a list of one `nil` per element.
+    let src = "local t: integer[] = {}\n\
+         for i: integer = 1, 5 do\n\
+         \x20 Table.insert(t, i * i)\n\
+         end\n\
+         #t .. \"/\" .. t[1]! .. \"/\" .. t[5]!";
+    let l = listing(src);
+    assert!(emits(&l, "APPEND"), "the insert is still a call:{NL}{l}");
+    assert!(!emits(&l, "CALLNAT"), "something is still called:{NL}{l}");
+    must_agree(src);
+}
+
+#[test]
+fn a_table_insert_that_is_not_a_plain_append_stays_a_call() {
+    // A position makes it an insert; a table the compiler has not proved
+    // one leaves the call to report what it was given.
+    for src in [
+        "local t: integer[] = {1, 2}\n\
+         Table.insert(t, 9, 1)\n\
+         t[1]! .. \"/\" .. #t",
+        "local t: any = {1, 2}\n\
+         Table.insert(t, 9)\n\
+         #(t as integer[])",
+    ] {
+        let l = listing(src);
+        assert!(!emits(&l, "APPEND"), "this is not a plain append:{NL}{l}");
+        assert!(emits(&l, "CALLNAT"), "the call is gone:{NL}{l}");
+        must_agree(src);
+    }
+}
+
+#[test]
+fn an_append_reads_its_table_before_its_value_is_worked_out() {
+    // A call's arguments are evaluated left to right, so the table is the
+    // one `t` names *before* `swap()` runs, and `swap` pointing `t` at
+    // another table does not move the push. The value here is a call, so
+    // the table is copied to a temporary first and not read in place.
+    must_agree(
+        "local a: integer[] = {}\n\
+         local b: integer[] = {}\n\
+         local t: integer[] = a\n\
+         fn swap() -> integer\n\
+         \x20 t = b\n\
+         \x20 return 7\n\
+         end\n\
+         Table.insert(t, swap())\n\
+         #a .. \"/\" .. #b",
+    );
+}
+
+#[test]
+fn an_unwrap_of_a_local_gives_what_it_holds_or_stops() {
+    // `x!` on a local tests it where it is and copies it by its kind. An
+    // integer, a float, a boolean, a string and a table each come through
+    // as themselves, the table as the same table and not a copy of it;
+    // the local is left holding what it held; and `nil` stops the program
+    // at the `!`.
+    let src = "fn pick(n: integer) -> integer?\n\
+         \x20 if n > 0 then\n\
+         \x20   return n\n\
+         \x20 end\n\
+         \x20 return nil\n\
+         end\n\
+         local i: integer? = pick(41)\n\
+         local f: float? = 2.5\n\
+         local b: boolean? = false\n\
+         local s: string? = \"text\"\n\
+         local t: integer[]? = {1, 2}\n\
+         local same: integer[] = t!\n\
+         Table.insert(same, 3)\n\
+         local once: integer = i! + 1\n\
+         local twice: integer = i! + i!\n\
+         once .. \"/\" .. twice .. \"/\" .. f! .. \"/\" .. tostring(b!) .. \"/\" .. s! .. s! \
+         .. \"/\" .. #t! .. \"/\" .. pick(7)!";
+    let l = listing(src);
+    assert!(emits(&l, "UNWRAPNIL"), "nothing is unwrapped:{NL}{l}");
+    must_agree(src);
+
+    let stops = "fn pick(n: integer) -> integer?\n\
+         \x20 if n > 0 then\n\
+         \x20   return n\n\
+         \x20 end\n\
+         \x20 return nil\n\
+         end\n\
+         local i: integer? = pick(0)\n\
+         i! + 1";
+    assert!(emits(&listing(stops), "UNWRAPNIL"));
+    must_agree(stops);
+}
+
+#[test]
+fn the_bytes_functions_a_scanner_calls_answer_as_before() {
+    // `Bytes.byte`, `Bytes.len`, `Bytes.indexOf` and `Bytes.sub` through
+    // the VM's call of them: a frame scanner in small, with a byte past
+    // the end, a search that finds nothing, one from past the end, and
+    // a slice counted from the back.
+    must_agree(
+        "local buf: bytes = Bytes.fromString(\"FRab-FRcd-FRef-\")\n\
+         local mark: bytes = Bytes.fromString(\"FR\")\n\
+         local sum: integer = 0\n\
+         for i: integer = 1, Bytes.len(buf) + 2 do\n\
+         \x20 sum = sum + (Bytes.byte(buf, i) ?? 255)\n\
+         end\n\
+         local frames: string = \"\"\n\
+         local at: integer? = Bytes.indexOf(buf, mark, 1)\n\
+         while at != nil do\n\
+         \x20 frames = frames .. at! .. \":\" .. Bytes.toHex(Bytes.sub(buf, at! + 2, at! + 3)) .. \" \"\n\
+         \x20 at = Bytes.indexOf(buf, mark, at! + 1)\n\
+         end\n\
+         local none: integer? = Bytes.indexOf(buf, Bytes.fromString(\"zz\"), 1)\n\
+         local past: integer? = Bytes.indexOf(buf, mark, 99)\n\
+         sum .. \"/\" .. frames .. \"/\" .. (none ?? -1) .. \"/\" .. (past ?? -1) \
+         .. \"/\" .. Bytes.toHex(Bytes.sub(buf, -3, -1)) .. \"/\" .. Bytes.len(Bytes.sub(buf, 9, 2))",
+    );
+}
+
+#[test]
+fn a_natives_result_lands_as_the_kind_it_is() {
+    // The three string functions with a shorter way in, and what each can
+    // answer: an integer, a string of one character, a longer one, the
+    // empty one, and `nil`. Each result is stored by its kind.
+    must_agree(
+        "local s: string = \"hello\"\n\
+         local none: integer? = String.byte(s, 9)\n\
+         String.len(s) .. \"/\" .. String.sub(s, 2, 2) .. \"/\" .. String.sub(s, 2, 4) \
+         .. \"/\" .. String.sub(s, 4, 2) .. \"/\" .. String.sub(s, -3, -1) \
+         .. \"/\" .. (String.byte(s, 1) ?? 0) .. \"/\" .. (none ?? -1) \
+         .. \"/\" .. String.len(\"\u{e9}t\u{e9}\") .. \"/\" .. String.sub(\"\u{e9}t\u{e9}\", 2, 3)",
     );
 }
 
