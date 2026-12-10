@@ -53,6 +53,11 @@ about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
   plain `g.twice(...)` call's are: their types, their number, and the names
   of named arguments ([#72](https://github.com/lauriszz123/saule/issues/72),
   thanks @juanjopolo25).
+- **An enum's own methods have the types they declare.** `local w: string
+  = k.word()`, with `word` declared in `k`'s enum, was refused as "cannot
+  determine the type of this expression", and every other use of such a
+  call went unchecked. The checker now knows an enum's methods as it knows
+  a class's ([#110](https://github.com/lauriszz123/saule/issues/110)).
 
 ## 26.36
 

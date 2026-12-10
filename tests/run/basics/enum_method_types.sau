@@ -1,0 +1,47 @@
+-- An enum's own methods have the types they declare: their results bind to
+-- typed locals, fields and parameters, as a class method's do (#110).
+enum Kind
+	A,
+	B
+
+	fn word() -> string
+		match self
+			case Kind.A then return "a"
+			case _ then return "b"
+		end
+	end
+
+	fn weight() -> integer
+		if self == Kind.A then
+			return 1
+		end
+		return 2
+	end
+end
+
+class Holder
+	kind: Kind
+	said: string
+
+	fn init(kind: Kind)
+		self.kind = kind
+		self.said = kind.word()
+	end
+
+	fn total() -> integer
+		local own: integer = self.kind.weight()
+		return own + Kind.A.weight()
+	end
+end
+
+class Main
+	static fn main()
+		local k: Kind = Kind.B
+		local w: string = k.word()
+		assert(w == "b")
+		local h: Holder = Holder(Kind.A)
+		assert(h.said == "a")
+		assert(h.total() == 2)
+		println(w .. " " .. h.said .. " " .. tostring(h.total()))
+	end
+end
