@@ -1,0 +1,11 @@
+local user: table<string, any> = {}
+user["name"] = "Arthur"
+user["draft"] = true
+local names: table<string, string> = {}
+names["name"] = "Arthur"
+assert(Table.removeKey(names, "name") == "Arthur")
+user["draft"] = nil
+assert(#Table.keys(user) == 2)               -- Assigning nil kept "draft".
+assert(Table.removeKey(user, "draft") == nil) -- Its old value was nil.
+assert(#Table.keys(user) == 1)               -- Now "draft" is gone.
+assert(Table.removeKey(user, "name") == "Arthur") -- Its old value was "Arthur".

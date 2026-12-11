@@ -58,6 +58,10 @@ pub fn install(env: &Rc<RefCell<Prelude>>) {
         "remove".to_string(),
         native_multi("Table.remove", tbl_remove),
     );
+    static_fields.insert(
+        "removeKey".to_string(),
+        native_multi("Table.removeKey", tbl_remove_key),
+    );
     static_fields.insert("sort".to_string(), native_multi("Table.sort", tbl_sort));
     static_fields.insert(
         "concat".to_string(),
@@ -210,6 +214,12 @@ pub fn register_sigs() {
         vec!["K", "V"],
         vec![table_kv()],
         vec![t_table(t_named("K"))],
+    );
+    register_g(
+        "Table.removeKey",
+        vec!["K", "V"],
+        vec![table_kv(), t_named("K")],
+        vec![t_nullable(t_named("V"))],
     );
     register_g(
         "Table.values",
@@ -749,4 +759,12 @@ fn tbl_copy(args: &[Value]) -> Result<Vec<Value>, String> {
         array: t.array.clone().into(),
         map: t.map.clone(),
     })))])
+}
+
+/// Removes a key from the table, returning the value that was removed.
+fn tbl_remove_key(args: &[Value]) -> Result<Vec<Value>, String> {
+    expect_min_arity("Table.removeKey", args, 2)?;
+    let table = expect_table("Table.removeKey", args, 0)?;
+    let removed = table.borrow_mut().remove(&args[1]);
+    Ok(vec![removed])
 }

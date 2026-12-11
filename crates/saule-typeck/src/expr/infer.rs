@@ -446,10 +446,8 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                             CallArg::Named { .. } => None,
                         })
                         .collect();
-                    for (i, expected) in sig.params.iter().enumerate() {
-                        let Some(arg_expr) = positional.get(i) else {
-                            break;
-                        };
+                    let mut actuals = Vec::with_capacity(positional.len());
+                    for (expected, arg_expr) in sig.params.iter().zip(positional) {
                         // Substituting first is what makes the callback slot
                         // useful: after argument 0 has bound `V`, the slot
                         // `fn(V) -> U` reads as `fn(User) -> U`, which is
@@ -463,7 +461,13 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                             .or_else(|| infer(arg_expr, scope));
                         if let Some(found_ty) = found {
                             unify(expected, &found_ty, &sig.type_params, &mut subst);
+                            actuals.push((expected, found_ty));
                         }
+                    }
+                    // Let concrete arguments bind first, then resolve any
+                    // remaining parameters supplied by dynamic arguments.
+                    for (expected, found) in actuals {
+                        unify_any_fallback(expected, &found, &sig.type_params, &mut subst);
                     }
                     sig.returns
                         .iter()
