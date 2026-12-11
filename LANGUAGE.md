@@ -1330,9 +1330,13 @@ print(#Table.keys(user))             -- 2: the key is still there
 
 A cleared entry reads like a missing one: `user["draft"]` used as its type
 fails, and `?? d` or `== nil` answer for it. A `for k, v in t` loop still
-visits the key, though, and hands out the `nil` as `v`. On a table that will
-have entries cleared, declare the elements nullable (`table<string,
-integer?>`) so the loop's `v` says what it may be.
+visits the key, though, and hands out the `nil` as `v`. So only a table
+whose elements are nullable can hold `nil`, as only a `T?` variable can:
+`t[k] = nil` on a `table<string, integer>` is a compile error, and so is
+storing a value that may be `nil`. Declare a table that will have entries
+cleared as `table<string, integer?>`, and the loop's `v` says what it may
+be. A `table<string, any>` holds dynamic data, such as the JSON above, and
+accepts `nil` as it is.
 
 Use [`Table.removeKey(t, key)`](./DOCS.md#table)
 when you want to remove the **key itself**, even if its value is already `nil`.

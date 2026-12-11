@@ -1,0 +1,20 @@
+-- A table that will hold `nil` says so in its element type, and a loop
+-- over it then hands out `integer?` (#50). A `table<string, any>` keeps
+-- accepting `nil`, as dynamic data such as parsed JSON needs.
+local stock: table<string, integer?> = { apples: 3, pears: 5 }
+stock["apples"] = nil
+
+local total = 0
+for _, count in stock do
+    total = total + (count ?? 0)
+end
+assert(total == 5)
+assert(#Table.keys(stock) == 2)  -- the key stays; `Table.removeKey` drops it
+
+local xs: table<integer?> = {1, nil, 3}
+xs[1] = nil
+assert(xs[1] == nil)
+
+local doc: table<string, any> = {}
+doc["x"] = nil
+assert(#Table.keys(doc) == 1)

@@ -58,6 +58,13 @@ about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
   determine the type of this expression", and every other use of such a
   call went unchecked. The checker now knows an enum's methods as it knows
   a class's ([#110](https://github.com/lauriszz123/saule/issues/110)).
+- **A table of non-nullable elements cannot hold `nil`.** `t[k] = nil` on
+  a `table<string, integer>` was accepted, and a loop then handed the `nil`
+  out as an `integer`. It is now a compile error, as `local n: integer =
+  nil` is, and so is storing a value that may be `nil`. Declare a table
+  that will have entries cleared as `table<string, integer?>`; a
+  `table<string, any>` accepts `nil` as before
+  ([#50](https://github.com/lauriszz123/saule/issues/50)).
 
 ## 26.36
 

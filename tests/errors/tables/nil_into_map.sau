@@ -1,0 +1,8 @@
+-- A table of non-nullable elements cannot hold `nil` (#50): the loop below
+-- would hand it out as an `integer`. `table<string, integer?>` can.
+local stock: table<string, integer> = { apples: 3, pears: 5 }
+stock["apples"] = nil
+
+for fruit, count in stock do
+    println(fruit .. " " .. tostring(count))
+end

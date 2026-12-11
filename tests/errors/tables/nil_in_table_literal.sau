@@ -1,0 +1,4 @@
+-- A table literal cannot put `nil` into a table of non-nullable elements
+-- (#50): `{1, nil, 3}` needs `table<integer?>`.
+local xs: table<integer> = {1, nil, 3}
+println(#xs)
