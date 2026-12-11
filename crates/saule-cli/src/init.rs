@@ -43,33 +43,7 @@ pub(crate) fn cmd_init(name: &str, lib: bool) {
         saule_version::VERSION
     );
 
-    let main_sau = "\
---[[
-Entry point.
-
-The `Main` class with a `static fn main()` is the default entry point for a Saule.
-]] 
-
-class Greeter
-    local who: string
-
-    fn init(who: string)
-        self.who = who
-    end
-
-    fn greet()
-        println(\"Hello, \" .. self.who)
-    end
-end
-
-class Main
-    static fn main()
-        local g: Greeter = Greeter(\"world\")
-        g.greet()
-    end
-end
-";
-
+    let main_sau = app_source();
     let init_sau = library_source(name);
 
     let gitignore = "*.log\n";
@@ -107,8 +81,40 @@ end
     }
 }
 
+/// `src/main.sau` for an app. Laid out exactly as `saule fmt` would lay it
+/// out, so a new project starts formatted (`tests/init_formatted.rs`).
+fn app_source() -> &'static str {
+    "\
+--[[
+Entry point.
+
+The `Main` class with a `static fn main()` is the default entry point for a Saule program.
+]]
+
+class Greeter
+  local who: string
+
+  fn init(who: string)
+    self.who = who
+  end
+
+  fn greet()
+    println(\"Hello, \" .. self.who)
+  end
+end
+
+class Main
+  static fn main()
+    local g: Greeter = Greeter(\"world\")
+    g.greet()
+  end
+end
+"
+}
+
 /// `src/init.sau` for a library — its public surface: whatever this file
-/// exports is what `import ... from "<name>"` gets.
+/// exports is what `import ... from "<name>"` gets. Formatted, like
+/// [`app_source`].
 fn library_source(name: &str) -> String {
     format!(
         "--[[\n\
@@ -118,9 +124,9 @@ fn library_source(name: &str) -> String {
          ]]\n\
          \n\
          export class {Name}\n\
-         \x20   static fn greet(who: string) -> string\n\
-         \x20       return \"Hello, \" .. who\n\
-         \x20   end\n\
+         \x20 static fn greet(who: string) -> string\n\
+         \x20   return \"Hello, \" .. who\n\
+         \x20 end\n\
          end\n",
         name = name,
         Name = class_identifier(name),
