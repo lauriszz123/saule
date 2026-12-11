@@ -176,6 +176,16 @@ pub enum TypeCheckError {
         span: miette::SourceSpan,
     },
 
+    #[error("a table of `{elem}` cannot hold `nil`")]
+    #[diagnostic(help(
+        "to store `nil`, declare the elements nullable: `{elem}?`. To take the entry out instead, use `Table.removeKey(t, key)`"
+    ))]
+    NilIntoTable {
+        elem: String,
+        #[label("this may be `nil`")]
+        span: miette::SourceSpan,
+    },
+
     #[error("table key of type `{found}` is incompatible with declared key type `{expected}`")]
     #[diagnostic(help(
         "this table is declared with key type `{expected}` — pass an index of that type"

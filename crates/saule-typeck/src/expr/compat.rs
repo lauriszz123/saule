@@ -309,7 +309,23 @@ pub(crate) fn check_element_compat(
     // `infer_arg` rather than `infer`: an element fills a declared slot the
     // same way an argument does, so `local bs: byte[] = {1, 2, 3}` reads its
     // literals against `byte` instead of against their own widest type.
-    if let Some(value_ty) = crate::expr::infer::infer_arg(value, expected, scope)
+    let value_ty = crate::expr::infer::infer_arg(value, expected, scope);
+    // Only a `T?` holds `nil`, in a table as in a variable: a `nil` stored
+    // in a `table<string, integer>` comes back out of a loop typed
+    // `integer` (#50). A `table<string, any>` is the exception: it is how
+    // dynamic data is held, and keeping a `nil` there is what lets
+    // `{"x": null}` survive a JSON round trip (LANGUAGE.md, Removing Keys).
+    if !is_nullable(expected)
+        && !is_any(expected)
+        && (matches!(value.value, Expr::Nil) || value_ty.as_ref().is_some_and(is_nullable))
+    {
+        errors.push(TypeCheckError::NilIntoTable {
+            elem: type_to_string(expected),
+            span: to_source_span(value.span.clone()),
+        });
+        return;
+    }
+    if let Some(value_ty) = value_ty
         && !types_compatible(expected, &value_ty)
     {
         errors.push(TypeCheckError::TableElementTypeMismatch {
