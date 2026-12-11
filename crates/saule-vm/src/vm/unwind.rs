@@ -83,6 +83,10 @@ impl Vm {
             .first()
             .filter(|(_, chunk, _)| chunk.module_index + 1 < entry)
             .map(|(_, chunk, _)| std::sync::Arc::new((*chunk.source).clone()));
+        // The error can only carry the value's text. A run nested in a
+        // built-in's call ends here, and the `catch` around that built-in
+        // is offered the value itself (`catch_fault`).
+        saule_runtime::error::park_thrown(value.clone());
         Err(RuntimeError::Thrown {
             value: value.to_display_string(),
             span,
@@ -165,10 +169,14 @@ impl Vm {
                 .filter(|label| !label.is_empty())
                 .map(|label| label.offset()),
         };
-        // What the handler is given: a `RuntimeError` with the failure's
-        // text. A program with no such class (one built before there was
-        // one) has nothing to be handed, and the failure ends it.
-        let Some(value) = self.runtime_error(e.to_string()) else {
+        // What the handler is given: the value a `throw` in a callback threw,
+        // when that is what failed the built-in that called it (#73), and
+        // otherwise a `RuntimeError` with the failure's text. A program with
+        // no such class (one built before there was one) has nothing to be
+        // handed, and the failure ends it.
+        let Some(value) =
+            saule_runtime::error::parked_thrown().or_else(|| self.runtime_error(e.to_string()))
+        else {
             return Some(e);
         };
         // The instruction that failed, when the error is the one it built:

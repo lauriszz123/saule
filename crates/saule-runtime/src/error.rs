@@ -435,6 +435,35 @@ pub fn unsupported(thing: &'static str, span: std::ops::Range<usize>) -> Runtime
     RuntimeError::Unsupported { thing, span }
 }
 
+thread_local! {
+    /// The value of the last `throw` no handler caught, kept beside its
+    /// [`RuntimeError::Thrown`], which only holds the value's text.
+    ///
+    /// A callback a built-in calls runs in a nested run of the engine. A
+    /// `throw` that escapes it reaches the built-in as an error, and the
+    /// built-in reports a failure of its own (`Table.sort: comparator
+    /// failed: …`). The `catch` around the built-in is offered the value
+    /// kept here rather than that failure, so `catch e: Boom` catches the
+    /// `Boom` (#73).
+    static THROWN: std::cell::RefCell<Option<crate::Value>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Keep `value`, a `throw` leaving a run with no handler for it.
+pub fn park_thrown(value: crate::Value) {
+    THROWN.with(|t| *t.borrow_mut() = Some(value));
+}
+
+/// The kept value of the last uncaught `throw`, if it is still pending.
+pub fn parked_thrown() -> Option<crate::Value> {
+    THROWN.with(|t| t.borrow().clone())
+}
+
+/// The pending `throw` was handled — caught, or reported — and must not be
+/// offered to a later `catch`.
+pub fn clear_thrown() {
+    THROWN.with(|t| *t.borrow_mut() = None);
+}
+
 /// Diagnostic wrapper that carries an imported module's `NamedSource` so
 /// miette renders the offending snippet from *that* file. Used as the
 /// `#[diagnostic_source]` of [`RuntimeError::ImportFailed`].
