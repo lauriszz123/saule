@@ -175,6 +175,31 @@ fn fmt_one(path: &PathBuf, write: bool, options: FmtOptions) -> Result<(), ()> {
     Ok(())
 }
 
+/// Warn without writing files or preventing publication.
+pub(crate) fn warn_unformatted(paths: impl IntoIterator<Item = PathBuf>) {
+    let mut configs = ConfigCache::default();
+    for path in paths {
+        let result = fs::read_to_string(&path)
+            .map_err(|err| err.to_string())
+            .and_then(|source| {
+                format_source(&path.to_string_lossy(), &source, configs.options_for(&path))
+                    .map(|formatted| formatted != source)
+                    .map_err(|err| err.to_string())
+            });
+        match result {
+            Ok(true) => eprintln!(
+                "warning: {} is not formatted; run `saule fmt -w`",
+                path.display()
+            ),
+            Ok(false) => {}
+            Err(err) => eprintln!(
+                "warning: could not check formatting of {}: {err}",
+                path.display()
+            ),
+        }
+    }
+}
+
 fn format_source(name: &str, source: &str, options: FmtOptions) -> Result<String, Report> {
     let make_src = || NamedSource::new(name, source.to_string());
     let raw = saule_lexer::Lexer::new(source)

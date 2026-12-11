@@ -132,6 +132,7 @@ matching, generics, error handling and the module system.
 | `saule fmt -w <file>` | Format source in place (without `-w` it prints the result) |
 | `saule init [--lib]` | Scaffold a project or a library |
 | `saule install` / `update` / `remove` / `list` | Manage dependencies |
+| `saule publish [--dry-run] [--no-release]` | Validate and publish a package |
 | `saule disasm` | Show the bytecode |
 
 ## Packages
@@ -150,7 +151,8 @@ A package is `<owner>@<repo>`, optionally pinned with `:<version>`. It is
 installed once, globally, and shared by every project. Dependencies resolve to
 exact commits recorded in `saule.lock` — commit that file. A library declares
 its own import name, so where it lives is independent of what is typed to
-import it, and publishing one means pushing a Git tag.
+import it. Use [`saule publish`](LANGUAGE.md#publishing-packages) to validate
+a package, push a version tag, and optionally create a GitHub Release.
 
 A path dependency is different in kind: it is used *where it lies*, so
 edits take effect immediately. That is what to reach for with a library being
