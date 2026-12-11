@@ -4,6 +4,25 @@ Newest first. Releases not listed here had no notes written for them; see
 [GitHub Releases](https://github.com/lauriszz123/saule/releases) and the commit
 history.
 
+## 26.38
+
+### Fixed
+
+- **A class may have more than 255 methods, and a program more than 256
+  modules.** Both were refused at run time, and `saule check` passed the
+  program, so a large app (a window manager) found out only when it was
+  started. A call to a method past the 255th carries its slot in a second
+  instruction word, so calls to the first 255 cost what they did. A call
+  between modules now has room for 1024 modules of 16 384 functions each,
+  up from 256 of 65 536
+  ([#136](https://github.com/lauriszz123/saule/issues/136)).
+
+### Breaking
+
+- **Programs compiled by an earlier Saule are rebuilt.** The bytecode
+  format changed (to 3), and a `.saulec` file or a `saule build --shared`
+  program from 26.37 or before is refused with a message saying so.
+
 ## 26.37
 
 ### Added

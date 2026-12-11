@@ -1774,12 +1774,12 @@ impl Vm {
                         }
                     }
                     Op::CALLK => {
-                        // Packed 8/16: the module, then the proto. A proto
+                        // Packed 10/14 (`op::pack_call`): the module, then the proto. A proto
                         // index means nothing outside its own chunk, and
                         // `self.super()` on a parent from another module is
                         // exactly this call crossing that boundary.
                         let packed = self.extra_arg(code.as_ptr(), &mut pc);
-                        let (tm, target) = ((packed >> 16) as usize, packed & 0xFFFF);
+                        let (tm, target) = crate::op::unpack_call(packed);
                         let n_args = self.arg_count(ins.b(), base + a);
                         let n_ret = if ins.c() == 0 {
                             ALL_RESULTS
@@ -1852,7 +1852,7 @@ impl Vm {
                     }
                     Op::TAILCALLK => {
                         let packed = self.extra_arg(code.as_ptr(), &mut pc);
-                        let (tm, target) = ((packed >> 16) as usize, packed & 0xFFFF);
+                        let (tm, target) = crate::op::unpack_call(packed);
                         let n_args = self.arg_count(ins.b(), base + a);
                         let tc = Rc::clone(&self.shared.tables().chunks[tm]);
                         // SAFETY: held from the closure cache, which outlives

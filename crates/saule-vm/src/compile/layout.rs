@@ -639,9 +639,11 @@ fn build_one(
         }
     }
     debug_assert_eq!(vowner.len(), vtable.len(), "one owner per vtable slot");
-    if vtable.len() > u8::MAX as usize {
+    // A slot is a `u16`; past 255 a call carries it in `EXTRAARG`
+    // (`emit_callm`).
+    if vtable.len() > u16::MAX as usize {
         return Err(CompileError::unsupported(
-            "a class with more than 255 methods",
+            "a class with more than 65535 methods",
             span.clone(),
         ));
     }

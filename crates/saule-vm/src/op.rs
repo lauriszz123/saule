@@ -44,6 +44,23 @@ pub const STATIC_SLOT_BITS: u32 = 10;
 
 /// How many classes a program can have whose statics are reached by
 /// number: as many as the class part of a packed operand can count.
+/// A `CALLK`/`TAILCALLK` target in `EXTRAARG`'s 24 bits: the module in
+/// the top [`CALL_MODULE_BITS`], the proto in the rest (1024 modules of
+/// 16 384 functions each). [`pack_call`] and [`unpack_call`].
+pub const CALL_PROTO_BITS: u32 = 14;
+pub const CALL_MODULE_BITS: u32 = 24 - CALL_PROTO_BITS;
+pub const MAX_CALL_MODULES: usize = 1 << CALL_MODULE_BITS;
+pub const MAX_CALL_PROTOS: u32 = 1 << CALL_PROTO_BITS;
+
+pub const fn pack_call(module: u32, proto: u32) -> u32 {
+    (module << CALL_PROTO_BITS) | proto
+}
+
+#[inline(always)]
+pub const fn unpack_call(packed: u32) -> (usize, u32) {
+    ((packed >> CALL_PROTO_BITS) as usize, packed & (MAX_CALL_PROTOS - 1))
+}
+
 pub const MAX_STATIC_CLASSES: u32 = 1 << (24 - STATIC_SLOT_BITS);
 
 /// How many static fields, or static methods, one class can have.

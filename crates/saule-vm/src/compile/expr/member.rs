@@ -438,7 +438,7 @@ impl Compiler<'_> {
             self.expr_to(obj, base)?;
             self.expr_to(index, base + 1)?;
             let a = self.reg8(base, span)?;
-            self.emit(Instruction::abc(Op::CALLM, a, 2, slot as u8), span);
+            self.emit_callm(a, 2, slot, span);
             self.move_result(base, dst, span)?;
             self.free_to(m);
             // An `OpIndex` overload returns whatever the method returns, so

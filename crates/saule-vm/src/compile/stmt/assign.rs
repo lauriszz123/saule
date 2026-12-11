@@ -284,7 +284,7 @@ impl Compiler<'_> {
                 self.expr_to(index, base + 1)?;
                 self.rhs_to(value, base + 2, span)?;
                 let a = self.reg8(base, span)?;
-                self.emit(Instruction::abc(Op::CALLM, a, 3, slot as u8), span);
+                self.emit_callm(a, 3, slot, span);
                 self.free_to(m);
                 return Ok(());
             }

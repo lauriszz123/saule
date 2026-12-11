@@ -146,3 +146,49 @@ fn a_file_that_is_no_built_program_is_run_as_before() {
         "a|b\n"
     );
 }
+
+#[test]
+fn a_program_of_more_than_256_modules_runs() {
+    // Calls between modules carry the module's number: past the 256th,
+    // the window manager's size, it used to be refused. Each module calls
+    // the one before it, and each class's `init` calls its parent's in
+    // the module before it.
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("many_modules");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("src")).expect("create src");
+    std::fs::write(
+        root.join("saule.config"),
+        "name: \"many\"\nversion: \"0.1.0\"\nentry: \"src/main.sau\"\nsrc_dirs: [\"src\"]\n",
+    )
+    .expect("write config");
+    let n = 300;
+    std::fs::write(
+        root.join("src/m0.sau"),
+        "export fn step0(x: integer) -> integer\n  return x + 1\nend\nexport class K0\n  v: integer = 0\n  fn init(v: integer)\n    self.v = v\n  end\nend\n",
+    )
+    .expect("write m0");
+    for i in 1..n {
+        let p = i - 1;
+        std::fs::write(
+            root.join(format!("src/m{i}.sau")),
+            format!(
+                "from m{p} import step{p}, K{p}\n\
+                 export fn step{i}(x: integer) -> integer\n  return step{p}(x) + 1\nend\n\
+                 export class K{i} extends K{p}\n  fn init(v: integer)\n    self.super(v + 1)\n  end\nend\n"
+            ),
+        )
+        .expect("write a module");
+    }
+    let last = n - 1;
+    std::fs::write(
+        root.join("src/main.sau"),
+        format!(
+            "from m{last} import step{last}, K{last}\n\
+             class Main\n  static fn main()\n    println(tostring(step{last}(0)))\n    println(tostring(K{last}(0).v))\n  end\nend\n"
+        ),
+    )
+    .expect("write main");
+    let out = saule().arg("run").arg(&root).output().expect("run saule run");
+    assert!(out.status.success(), "{}", said(&out));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{n}\n{last}\n"), "{}", said(&out));
+}
