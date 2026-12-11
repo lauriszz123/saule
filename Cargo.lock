@@ -1003,6 +1003,7 @@ dependencies = [
  "libc",
  "libloading",
  "miette",
+ "mio",
  "object",
  "saule-ast",
  "saule-docs",

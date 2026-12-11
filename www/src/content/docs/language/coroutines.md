@@ -257,6 +257,12 @@ interleave on one thread and are stepped by hand, a generator that never
 ends, and a task that fails without taking the others with it — is the
 [`scheduler`](/saule/examples/scheduler/) example.
 
+For network code the standard library has that scheduler built in.
+`Net.spawn` makes a task out of a function, and `Net.run` runs the tasks. A
+socket call that has to wait suspends its task, and the others run until
+the socket is ready. The task's code never yields by hand, and reads as if
+each call blocked. See [`Net`](/saule/stdlib/net/).
+
 See the [`Coroutine` reference](/saule/stdlib/coroutine/) for every method.
 
 ---

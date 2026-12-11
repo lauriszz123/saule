@@ -33,6 +33,8 @@ pub mod io;
 pub mod ipc;
 pub mod iter;
 pub mod math;
+#[cfg(any(unix, windows))]
+pub mod net;
 pub mod ops;
 pub mod os;
 /// Lua-style patterns, backing `String.match`, `String.gmatch` and
@@ -79,6 +81,8 @@ pub fn register_builtin_packages() {
     register(&ipc::IPC_PACKAGE);
     #[cfg(any(unix, windows))]
     register(&pty::PTY_PACKAGE);
+    #[cfg(any(unix, windows))]
+    register(&net::NET_PACKAGE);
 }
 
 /// Walk every registered package and let it register its native

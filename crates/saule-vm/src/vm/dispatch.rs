@@ -293,8 +293,20 @@ impl Vm {
         let args: Vec<Value> = (0..n_args)
             .map(|i| (*self.reg(base + a + 1 + i)).clone())
             .collect();
-        let vs =
-            self.foreign(|_| saule_runtime::call::call_method(&recv, name, &args, site.span()))?;
+        let vs = match self
+            .foreign(|_| saule_runtime::call::call_method(&recv, name, &args, site.span()))
+        {
+            Ok(vs) => vs,
+            // A method of a native object that has nothing to answer yet,
+            // asking to park: see `Vm::park_or_block`.
+            Err(e) => match saule_runtime::park::take_request() {
+                Some(wait) => {
+                    self.park_or_block(wait, site)?;
+                    return self.call_member_by_name(k, ins, base, a, chunk, site, pc);
+                }
+                None => return Err(e),
+            },
+        };
         self.store_owned(base + a, vs, n_ret);
         Ok(())
     }

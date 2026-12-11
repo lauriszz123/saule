@@ -462,6 +462,63 @@ impl Vm {
         )
     }
 
+    /// A native called by [`call_native`](Self::call_native) failed with
+    /// `message`. Usually that is the error it becomes. But a native that
+    /// has nothing to answer yet may have asked to park
+    /// ([`saule_runtime::park`]): then the task this register file runs is
+    /// suspended on the call, or, where it cannot be, the call waits here and
+    /// is made again.
+    #[cold]
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn native_failed(
+        &mut self,
+        message: String,
+        name: &'static str,
+        callee: &Value,
+        dst: usize,
+        n_args: usize,
+        n_ret: u8,
+        site: &Site<'_>,
+    ) -> Result<(), RuntimeError> {
+        match saule_runtime::park::take_request() {
+            Some(wait) => {
+                self.park_or_block(wait, site)?;
+                self.call_native(callee, dst, n_args, n_ret, site)
+            }
+            None => Err(self.native_failure(message, name, site)),
+        }
+    }
+
+    /// Suspend this register file on the call at `site` until `wait` is
+    /// ready, leaving the loop as a `yield` does ([`RuntimeError::Yield`])
+    /// with the pc on the call, so that resuming makes it again. Nothing is
+    /// handed to the resumer: the scheduler collects `wait` itself.
+    ///
+    /// Only a task's register file can be suspended, and only at a call the
+    /// code made. Anywhere else this waits for `wait` here and returns, and
+    /// the caller makes the call again.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn park_or_block(
+        &mut self,
+        wait: saule_runtime::park::Wait,
+        site: &Site<'_>,
+    ) -> Result<(), RuntimeError> {
+        if self.coroutine != 0
+            && let Site::Code(_, here) = site
+        {
+            self.frames.last_mut().expect("a call runs in a frame").pc = *here;
+            self.results.clear();
+            // `resume` stores nothing: the call made again has the answer.
+            self.yield_slot = (0, 0);
+            saule_runtime::park::parked(wait);
+            return Err(RuntimeError::Yield);
+        }
+        saule_runtime::park::block_on(wait);
+        Ok(())
+    }
+
     /// The error a native's `Err(message)` becomes.
     ///
     /// Most natives fail because they were handed something they cannot work
@@ -553,7 +610,12 @@ impl Vm {
                 let v = self.foreign(|vm| (nf.func)(&vm.stack[args_from..args_from + n_args]));
                 crate::sampling::leave_native(running);
                 self.sample_point();
-                let v = v.map_err(|m| self.native_failure(m, nf.name, site))?;
+                let v = match v {
+                    Ok(v) => v,
+                    Err(m) => {
+                        return self.native_failed(m, nf.name, callee, dst, n_args, n_ret, site);
+                    }
+                };
                 // **Moved**, not cloned. `store_results` takes a slice, so
                 // the one value a `Native` returns went in by reference and
                 // came back out through `cloned()` — a refcount pair per
@@ -567,7 +629,12 @@ impl Vm {
                 let vs = self.foreign(|vm| (nc.func)(&vm.stack[args_from..args_from + n_args]));
                 crate::sampling::leave_native(running);
                 self.sample_point();
-                let vs = vs.map_err(|m| self.native_failure(m, nc.name, site))?;
+                let vs = match vs {
+                    Ok(vs) => vs,
+                    Err(m) => {
+                        return self.native_failed(m, nc.name, callee, dst, n_args, n_ret, site);
+                    }
+                };
                 self.store_owned(dst, vs, n_ret);
                 Ok(())
             }

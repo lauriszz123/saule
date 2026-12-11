@@ -1,0 +1,4 @@
+-- A port is an integer: a string is a compile error, not a failure when
+-- the program connects.
+local conn = Net.connect("127.0.0.1", "8080")
+conn.close()
