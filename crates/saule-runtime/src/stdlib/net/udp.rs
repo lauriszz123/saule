@@ -15,6 +15,9 @@ use crate::value::{ForeignClass, Value};
 
 const SOCKET: &str = "UdpSocket";
 
+/// The largest datagram UDP can carry.
+const DATAGRAM_MAX: usize = 64 * 1024;
+
 pub(super) struct Socket {
     /// `None` once closed.
     sock: Option<UdpSocket>,
@@ -125,11 +128,14 @@ fn receive(args: &[Value]) -> Result<Vec<Value>, String> {
         let Some(sock) = s.sock.as_ref() else {
             return Err(closed(WHAT));
         };
-        let mut buf = vec![0u8; max];
+        // Room for any datagram, then cut to `max`. Unix truncates a
+        // datagram that does not fit, but Windows fails the receive
+        // (WSAEMSGSIZE) and says nothing of who sent it.
+        let mut buf = vec![0u8; DATAGRAM_MAX];
         let (n, from) = io_op(WHAT, token, Interest::Read, timeout, &mut resumed, || {
             sock.recv_from(&mut buf)
         })?;
-        buf.truncate(n);
+        buf.truncate(n.min(max));
         Ok(vec![
             bytes_value(buf),
             str_value(from.ip().to_string()),

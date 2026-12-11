@@ -163,7 +163,7 @@ port on every IPv4 interface, which suits a client.
 | `UdpSocket` method | |
 |---|---|
 | `u.sendTo(data: bytes, host: string, port: integer)` | one datagram; `data` may also be a `string` |
-| `u.receive(max: integer?) -> (bytes, string, integer)` | the next datagram (up to `max` bytes, 64 KiB by default), and the address and port it came from |
+| `u.receive(max: integer?) -> (bytes, string, integer)` | the next datagram, and the address and port it came from; past `max` bytes (64 KiB by default) the rest of it is dropped |
 | `u.setTimeout(seconds: float?)` | how long one `receive` or `sendTo` may wait |
 | `u.port() -> integer` | the port it is bound to |
 | `u.close()` | closes it |

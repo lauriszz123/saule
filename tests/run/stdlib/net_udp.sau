@@ -12,8 +12,18 @@ assert(port == a.port())
 
 -- A reply to where it came from, as bytes, read no further than `max`.
 b.sendTo(Bytes.fromString("pong!"), host, port)
-local reply = a.receive(4)
-assert(#reply == 4)
+-- The rest of a datagram longer than that is dropped: on every platform,
+-- though Windows itself would refuse the receive.
+local reply, _, _ = a.receive(4)
+assert(Bytes.toString(reply) == "pong", Bytes.toString(reply) ?? "")
+a.setTimeout(0.05)
+try
+  a.receive()
+  assert(false, "the `!` does not arrive on its own")
+catch e: NetError
+  assert(e.kind == "timeout", e.kind)
+end
+a.setTimeout(nil)
 
 -- Nothing arrives: the wait ends at the timeout.
 b.setTimeout(0.05)
