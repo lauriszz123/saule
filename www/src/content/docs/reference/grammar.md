@@ -66,7 +66,8 @@ call, a `when(…):stage()` pipeline or a `match`, as in Lua. A name, a field,
 an index, a literal or an operator alone on a line is a compile error, `this
 statement does nothing`. Two places keep the value, so a bare expression is
 right there: the last statement of a block-bodied `match` arm, which is the
-arm's value, and the last line typed into the REPL, which it prints.
+arm's value, and the last top-level statement of a module, which the REPL
+prints and an embedder gets back from running it.
 
 ### Declarations
 
@@ -182,6 +183,7 @@ suffix ::= '.' (Name | 'super')
 
 args ::= '(' [arg {',' arg}] ')'
 arg  ::= [Name ':'] exp
+       | '...' exp                  -- a spread: last, into a '...' parameter
 
 primary ::= Numeral | String | 'true' | 'false' | 'nil' | 'self'
           | Name

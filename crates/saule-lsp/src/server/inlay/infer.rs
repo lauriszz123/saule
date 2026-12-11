@@ -56,7 +56,7 @@ impl<'a> Cx<'a> {
     pub(crate) fn infer_type(&self, e: &Expr) -> Option<Type> {
         match e {
             // A recovery hole gives no type, so no hint is rendered.
-            Expr::Error => None,
+            Expr::Error | Expr::Spread(_) => None,
             Expr::Int(_) => Some(Type::Named("integer".into())),
             Expr::Float(_) => Some(Type::Named("float".into())),
             Expr::Bool(_) => Some(Type::Named("boolean".into())),

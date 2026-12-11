@@ -143,6 +143,29 @@ impl Vm {
             Value::Table(Rc::new(RefCell::new(TableObject::from_array(items))));
     }
 
+    /// `UNPACK`: the table in `R[A]` laid out as `R[A]..`, with `top` past
+    /// the last, for the `B = 0` call after it to take as its arguments.
+    #[inline(never)]
+    fn unpack(&mut self, base: usize, a: usize, site: &Site<'_>) -> Result<(), RuntimeError> {
+        let items: Vec<Value> = match self.reg(base + a) {
+            Value::Table(t) => {
+                let t = t.borrow();
+                (1..=t.array_len() as i64)
+                    .map(|i| t.get(&Value::Int(i)))
+                    .collect()
+            }
+            other => {
+                return Err(RuntimeError::fault(
+                    "`...` can only spread a table",
+                    format!("this is {}", other.type_name()),
+                    site.span(),
+                ));
+            }
+        };
+        self.store_results(base + a, &items, ALL_RESULTS);
+        Ok(())
+    }
+
     /// `NEWVAR`: an enum variant carrying a positional payload.
     #[inline(never)]
     fn new_variant(
@@ -257,7 +280,8 @@ impl Vm {
         // `A` holds the receiver and `A+1..` the arguments, matching
         // `CALLM` — so a call site can switch between the two without
         // moving anything.
-        let n_args = (ins.b() as usize).saturating_sub(1);
+        // `B = 0` after an `UNPACK`: the arguments run to `top`.
+        let n_args = self.arg_count(ins.b(), base + a + 1);
         let n_ret = if ins.c() == 0 {
             ALL_RESULTS
         } else {
@@ -2176,7 +2200,9 @@ impl Vm {
                         // or a `return` passing the callee's results through.
                         let slot = self.extra_arg(code.as_ptr(), &mut pc) as usize;
                         let recv = base + a;
-                        let n_args = (ins.b() as usize).saturating_sub(1);
+                        // `B = 0` after an `UNPACK`: the arguments run from
+                        // past the receiver to `top`.
+                        let n_args = self.arg_count(ins.b(), recv + 1);
                         let n_ret = if ins.c() == 0 {
                             ALL_RESULTS
                         } else {
@@ -2274,7 +2300,8 @@ impl Vm {
                                 });
                             }
                         };
-                        let n_args = (ins.b() as usize).saturating_sub(1);
+                        // `B = 0` after an `UNPACK`, as `CALLK` reads it.
+                        let n_args = self.arg_count(ins.b(), base + a);
                         self.frames.last_mut().expect("frame").pc = pc as u32;
                         let dst = (base + a) as u32;
                         let n_ret = if ins.c() == 0 {
@@ -2493,6 +2520,12 @@ impl Vm {
                     // gets an empty table, not nil — the parameter is always a
                     // table.
                     Op::VARARG => self.vararg(base, a),
+                    Op::UNPACK => {
+                        if let Err(e) = self.unpack(base, a, &Site::Code(&proto, here)) {
+                            self.native_throw(e, pc, &proto, here)?;
+                            continue 'reentry;
+                        }
+                    }
                     Op::SELFFUNC => {
                         // The frame's own handle — no allocation, no cell,
                         // and therefore no cycle. See the opcode's doc.

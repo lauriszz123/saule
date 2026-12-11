@@ -1,0 +1,7 @@
+-- A spread is the last argument of a call (#54).
+fn log(level: string, ...parts: string)
+  println(level .. Table.concat(parts, " "))
+end
+
+local words: string[] = {"a"}
+log(...words, "end")

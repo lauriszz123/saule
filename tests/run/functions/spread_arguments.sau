@@ -1,0 +1,102 @@
+-- `f(...xs)` passes each element of `xs` as its own argument, into the
+-- callee's `...` parameter (#54): a wrapper can forward what it was given.
+local said: string[] = {}
+
+fn log(level: string, ...parts: string)
+  Table.insert(said, level .. ": " .. Table.concat(parts, " "))
+end
+
+fn warn(...parts: string)
+  log("warn", ...parts)
+end
+
+warn("disk", "almost", "full")
+local words: string[] = {"a", "b"}
+log("debug", ...words)
+log("debug", "first", ...words)
+local none: string[] = {}
+log("empty", ...none)
+assert(said[1] == "warn: disk almost full")
+assert(said[2] == "debug: a b")
+assert(said[3] == "debug: first a b")
+assert(said[4] == "empty: ")
+
+-- A generic `...` binds its parameter from the elements.
+fn sum<N>(...xs: N) -> integer
+  local total = 0
+  for _, x in xs do
+    total = total + (x as integer)!
+  end
+  return total
+end
+
+local nums: integer[] = {1, 2, 3, 4}
+assert(sum(...nums) == 10)
+assert(sum(10, ...nums) == 20)
+
+-- Built-ins take a spread too.
+assert(Math.max(0, ...nums) == 4)
+assert(String.format("%s-%s", ...words) == "a-b")
+
+-- Methods, statics, a constructor, and a static calling a sibling by name.
+class Logger
+  lines: string[] = {}
+
+  fn say(...parts: string)
+    Table.insert(self.lines, Table.concat(parts, ","))
+  end
+
+  fn again(...parts: string)
+    self.say(...parts)
+  end
+
+  static fn join(...parts: string) -> string
+    return Table.concat(parts, "+")
+  end
+
+  static fn relay(...parts: string) -> string
+    return join(...parts)
+  end
+end
+
+local lg = Logger()
+lg.say(...words)
+lg.again(...words)
+assert(lg.lines[1] == "a,b" and lg.lines[2] == "a,b")
+assert(Logger.join(...words) == "a+b")
+assert(Logger.relay(...words) == "a+b")
+
+class Bag
+  items: string[] = {}
+
+  fn init(...items: string)
+    self.items = items
+  end
+end
+
+assert(#Bag(...words).items == 2)
+
+-- A method reached through a spread runs in the coroutine that called it,
+-- so its `yield`s reach `resume`.
+class Gen
+  fn run(co: Yielder<integer>, ...xs: integer)
+    for _, x in xs do
+      co.yield(x)
+    end
+  end
+end
+
+local gen = Gen()
+local c: Coroutine<integer> = Coroutine.create(fn(co)
+  gen.run(co, ...nums)
+end)
+local got = 0
+while c.status() != "dead" do
+  local v = c.resume()
+  if v != nil then
+    got = got + v
+  end
+end
+assert(got == 10)
+
+println(said[1])

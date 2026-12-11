@@ -77,7 +77,7 @@ impl Resolver {
                     self.call_arg(a);
                 }
             }
-            Expr::ForceUnwrap(inner) => self.expr(inner),
+            Expr::ForceUnwrap(inner) | Expr::Spread(inner) => self.expr(inner),
             // Resolve the operand; the target type is resolved separately
             // by the typechecker, which is where unknown type names are
             // reported.

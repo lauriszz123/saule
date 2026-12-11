@@ -1,0 +1,8 @@
+-- A spread fills only a `...` parameter: how many elements a table holds
+-- is known only when it runs, so it cannot fill fixed ones (#54).
+fn add(a: integer, b: integer) -> integer
+  return a + b
+end
+
+local pair: integer[] = {1, 2}
+println(add(...pair))

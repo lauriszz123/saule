@@ -73,6 +73,12 @@ pub enum Expr {
     /// `x!`
     ForceUnwrap(Box<Spanned<Expr>>),
 
+    /// `...args` — each element of a table passed as its own argument
+    /// (#54). Only the last positional argument of a call, and only into
+    /// the callee's own `...` parameter: the checker refuses it anywhere
+    /// else, so no other pass meets one outside a call's argument list.
+    Spread(Box<Spanned<Expr>>),
+
     /// `x as T` — one keyword, two readings, chosen by the operand's type.
     ///
     /// On an `any` (or a generic parameter) it is a **checked downcast**:

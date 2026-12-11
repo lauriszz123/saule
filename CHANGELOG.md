@@ -8,6 +8,14 @@ history.
 
 ### Added
 
+- **`f(...xs)` passes a table's elements as arguments.** A wrapper hands
+  on what it was given: `fn warn(...parts: string)` calls `log("warn",
+  ...parts)`. A spread is the last argument of a call and fills the
+  callee's own `...` parameter, so its elements are checked against that
+  parameter's type; a callee with no `...`, a spread before another
+  argument, or a table that may be `nil` is a compile error. It reaches
+  functions, methods, statics, a constructor's `init` and the built-ins
+  ([#54](https://github.com/lauriszz123/saule/issues/54)).
 - **Multi-line strings, `[[ … ]]`, as in Lua.** Help text, a template or
   SQL is written as its lines, between `[[` and `]]`. The text is taken as
   written, with no escapes; a line break straight after `[[` is dropped, and
@@ -93,14 +101,19 @@ about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
   that will have entries cleared as `table<string, integer?>`; a
   `table<string, any>` accepts `nil` as before
   ([#50](https://github.com/lauriszz123/saule/issues/50)).
+- **The arguments a `...` parameter takes are checked.** `log(1, true)`
+  against `fn log(...parts: string)` passed `saule check` and handed the
+  body a "table of strings" holding a number and a boolean. Each argument
+  is now checked against the parameter's type, for a function, a method
+  and a constructor alike.
 - **A statement that does nothing is an error.** `bar` alone on a line in
   a builder block was dropped without a word, and the view never appeared.
   As in Lua, a statement is now a call, a `when(…)` pipeline or a `match`;
   a name, a field, an index, a literal or an operator on its own is a
   compile error, `this statement does nothing`. The last statement of a
-  block-bodied `match` arm, and the last line typed into the REPL, keep
-  their value as before
-  ([#114](https://github.com/lauriszz123/saule/issues/114)).
+  block-bodied `match` arm, and the last top-level statement of a module,
+  which the REPL prints and an embedder gets back, keep their value as
+  before ([#114](https://github.com/lauriszz123/saule/issues/114)).
 
 ## 26.36
 

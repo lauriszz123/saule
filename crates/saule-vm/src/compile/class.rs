@@ -465,6 +465,21 @@ impl Compiler<'_> {
         dst: u16,
         span: &Range<usize>,
     ) -> Result<(), CompileError> {
+        self.construct_spread_to(class, args, None, dst, span)
+    }
+
+    /// [`construct_to`](Self::construct_to), with `Some(xs)` for a call that
+    /// ends `...xs` (#54): its elements are laid out after the arguments by
+    /// `UNPACK`, and `init` is called with `CALLM_MR`, which takes a count
+    /// known at run time where `CALLM` does not.
+    pub fn construct_spread_to(
+        &mut self,
+        class: ClassIdx,
+        args: &[&Spanned<Expr>],
+        spread: Option<&Spanned<Expr>>,
+        dst: u16,
+        span: &Range<usize>,
+    ) -> Result<(), CompileError> {
         let m = self.mark();
         let inst = self.alloc(span)?;
         let ia = self.reg8(inst, span)?;
@@ -493,11 +508,25 @@ impl Compiler<'_> {
             // Called on a *copy* of the instance: `CALLM` writes its result
             // over the receiver, and `init` returns nil.
             let cm = self.mark();
-            let base = self.alloc_n(args.len() as u16 + 1, span)?;
+            let base = self.alloc_n(args.len() as u16 + 1 + spread.is_some() as u16, span)?;
             let a = self.reg8(base, span)?;
             self.emit(Instruction::abc(Op::MOVE, a, ia, 0), span);
             for (i, arg) in args.iter().enumerate() {
                 self.expr_to(arg, base + 1 + i as u16)?;
+            }
+            if let Some(list) = spread {
+                let at = base + 1 + args.len() as u16;
+                self.expr_to(list, at)?;
+                let u = self.reg8(at, span)?;
+                self.emit(Instruction::abc(Op::UNPACK, u, 0, 0), span);
+                // `CALLM_MR`, the slot in `EXTRAARG`, so `B` can say "to
+                // `top`"; `C = 1` asks for no result.
+                self.emit(Instruction::abc(Op::CALLM_MR, a, 0, 1), span);
+                self.emit(Instruction::ax_of(Op::EXTRAARG, slot as u32), span);
+                self.free_to(cm);
+                self.move_result(inst, dst, span)?;
+                self.free_to(m);
+                return Ok(());
             }
             // The object was made on the line above, so its class is this
             // one and no other: a small `init` is compiled right here, with

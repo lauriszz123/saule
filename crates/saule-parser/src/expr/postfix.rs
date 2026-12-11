@@ -236,6 +236,17 @@ impl Parser {
             let value = self.with_trailing_block(|p| p.parse_expression())?;
             return Ok(CallArg::Named { name, value });
         }
+        // `...xs`: the elements of `xs` as arguments (#54). Where one may
+        // stand is the checker's to say, so it parses in any position.
+        if self.check(&Token::Ellipsis) {
+            let start = self.advance().span.start;
+            let list = self.parse_expression()?;
+            let span = start..list.span.end;
+            return Ok(CallArg::Positional(Spanned::new(
+                Expr::Spread(Box::new(list)),
+                span,
+            )));
+        }
         Ok(CallArg::Positional(
             self.with_trailing_block(|p| p.parse_expression())?,
         ))

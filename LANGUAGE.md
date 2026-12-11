@@ -1485,6 +1485,43 @@ end
 print(sum(1, 2, 3, 4, 5))    -- 15
 ```
 
+In the body, `values` is a `table<integer>` of what the call passed after the
+fixed parameters, empty when it passed nothing. Each of those arguments is
+checked as an `integer`: `sum(1, "2")` is a compile error.
+
+#### Spreading a Table into a Call
+
+`...xs` as the last argument of a call passes each element of `xs` as its own
+argument. It is how a wrapper hands on what it was given:
+
+```luau
+fn log(level: string, ...parts: string)
+    println("[" .. level .. "] " .. Table.concat(parts, " "))
+end
+
+fn warn(...parts: string)
+    log("warn", ...parts)            -- [warn] disk almost full
+end
+
+warn("disk", "almost", "full")
+
+local words: table<string> = {"a", "b"}
+log("debug", "first", ...words)      -- [debug] first a b
+```
+
+A spread fills the callee's own `...` parameter and nothing else, so it comes
+last, after every fixed argument, with no named argument or trailing block
+beside it. Its table holds elements of the type that parameter takes, and may
+not be `nil`. It works for every callee with a `...` parameter: a function, a
+method, a `static fn`, a constructor's `init`, and the built-ins such as
+`String.format` and `Math.max`.
+
+How many elements a table holds is known only when the program runs, so a
+spread cannot fill fixed parameters. `add(...pair)` against `fn add(a:
+integer, b: integer)` is a compile error; pass `add(pair[1], pair[2])`. A
+function *value* does not say in its type that it takes a `...`, so a spread
+into one is refused too.
+
 ### Generic Functions
 
 ```luau
@@ -4621,7 +4658,8 @@ call, a `when(…):stage()` pipeline or a `match`, as in Lua. A name, a field,
 an index, a literal or an operator alone on a line is a compile error, `this
 statement does nothing`. Two places keep the value, so a bare expression is
 right there: the last statement of a block-bodied `match` arm, which is the
-arm's value, and the last line typed into the REPL, which it prints.
+arm's value, and the last top-level statement of a module, which the REPL
+prints and an embedder gets back from running it.
 
 ### Declarations
 
@@ -4737,6 +4775,7 @@ suffix ::= '.' (Name | 'super')
 
 args ::= '(' [arg {',' arg}] ')'
 arg  ::= [Name ':'] exp
+       | '...' exp                  -- a spread: last, into a '...' parameter
 
 primary ::= Numeral | String | 'true' | 'false' | 'nil' | 'self'
           | Name

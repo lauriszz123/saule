@@ -1,0 +1,7 @@
+-- Each argument a `...name: T` parameter takes is a `T`. They went
+-- unchecked, so a `log(1, true)` against `...parts: string` ran (#54).
+fn log(...parts: string)
+  println(Table.concat(parts, " "))
+end
+
+log("a", true)

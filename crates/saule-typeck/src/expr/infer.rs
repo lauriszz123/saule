@@ -35,6 +35,13 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
         // for anything it can't see through, and it keeps the hole from
         // provoking a second diagnostic on top of the parse error.
         Expr::Error => None,
+        // It stands for its elements, so where a call's generics are bound
+        // from its arguments, `...xs` binds the `...` parameter's `T` as one
+        // element would.
+        Expr::Spread(inner) => match infer(inner, scope)? {
+            Type::Table { value, .. } => Some(*value),
+            _ => None,
+        },
         Expr::Nil => Some(Type::Named("nil".into())),
         Expr::Int(_) => Some(Type::Named("integer".into())),
         Expr::Float(_) => Some(Type::Named("float".into())),
