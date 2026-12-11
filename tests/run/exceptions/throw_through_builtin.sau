@@ -1,0 +1,70 @@
+-- A `throw` in a callback a built-in function calls reaches the `catch`
+-- around the built-in as itself, not as a `RuntimeError` naming it (#73):
+-- `catch e: Boom` takes it, and its fields are there.
+class Boom extends Error
+    msg: string
+    fn init(msg: string)
+        self.msg = msg
+    end
+end
+
+local said = ""
+
+-- Table.sort's comparator.
+try
+    Table.sort({3, 1, 2}, fn(a: integer, b: integer) -> boolean
+        throw Boom("from sort")
+    end)
+catch e: Boom
+    said = e.msg
+end
+assert(said == "from sort")
+
+-- An Iter function's callback, caught as the `Error` it extends.
+local thrown: Error? = nil
+try
+    local out: table<integer> = Iter.map({1, 2}, fn(x: integer) -> integer
+        throw Boom("from map")
+    end)
+catch e: Error
+    thrown = e
+end
+assert(thrown is Boom)
+
+-- Through two built-ins: a comparator inside a map callback.
+try
+    local out: table<integer> = Iter.map({1, 2}, fn(x: integer) -> integer
+        Table.sort({2, 1}, fn(a: integer, b: integer) -> boolean
+            throw Boom("deep")
+        end)
+        return x
+    end)
+catch e: Boom
+    said = e.msg
+end
+assert(said == "deep")
+
+-- A clause for another class passes it on to the next `try` out.
+try
+    try
+        Table.sort({2, 1}, fn(a: integer, b: integer) -> boolean
+            throw Boom("outer")
+        end)
+    catch e: RuntimeError
+        said = "wrong clause"
+    end
+catch e: Boom
+    said = e.msg
+end
+assert(said == "outer")
+
+-- A built-in's own failure afterwards is still a `RuntimeError`.
+local xs: table<integer> = {1, 2}
+try
+    Table.insert(xs, 99, 5)
+catch e: Boom
+    said = "stale Boom"
+catch e: RuntimeError
+    said = "refused"
+end
+assert(said == "refused")

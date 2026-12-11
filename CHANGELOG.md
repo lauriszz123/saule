@@ -53,6 +53,12 @@ about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
   plain `g.twice(...)` call's are: their types, their number, and the names
   of named arguments ([#72](https://github.com/lauriszz123/saule/issues/72),
   thanks @juanjopolo25).
+- **A `throw` in a callback reaches `catch` as itself.** An error thrown
+  inside a function a built-in calls back (`Table.sort`'s comparator,
+  `Iter.map`'s function, …) arrived at the `try` around the built-in as a
+  `RuntimeError` naming it, so `catch e: Boom` never saw the `Boom`. It
+  now arrives as the value thrown, fields and all
+  ([#73](https://github.com/lauriszz123/saule/issues/73)).
 - **An enum's own methods have the types they declare.** `local w: string
   = k.word()`, with `word` declared in `k`'s enum, was refused as "cannot
   determine the type of this expression", and every other use of such a
