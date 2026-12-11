@@ -457,13 +457,25 @@ pub(super) fn check_stmt(
             // rather than per iteration).
             //
             // Also improves hover and inlay hints on loop bounds.
-            let _ = crate::expr::infer(from, scope);
-            let _ = crate::expr::infer(to, scope);
+            let from_ty = crate::expr::infer(from, scope);
+            let to_ty = crate::expr::infer(to, scope);
             if let Some(s) = step {
                 let _ = crate::expr::infer(s, scope);
             }
             let mut body_scope = scope.clone();
-            let ty = var_ty.clone().unwrap_or(Type::Named("integer".into()));
+            // An untyped variable is what the loop counts in, decided as the
+            // compiler decides it (`for_numeric`): by `from`, or by `to` when
+            // `from` is not a proved number. `for x = 0.0, 1.0, 0.25` counts
+            // in floats (#66).
+            let numeric = |t: Option<Type>| match t {
+                Some(Type::Named(n)) if n == "integer" || n == "float" => Some(Type::Named(n)),
+                _ => None,
+            };
+            let ty = var_ty.clone().unwrap_or_else(|| {
+                numeric(from_ty)
+                    .or_else(|| numeric(to_ty))
+                    .unwrap_or(Type::Named("integer".into()))
+            });
             body_scope.bind(var.clone(), ty);
             for s in body {
                 check_stmt(s, &mut body_scope, errors);
