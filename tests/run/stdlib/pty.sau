@@ -27,8 +27,11 @@ class Main
 		assert(String.contains(out, "tty"), out)
 		assert(String.contains(out, "30 100"), out)
 
-		-- Ctrl-C is a signal, as at a real terminal.
-		local sleeper: Pty = Os.spawnPty("/bin/sh", {"-c", "trap 'echo caught; exit 3' INT; echo ready; sleep 10"})!
+		-- Ctrl-C is a signal, as at a real terminal. Short sleeps, not one
+		-- long one: a Ctrl-C that arrives before the shell has started
+		-- `sleep` reaches only the shell, whose trap then waits for the
+		-- `sleep` to end.
+		local sleeper: Pty = Os.spawnPty("/bin/sh", {"-c", "trap 'echo caught; exit 3' INT; echo ready; while :; do sleep 1; done"})!
 		Main.readUntil(sleeper, "ready")
 		sleeper.write(Bytes.of(3))
 		assert(String.contains(Main.readUntil(sleeper, "caught"), "caught"))
