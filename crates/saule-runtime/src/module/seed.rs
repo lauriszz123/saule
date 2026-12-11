@@ -109,7 +109,9 @@ pub fn collect_import_seed_io(
 /// parse, or passes names on through more re-exports than the walk
 /// follows, exports nobody knows what, and is left to the driver. A
 /// built-in package is `unresolved_imports`' to report, from its export
-/// list, and an installed one is known only once it is loaded.
+/// list. An installed one is judged by its manifest's (its classes, enums
+/// and interfaces, read without loading the library), named as the driver
+/// names it: by the package, not a path.
 fn collect_unexported(
     module: &Module,
     dir: &Path,
@@ -126,9 +128,20 @@ fn collect_unexported(
         else {
             continue;
         };
-        if crate::native_packages::lookup(path).is_some()
-            || crate::dynamic_packages::is_dynamic_package(path)
-        {
+        if crate::native_packages::lookup(path).is_some() {
+            continue;
+        }
+        if crate::dynamic_packages::is_dynamic_package(path) {
+            let exports = crate::dynamic_packages::export_names(path);
+            for (name, _) in names {
+                if !exports.contains(name) {
+                    out.push(saule_semantic::UnexportedImport {
+                        name: name.clone(),
+                        from: path.clone(),
+                        span: d.span.clone(),
+                    });
+                }
+            }
             continue;
         }
         let Some(abs) = resolve_import_path(dir, path) else {
