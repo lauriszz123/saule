@@ -241,6 +241,10 @@ between both pairs of brackets: `[==[ … ]==]` ends only at `]==]`.
 local nested: string = [==[a table of tables: t[i[1]]]==]
 ```
 
+Block comments take levels the same way: `--[[ … ]]` ends at the first `]]`,
+and `--[==[ … ]==]` only at `]==]`, so code holding a `]]` can be commented
+out whole.
+
 `saule fmt` prints the literal exactly as it was written, indentation inside
 included. As a key or an index, put a space after the `[`, since `[[[`
 would open a string: `t[ [[key]] ]`.
@@ -4789,10 +4793,13 @@ exponent::= ('e' | 'E') ['+' | '-'] digit {digit}
 fSuffix ::= 'f' | 'F'
 String  ::= '"' {stringChar | escape} '"'
           | "'" {stringChar | escape} "'"
+          | longOpen {any} longClose   -- closed by the first longClose with as many '='
 escape  ::= '\n' | '\t' | '\r' | '\0' | '\\' | '\"' | "\'"
           | '\x' hexDigit hexDigit
           | '\u' '{' hexDigit {hexDigit} '}'
-comment ::= '--' {any} newline | '--[[' {any} ']]'
+longOpen  ::= '[' {'='} '['
+longClose ::= ']' {'='} ']'
+comment ::= '--' {any} newline | '--' longOpen {any} longClose
 ```
 
 `Name` is ASCII only, and excludes the keywords:

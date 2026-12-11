@@ -12,8 +12,9 @@ history.
   SQL is written as its lines, between `[[` and `]]`. The text is taken as
   written, with no escapes; a line break straight after `[[` is dropped, and
   every line break is a `\n`. `[==[ … ]==]` ends only at `]==]`, for text
-  that holds a `]]`. `saule fmt` keeps the literal exactly as written, and
-  the editors' grammars and the playground colour it
+  that holds a `]]`, and block comments take the same levels: `--[==[ …
+  ]==]`. `saule fmt` keeps the literal exactly as written, and the editors'
+  grammars and the playground colour both
   ([#47](https://github.com/lauriszz123/saule/issues/47)).
 
 ### Changed

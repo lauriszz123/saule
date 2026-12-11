@@ -60,13 +60,14 @@ const TYPE_ARG_CALL =
 	/^[ \t]*<(?![^>\n]*\b(?:and|or|not)\b)(?:[A-Za-z0-9_,?()\t ]|->)*(?:<(?:[A-Za-z0-9_,?()\t ]|->)*>(?:[A-Za-z0-9_,?()\t ]|->)*)*>[ \t]*\(/;
 
 interface State {
-	/** True while inside a `--[[ … ]]` block comment. */
-	inComment: boolean;
 	/**
-	 * While inside a `[[ … ]]` string that spans lines, what closes it: `]]`,
-	 * or `]==]` after a `[==[`. `null` outside one.
+	 * While inside a `[[ … ]]` string or a `--[[ … ]]` comment that spans
+	 * lines, what closes it: `]]`, or `]==]` after a `[==[`. `null` outside
+	 * one.
 	 */
 	longClose: string | null;
+	/** Which of the two `longClose` is closing: `'string'` or `'comment'`. */
+	longStyle: string;
 	/**
 	 * Nesting depth of the `<...>` type-argument list we're inside, 0 when
 	 * outside. Tracked so the angle brackets colour as brackets rather than
@@ -92,10 +93,11 @@ interface State {
 }
 
 /**
- * Read a `[[ … ]]` string up to `close`, or to the end of the line when it
- * goes on past it, remembering then what will close it.
+ * Read a `[[ … ]]` string or a `--[[ … ]]` comment up to `close`, or to the
+ * end of the line when it goes on past it, remembering then what will close
+ * it. Returns the style to colour it with.
  */
-function longStringRest(stream: StringStream, state: State, close: string): void {
+function longRest(stream: StringStream, state: State, close: string, style: string): string {
 	const at = stream.string.indexOf(close, stream.pos);
 	if (at >= 0) {
 		stream.pos = at + close.length;
@@ -103,15 +105,17 @@ function longStringRest(stream: StringStream, state: State, close: string): void
 	} else {
 		stream.skipToEnd();
 		state.longClose = close;
+		state.longStyle = style;
 	}
+	return style;
 }
 
 const sauleStream = StreamLanguage.define<State>({
 	name: 'saule',
 
 	startState: () => ({
-		inComment: false,
 		longClose: null,
+		longStyle: 'string',
 		angleDepth: 0,
 		expectTypeArgs: false,
 		afterFn: false,
@@ -127,16 +131,10 @@ const sauleStream = StreamLanguage.define<State>({
 			state.afterDot = false;
 		}
 
-		// Block comments span lines, so they're the first thing to resolve.
-		if (state.inComment) {
-			if (stream.match(/^.*?\]\]/)) state.inComment = false;
-			else stream.skipToEnd();
-			return 'comment';
-		}
-		// So do `[[ … ]]` strings.
+		// Block comments and `[[ … ]]` strings span lines, so they're the
+		// first thing to resolve.
 		if (state.longClose !== null) {
-			longStringRest(stream, state, state.longClose);
-			return 'string';
+			return longRest(stream, state, state.longClose, state.longStyle);
 		}
 
 		if (stream.eatSpace()) {
@@ -151,13 +149,12 @@ const sauleStream = StreamLanguage.define<State>({
 		const afterFn = state.afterFn;
 		state.afterFn = false;
 
-		// `--[[ … ]]` block comment, then `--` line comment. Order matters:
-		// a block comment opener also matches the line-comment pattern.
-		if (stream.match('--[[')) {
-			if (stream.match(/^.*?\]\]/)) return 'comment';
-			stream.skipToEnd();
-			state.inComment = true;
-			return 'comment';
+		// `--[[ … ]]` or `--[==[ … ]==]` block comment, then `--` line
+		// comment. Order matters: a block comment opener also matches the
+		// line-comment pattern.
+		const block = stream.match(/^--\[(=*)\[/) as RegExpMatchArray | null;
+		if (block) {
+			return longRest(stream, state, ']' + block[1] + ']', 'comment');
 		}
 		if (stream.match('--')) {
 			stream.skipToEnd();
@@ -168,8 +165,7 @@ const sauleStream = StreamLanguage.define<State>({
 		// as many `=`, as `Lexer::long_string` reads it.
 		const long = stream.match(/^\[(=*)\[/) as RegExpMatchArray | null;
 		if (long) {
-			longStringRest(stream, state, ']' + long[1] + ']');
-			return 'string';
+			return longRest(stream, state, ']' + long[1] + ']', 'string');
 		}
 
 		// Strings, in either quote style, with backslash escapes. Only the

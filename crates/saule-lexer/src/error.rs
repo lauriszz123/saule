@@ -8,7 +8,13 @@ pub enum LexerError {
     #[error("unterminated string literal")]
     UnterminatedString(#[label("string starts here")] std::ops::Range<usize>),
     #[error("unterminated block comment")]
-    UnterminatedBlockComment(#[label("comment starts here")] std::ops::Range<usize>),
+    #[diagnostic(help("close it with `{close}`"))]
+    UnterminatedBlockComment {
+        #[label("comment starts here")]
+        span: std::ops::Range<usize>,
+        /// What would have closed it: `]]`, or `]==]` after a `--[==[`.
+        close: String,
+    },
     #[error("unterminated multi-line string")]
     #[diagnostic(help("close it with `{close}`"))]
     UnterminatedLongString {

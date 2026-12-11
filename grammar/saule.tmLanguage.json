@@ -21,8 +21,8 @@
       "patterns": [
         {
           "name": "comment.block.saule",
-          "begin": "--\\[\\[",
-          "end": "\\]\\]"
+          "begin": "--\\[(=*)\\[",
+          "end": "\\]\\1\\]"
         },
         {
           "name": "comment.line.double-dash.saule",

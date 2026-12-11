@@ -203,42 +203,36 @@ impl<'src> Lexer<'src> {
                     self.chars.next();
                     self.chars.next();
 
-                    // Block comment opener `--[[`?
-                    let mut look2 = self.chars.clone();
-                    let is_block = matches!(look2.next(), Some((_, '[')))
-                        && matches!(look2.peek(), Some(&(_, '[')));
+                    // Block comment opener `--[[`, or `--[==[` with a
+                    // level, which closes only at `]==]`, as a long string
+                    // does.
+                    let level = if matches!(self.chars.peek(), Some(&(_, '['))) {
+                        self.long_open(start + 2)
+                    } else {
+                        None
+                    };
 
-                    if is_block {
-                        self.chars.next(); // consume '['
-                        self.chars.next(); // consume '['
-                        let body_start = start + 4; // after `--[[`
-                        // `Some(i)` — the first `]` of the closing pair.
-                        // `None` — no `]]` anywhere, so the comment is
-                        // unterminated; a block comment is meant to span
-                        // lines, and there is no better guess than "to the
-                        // end of the file".
-                        let mut close = None;
-                        loop {
-                            match self.chars.next() {
-                                Some((i, ']')) if matches!(self.chars.peek(), Some(&(_, ']'))) => {
-                                    self.chars.next();
-                                    close = Some(i);
-                                    break;
-                                }
-                                Some(_) => {}
-                                None => {
-                                    self.error(LexerError::UnterminatedBlockComment(
-                                        start..self.source.len(),
-                                    ));
-                                    break;
-                                }
+                    if let Some(level) = level {
+                        let body_start = start + level + 4; // after `--[==[`
+                        let close = format!("]{}]", "=".repeat(level));
+                        // An unclosed block comment runs to the end of the
+                        // file: it is meant to span lines, and there is no
+                        // better guess.
+                        let (body_end, span_end) = match self.source[body_start..].find(&close) {
+                            // The span includes the closing bracket.
+                            Some(i) => (body_start + i, body_start + i + close.len()),
+                            None => {
+                                self.error(LexerError::UnterminatedBlockComment {
+                                    span: start..self.source.len(),
+                                    close,
+                                });
+                                (self.source.len(), self.source.len())
                             }
-                        }
-                        let (body_end, span_end) = match close {
-                            Some(i) => (i, i + 2), // the span includes the `]]`
-                            None => (self.source.len(), self.source.len()),
                         };
-                        let text = self.source[body_start.min(body_end)..body_end].to_string();
+                        while matches!(self.chars.peek(), Some(&(i, _)) if i < span_end) {
+                            self.chars.next();
+                        }
+                        let text = self.source[body_start..body_end].to_string();
                         out.push(Spanned {
                             value: Token::BlockComment(text),
                             span: start..span_end,

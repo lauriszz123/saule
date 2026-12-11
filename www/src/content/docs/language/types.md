@@ -192,6 +192,10 @@ between both pairs of brackets: `[==[ … ]==]` ends only at `]==]`.
 local nested: string = [==[a table of tables: t[i[1]]]==]
 ```
 
+Block comments take levels the same way: `--[[ … ]]` ends at the first `]]`,
+and `--[==[ … ]==]` only at `]==]`, so code holding a `]]` can be commented
+out whole.
+
 `saule fmt` prints the literal exactly as it was written, indentation inside
 included. As a key or an index, put a space after the `[`, since `[[[`
 would open a string: `t[ [[key]] ]`.

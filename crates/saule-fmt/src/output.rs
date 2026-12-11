@@ -247,9 +247,15 @@ impl<'a> Printer<'a> {
                 self.out.push_str(&c.text);
             }
             CommentKind::Block => {
-                self.out.push_str("--[[");
+                // `--[==[ … ]==]` keeps its level: the text may hold a `]]`.
+                let level = self
+                    .source
+                    .get(c.span.start + 3..)
+                    .map_or(0, |rest| rest.bytes().take_while(|&b| b == b'=').count());
+                let eq = "=".repeat(level);
+                self.out.push_str(&format!("--[{eq}["));
                 self.out.push_str(&c.text);
-                self.out.push_str("]]");
+                self.out.push_str(&format!("]{eq}]"));
             }
         }
     }

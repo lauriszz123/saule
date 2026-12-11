@@ -283,7 +283,7 @@ pub fn is_incomplete(source: &str) -> bool {
     let tokens = match saule_lexer::Lexer::new(source).tokenize() {
         Ok(t) => t,
         Err(
-            LexerError::UnterminatedBlockComment(_)
+            LexerError::UnterminatedBlockComment { .. }
             | LexerError::UnterminatedString(_)
             | LexerError::UnterminatedLongString { .. },
         ) => {

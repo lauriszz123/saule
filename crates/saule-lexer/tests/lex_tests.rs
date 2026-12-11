@@ -386,7 +386,7 @@ fn unterminated_string_errors() {
 fn unterminated_block_comment_errors() {
     assert!(matches!(
         Lexer::new("--[[ never closed").tokenize(),
-        Err(LexerError::UnterminatedBlockComment(_))
+        Err(LexerError::UnterminatedBlockComment { .. })
     ));
 }
 
@@ -467,6 +467,41 @@ fn unterminated_long_string_names_its_closing_bracket() {
             assert_eq!(span.start, 0);
         }
         other => panic!("expected an unterminated long string, got {other:?}"),
+    }
+}
+
+#[test]
+fn block_comment_with_a_level_closes_only_at_its_own_bracket() {
+    let tokens: Vec<Token> = Lexer::new("--[==[ a ]] b ]==] x")
+        .tokenize_with_trivia()
+        .unwrap()
+        .into_iter()
+        .map(|t| t.value)
+        .collect();
+    assert_eq!(
+        tokens,
+        vec![
+            Token::BlockComment(" a ]] b ".into()),
+            Token::Identifier("x".into()),
+            Token::Eof,
+        ]
+    );
+    // `--[` and `--[=x` open no block: they are line comments.
+    assert_eq!(
+        lex("--[ a\nx"),
+        vec![Token::Identifier("x".into()), Token::Eof]
+    );
+    assert_eq!(
+        lex("--[=x ]=]\ny"),
+        vec![Token::Identifier("y".into()), Token::Eof]
+    );
+}
+
+#[test]
+fn unterminated_block_comment_names_its_closing_bracket() {
+    match Lexer::new("--[=[ never closed ]]").tokenize() {
+        Err(LexerError::UnterminatedBlockComment { close, .. }) => assert_eq!(close, "]=]"),
+        other => panic!("expected an unterminated block comment, got {other:?}"),
     }
 }
 
