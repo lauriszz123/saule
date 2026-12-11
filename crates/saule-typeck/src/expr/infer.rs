@@ -46,7 +46,7 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
         Expr::Int(_) => Some(Type::Named("integer".into())),
         Expr::Float(_) => Some(Type::Named("float".into())),
         Expr::Bool(_) => Some(Type::Named("boolean".into())),
-        Expr::Str(_) => Some(Type::Named("string".into())),
+        Expr::Str(_) | Expr::Interpolated(_) => Some(Type::Named("string".into())),
         // A module variable (`export name: T = ...`) is visible file-wide
         // but lives in no lexical scope, so it is consulted only after the
         // scope misses — a local of the same name shadows it.

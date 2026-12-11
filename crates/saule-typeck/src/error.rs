@@ -479,6 +479,48 @@ pub enum TypeCheckError {
         span: miette::SourceSpan,
     },
 
+    /// `"${t}"` where `t` is a table: what `..` refuses, `${…}` refuses.
+    #[error("a `{found}` cannot be put in a string")]
+    #[diagnostic(help(
+        "`${{…}}` shows a `string`, an `integer`, a `float`, a `boolean`, or a class that implements `OpToString`; turn this into one of those first"
+    ))]
+    CannotInterpolate {
+        found: String,
+        #[label("this is a `{found}`")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("`${{…}}` cannot show a nullable `{found}`")]
+    #[diagnostic(help(
+        "check for nil first (`if x != nil then`), or give a fallback: `${{name ?? \"none\"}}`"
+    ))]
+    NullableInterpolation {
+        found: String,
+        #[label("this may be `nil`")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("`{spec}` is not a format")]
+    #[diagnostic(help(
+        "a format is `String.format`'s without the `%`: optional flags (`-`, `+`, `0`, space, `#`), a width, a `.` and a precision, then a letter: `d`, `i`, `x`, `X`, `o` or `c` for an `integer`, `f`, `e` or `g` for a number, `s` for anything; as in `${{price:.2f}}`, `${{n:05d}}`, `${{name:-10s}}`"
+    ))]
+    BadFormatSpec {
+        spec: String,
+        #[label("not a format")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("the format `{spec}` takes {expected}, not a `{found}`")]
+    #[diagnostic(help("{help}"))]
+    FormatTypeMismatch {
+        spec: String,
+        expected: &'static str,
+        found: String,
+        help: String,
+        #[label("this is a `{found}`")]
+        span: miette::SourceSpan,
+    },
+
     /// `local v = t[k]` and then `v == nil`. The read is of the element
     /// type, so a key `t` does not have is an error at the read and `v` is
     /// never `nil`: the test is of something that cannot happen, written by

@@ -70,6 +70,12 @@ const cases = [
   ["local n = 6E+23", "6E+23", "number"],
   ["local n = 2f", "2f", "number"],
   ["local n = 1..2", "1", "number"],
+  // A `${…}` is code; the `}` of a table in it does not end it.
+  ['local s = "a ${ {1}[1]! } b"', ' b"', "string"],
+  ['local s = "${x:.2f}"', ":.2f", "string.special"],
+  ['local s = "${f(a: x)}"', "x", "variableName"],
+  ['local s = "\\${end}"', "\"\\${end}\"", "string"],
+  ['local s = "$5 ${end}"', "end", "keyword"],
 ];
 let failed = 0;
 for (const [src, word, want] of cases) {
@@ -77,7 +83,7 @@ for (const [src, word, want] of cases) {
   if (got !== want) { failed++; console.log(`FAIL ${src}: ${word} is ${got}, want ${want}`); }
 }
 // And against the lexer's own recording of the conformance program.
-const kinds = { comment: "comment", string: "string", number: "number", keyword: "keyword", definitionKeyword: "keyword", operatorKeyword: "keyword", self: "keyword", atom: "constant", typeName: "name", variableName: "name", "variableName.function": "name", "variableName.definition.function": "name", operator: "op", bracket: "op", punctuation: "op" };
+const kinds = { "brace.special": "interp", "string.special": "format", comment: "comment", string: "string", number: "number", keyword: "keyword", definitionKeyword: "keyword", operatorKeyword: "keyword", self: "keyword", atom: "constant", typeName: "name", variableName: "name", "variableName.function": "name", "variableName.definition.function": "name", operator: "op", bracket: "op", punctuation: "op" };
 const source = fs.readFileSync(root + "/tokens.sau", "utf8");
 const want = fs.readFileSync(root + "/tokens.txt", "utf8").split("\n").filter(Boolean).map((l) => { const i = l.indexOf("\t"); return [l.slice(0, i), l.slice(i + 1).replace(/\\(.)/g, (_, c) => ({ n: "\n", t: "\t", r: "\r" })[c] ?? c)]; });
 const norm = (k) => (k === "integer" || k === "float" ? "number" : k);

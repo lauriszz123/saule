@@ -1,0 +1,11 @@
+-- `..` takes a `boolean`, which shows as `true` or `false`, as `tostring`
+-- shows it. Lua refuses one; Saule renders it, as it does a number.
+local done = true
+assert("done: " .. done == "done: true")
+assert(false .. "!" == "false!")
+assert("ok: " .. (1 < 2) == "ok: true")
+
+local log = "flags:"
+log ..= false
+assert(log == "flags:false")
+println("concat booleans ok")

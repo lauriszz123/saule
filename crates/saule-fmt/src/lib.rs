@@ -398,7 +398,8 @@ fn quote_str_with(s: &str, preferred: Option<char>) -> String {
         }
     }
     out.push(quote);
-    out
+    // A `${` in the text is a `$` and a `{`, not a value.
+    out.replace("${", "\\${")
 }
 
 /// Characters a formatter must not write through as themselves: they would

@@ -77,9 +77,10 @@ pub(crate) fn is_bitwise_like(ty: &Type) -> bool {
 }
 
 /// True for operands of `..` (string concatenation). Saule follows Lua and
-/// coerces numbers to strings, so all numeric types are accepted too.
+/// coerces numbers to strings, so all numeric types are accepted too, and
+/// unlike Lua a `boolean`, which renders as `true` or `false`.
 pub(crate) fn is_concat_like(ty: &Type) -> bool {
-    is_string_like(ty) || is_numeric_like(ty)
+    is_string_like(ty) || is_numeric_like(ty) || matches!(ty, Type::Named(n) if n == "boolean")
 }
 
 /// Friendly printable name of a binary operator, used in diagnostics.
@@ -142,7 +143,7 @@ pub(crate) fn check_binary_op(
         BinOp::Concat => {
             check_operand_kind(
                 "..",
-                "`string` or numeric",
+                "`string`, numeric or `boolean`",
                 is_concat_like,
                 lhs,
                 scope,
@@ -150,7 +151,7 @@ pub(crate) fn check_binary_op(
             );
             check_operand_kind(
                 "..",
-                "`string` or numeric",
+                "`string`, numeric or `boolean`",
                 is_concat_like,
                 rhs,
                 scope,

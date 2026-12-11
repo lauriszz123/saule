@@ -192,7 +192,7 @@ pub(crate) fn value_type(expr: &Expr, found: &impl Scope, depth: usize) -> Optio
     match expr {
         Expr::Int(_) => named("integer"),
         Expr::Float(_) => named("float"),
-        Expr::Str(_) => named("string"),
+        Expr::Str(_) | Expr::Interpolated(_) => named("string"),
         Expr::Bool(_) => named("boolean"),
         Expr::Table(_) => named("table"),
         Expr::Ident(n) => {

@@ -1,0 +1,5 @@
+-- A class shows in a string only through `OpToString`.
+class Point
+  x: integer = 0
+end
+println("at ${Point()}")

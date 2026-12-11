@@ -222,6 +222,13 @@ impl<'a> ResolveCx<'a> {
                     self.locals.truncate(saved);
                 }
             }
+            Expr::Interpolated(parts) => {
+                for part in parts {
+                    if let saule_ast::InterpPart::Value { expr, .. } = part {
+                        self.visit_expr(expr);
+                    }
+                }
+            }
             Expr::Pipe { source, stages } => {
                 self.visit_expr(source);
                 for st in stages {

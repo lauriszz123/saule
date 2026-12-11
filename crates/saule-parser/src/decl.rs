@@ -739,6 +739,9 @@ impl Parser {
                 self.advance();
                 Ok((s, true, tok.span.end))
             }
+            Token::Interpolated(_) => Err(ParseError::expected("a module path", &tok)
+                .with_label("has a `${…}` in it")
+                .with_help("an import is found before the program runs, so its path is written out in full")),
             Token::Identifier(_) => {
                 let (first, first_span) = self.expect_ident_recover("module name")?;
                 let mut parts = vec![first];

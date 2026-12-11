@@ -4,6 +4,38 @@ Newest first. Releases not listed here had no notes written for them; see
 [GitHub Releases](https://github.com/lauriszz123/saule/releases) and the commit
 history.
 
+## 26.38
+
+### Added
+
+- **String interpolation: `"${name} has ${hp} HP"`.** `${…}` in a `"…"` or
+  `'…'` string puts a value there. Inside is any expression, and what may go
+  in is what `..` takes: text, numbers, booleans, and a class that
+  implements `OpToString`. A format goes after a `:` and is
+  `String.format`'s without the `%`: `${price:.2f}`, `${n:05d}`,
+  `${name:-10s}`. The format is checked against the value's type before the
+  program runs, so `${ratio:d}` on a `float` is a compile error. A literal
+  `${` is written `\${`, and a `[[ … ]]` string is still taken as written.
+  Hover, go to definition, references and completion work inside `${…}`,
+  and `saule fmt` prints the string as it was written
+  ([#46](https://github.com/lauriszz123/saule/issues/46)).
+
+### Changed
+
+- **`${` in a quoted string starts a value** (breaking). A string that held
+  the text `${`, such as a shell or JavaScript template, now reads what
+  follows as an expression, and usually fails to compile.
+  **To migrate:** write it `\${`, or move the text into a `[[ … ]]` string,
+  which is taken as written.
+- **`..` takes a `boolean`,** which shows as `true` or `false`:
+  `"done: " .. ok`. Lua refuses one; Saule already rendered it at run time,
+  and now the checker lets it through.
+
+### Fixed
+
+- **`String.format`'s `%s` shows a class through its `toString`,** as the
+  reference said it did. It printed `<instance of Money>`.
+
 ## 26.37
 
 ### Added

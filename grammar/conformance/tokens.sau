@@ -93,6 +93,9 @@ fn strings()
 two lines, no \escapes, an end, a "quote" and -- inside]]
   local level = [==[holds ]] and [[ ]==]
   local key = {[ [[k]] ]: 1}
+  local shown = "${empty} has ${#double:03d} and ${String.upper("in ${quote}")}"
+  local kept = 'costs $5, \${not} a value, ${f(a: 1)} done'
+  local raw = [[no ${value} here]]
 end
 
 fn operators(a: integer, b: integer, s: string?, t: integer[])

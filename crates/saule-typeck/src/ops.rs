@@ -57,6 +57,19 @@ fn bound_of(ty: Type) -> Option<saule_ast::TypeRef> {
     crate::state::type_param_bound(&name)
 }
 
+/// For a `${…}` of type `ty` that is a class instance or a bounded type
+/// parameter: its name, and whether it renders through `OpToString`.
+/// `None` for every other type, which the built-in rules judge.
+pub(crate) fn interpolated_class(ty: &Type) -> Option<(String, bool)> {
+    if let Some(bound) = bound_of(ty.clone()) {
+        let ok = bound_honours(&bound, &OP_TO_STRING);
+        return Some((bound.name, ok));
+    }
+    let class = class_of(ty)?;
+    let ok = honours(&class, &OP_TO_STRING);
+    Some((class, ok))
+}
+
 /// Whether `bound` promises `contract`'s operator.
 fn bound_honours(bound: &saule_ast::TypeRef, contract: &OperatorContract) -> bool {
     crate::state::is_subtype_named(&bound.name, contract.interface)

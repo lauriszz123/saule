@@ -816,6 +816,13 @@ impl Walk {
                     self.scope.truncate(mark);
                 }
             }
+            Expr::Interpolated(parts) => {
+                for part in parts {
+                    if let saule_ast::InterpPart::Value { expr, .. } = part {
+                        self.expr(expr);
+                    }
+                }
+            }
             Expr::Pipe { source, stages } => {
                 self.expr(source);
                 for st in stages {

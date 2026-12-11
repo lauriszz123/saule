@@ -1,0 +1,3 @@
+-- A name that may be `nil` needs a test or a fallback first, as with `..`.
+local nickname: string? = nil
+println("hi ${nickname}")

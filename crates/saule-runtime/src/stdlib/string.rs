@@ -227,6 +227,16 @@ fn native(name: &'static str, func: fn(&[Value]) -> Result<Value, String>) -> Va
     Value::Native(Rc::new(crate::value::NativeFn::new(name, func)))
 }
 
+/// `String.format` itself, for a compiler to call a `${value:spec}` with
+/// by constant, whatever the program has named `String`. One per thread,
+/// so every format in a module shares one constant.
+pub fn format_native() -> Value {
+    thread_local! {
+        static FORMAT: Value = native("String.format", str_format);
+    }
+    FORMAT.with(Value::clone)
+}
+
 /// A native that only works something out of its arguments, with its
 /// shorter way in (`NativeFn::quick`): the three a scanner calls once per
 /// character, `String.sub`, `String.byte` and `String.len`. The call
@@ -824,9 +834,11 @@ fn format_one(
 
     let core = match spec {
         's' => {
+            // Rendered as `..` and `tostring` render it, so a class's
+            // `toString` is called.
             let s = match arg {
                 Value::Str(s) => (**s).clone(),
-                other => other.to_display_string(),
+                other => crate::ops::display_value_native(other)?,
             };
             if let Some(p) = precision {
                 s.chars().take(p).collect::<String>()
