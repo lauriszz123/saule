@@ -386,8 +386,123 @@ fn unterminated_string_errors() {
 fn unterminated_block_comment_errors() {
     assert!(matches!(
         Lexer::new("--[[ never closed").tokenize(),
-        Err(LexerError::UnterminatedBlockComment(_))
+        Err(LexerError::UnterminatedBlockComment { .. })
     ));
+}
+
+// ── Multi-line strings ─────────────────────────────────────────────────────
+//
+// `[[ … ]]`, as in Lua: the text as written, no escapes, the line break after
+// the opening bracket dropped, and `[==[ … ]==]` for text holding a `]]`.
+
+fn one_string(src: &str) -> String {
+    match lex(src).as_slice() {
+        [Token::String(s), Token::Eof] => s.clone(),
+        other => panic!("expected one string from {src:?}, got {other:?}"),
+    }
+}
+
+#[test]
+fn long_string_is_the_text_as_written() {
+    assert_eq!(one_string("[[a\nb]]"), "a\nb");
+    assert_eq!(
+        one_string(r#"[[no \n escape, a "quote" and a 'quote']]"#),
+        r#"no \n escape, a "quote" and a 'quote'"#
+    );
+    assert_eq!(one_string("[[]]"), "");
+}
+
+#[test]
+fn long_string_drops_the_line_break_after_its_opening() {
+    assert_eq!(one_string("[[\nusage: tool\n]]"), "usage: tool\n");
+    assert_eq!(one_string("[[\r\nusage: tool\r\n]]"), "usage: tool\n");
+    // Only the first: a blank first line is kept.
+    assert_eq!(one_string("[[\n\nx]]"), "\nx");
+}
+
+#[test]
+fn long_string_reads_every_line_break_as_newline() {
+    assert_eq!(one_string("[[a\r\nb\rc]]"), "a\nb\nc");
+}
+
+#[test]
+fn long_string_with_a_level_closes_only_at_its_own_bracket() {
+    assert_eq!(one_string("[==[a ]] b ]=] c]==]"), "a ]] b ]=] c");
+    assert_eq!(one_string("[=[x]=]"), "x");
+}
+
+#[test]
+fn long_string_as_an_index_and_a_key() {
+    assert_eq!(
+        lex("t[ [[k]] ]"),
+        vec![
+            Token::Identifier("t".into()),
+            Token::LBracket,
+            Token::String("k".into()),
+            Token::RBracket,
+            Token::Eof,
+        ]
+    );
+    // A `[` that is not followed by `[` or `=…[` is still a bracket.
+    assert_eq!(
+        lex("t[1][=]"),
+        vec![
+            Token::Identifier("t".into()),
+            Token::LBracket,
+            Token::Int(1),
+            Token::RBracket,
+            Token::LBracket,
+            Token::Assign,
+            Token::RBracket,
+            Token::Eof,
+        ]
+    );
+}
+
+#[test]
+fn unterminated_long_string_names_its_closing_bracket() {
+    match Lexer::new("[==[ never closed ]]").tokenize() {
+        Err(LexerError::UnterminatedLongString { span, close }) => {
+            assert_eq!(close, "]==]");
+            assert_eq!(span.start, 0);
+        }
+        other => panic!("expected an unterminated long string, got {other:?}"),
+    }
+}
+
+#[test]
+fn block_comment_with_a_level_closes_only_at_its_own_bracket() {
+    let tokens: Vec<Token> = Lexer::new("--[==[ a ]] b ]==] x")
+        .tokenize_with_trivia()
+        .unwrap()
+        .into_iter()
+        .map(|t| t.value)
+        .collect();
+    assert_eq!(
+        tokens,
+        vec![
+            Token::BlockComment(" a ]] b ".into()),
+            Token::Identifier("x".into()),
+            Token::Eof,
+        ]
+    );
+    // `--[` and `--[=x` open no block: they are line comments.
+    assert_eq!(
+        lex("--[ a\nx"),
+        vec![Token::Identifier("x".into()), Token::Eof]
+    );
+    assert_eq!(
+        lex("--[=x ]=]\ny"),
+        vec![Token::Identifier("y".into()), Token::Eof]
+    );
+}
+
+#[test]
+fn unterminated_block_comment_names_its_closing_bracket() {
+    match Lexer::new("--[=[ never closed ]]").tokenize() {
+        Err(LexerError::UnterminatedBlockComment { close, .. }) => assert_eq!(close, "]=]"),
+        other => panic!("expected an unterminated block comment, got {other:?}"),
+    }
 }
 
 // ── Single-quoted strings ───────────────────────────────────────────────────

@@ -161,6 +161,45 @@ and unescapes the ones that are perfectly readable, so `"\x41"` comes back as
 source, so formatting never rewrites `'hello'` into `"hello"` — in a string
 literal, a pattern, a table key or an import path.
 
+#### Multi-line Strings
+
+Text of several lines — help text, a template, SQL, shader source, test
+input — is written between `[[` and `]]`, as in Lua:
+
+```saule
+local help: string = [[
+usage: tool [options] <file>
+  -o <path>   write the result to <path>
+  -v          say what is being done
+]]
+```
+
+It is an ordinary `string`, and the text between the brackets is taken as
+written:
+
+- **No escapes.** `[[C:\new\table]]` is those twelve characters, backslashes
+  and all, and a `"` or a `'` needs nothing either.
+- **A line break straight after `[[` is dropped**, so the text can start on
+  the next line, as above. `help` starts with `usage`, and ends with the line
+  break before `]]`.
+- **Every line break is a `\n`**, whether the file was saved with `\n` or
+  `\r\n`, so a checkout on Windows holds the same string.
+
+The text ends at the first `]]`. To hold one, put the same number of `=`
+between both pairs of brackets: `[==[ … ]==]` ends only at `]==]`.
+
+```saule
+local nested: string = [==[a table of tables: t[i[1]]]==]
+```
+
+Block comments take levels the same way: `--[[ … ]]` ends at the first `]]`,
+and `--[==[ … ]==]` only at `]==]`, so code holding a `]]` can be commented
+out whole.
+
+`saule fmt` prints the literal exactly as it was written, indentation inside
+included. As a key or an index, put a space after the `[`, since `[[[`
+would open a string: `t[ [[key]] ]`.
+
 ### Integer Division
 
 `/` on two integers is **integer division** (Lua / C semantics) — the result is the truncated quotient, never a float:

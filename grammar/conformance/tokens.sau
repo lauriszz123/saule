@@ -8,6 +8,8 @@
 --- A doc comment is a line comment with a third dash.
 --[[ A block comment
      over two lines: an end, a "string" and a -- inside change nothing ]]
+--[==[ A block comment with a level holds a ]] and ends at its own ]==]
+--[ is a line comment, and so is --[=x
 from "kit" import Box, twice
 import kit
 export from shapes import *
@@ -87,6 +89,10 @@ fn strings()
   local dashes = "a -- b is not a comment"
   local quote = 'a "double" inside'
   local saule = "saulė ☀"
+  local lines = [[
+two lines, no \escapes, an end, a "quote" and -- inside]]
+  local level = [==[holds ]] and [[ ]==]
+  local key = {[ [[k]] ]: 1}
 end
 
 fn operators(a: integer, b: integer, s: string?, t: integer[])

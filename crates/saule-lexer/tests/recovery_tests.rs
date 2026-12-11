@@ -146,7 +146,7 @@ fn an_unterminated_block_comment_runs_to_the_end() {
     let (tokens, errors) = recover("local a = 1\n--[[ oops\nlocal b = 2\n");
     assert!(matches!(
         errors.as_slice(),
-        [LexerError::UnterminatedBlockComment(_)]
+        [LexerError::UnterminatedBlockComment { .. }]
     ));
     assert_eq!(idents(&tokens), ["a"]);
 }
