@@ -1353,7 +1353,7 @@ mod enums {
             enum Status
                 Alive = "alive"
                 Dead = "dead"
-                fn describe(self) -> string
+                fn describe() -> string
                     return "Status is: " .. self.value
                 end
             end
