@@ -2080,6 +2080,10 @@ A function returning "however many values the table holds" has no type Saule
 can write — the arity is not known until the call runs — so the table is
 passed as a table.
 
+To hand a table's elements to a function that takes `...`, spread it into
+the call: `log("warn", ...parts)`. See
+[Variadic Functions](./LANGUAGE.md#variadic-functions).
+
 ## `Iter`
 
 Combinators over sequences. Where [`Table`](#table) mutates a table or

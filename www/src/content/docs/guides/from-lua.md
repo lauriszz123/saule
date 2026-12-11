@@ -77,6 +77,7 @@ No metatable, no `__index`, no `:` against `.`. And `a.deposit("fifty")`, or
 | `error("msg")` | `throw Error("msg")`, or `error("msg")` | |
 | `setmetatable` + `__add` | `class V implements OpAdd<V, V>` | Operators are interfaces |
 | `...` | `...args: integer` | Variadics are typed |
+| `f(table.unpack(t))` | `f(...t)` | The spread fills `f`'s own `...` parameter |
 | `goto` | | There is none; `continue` and `break` exist |
 
 ## What Saule refuses
