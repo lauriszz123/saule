@@ -61,7 +61,7 @@ impl<'a> Cx<'a> {
             // Recovery hole — the initializer didn't parse, so there is
             // nothing to infer from. Falls back to `any` like any other
             // unknown, which is what keeps the binding usable.
-            Expr::Error => None,
+            Expr::Error | Expr::Spread(_) => None,
             // `x as T` is `T?` when the cast can fail — a type test that
             // finds the wrong type, or a parse that finds no number — and
             // a plain `T` when it is a conversion that cannot. Deferred to
@@ -215,7 +215,7 @@ impl<'a> Cx<'a> {
                 .enclosing_class
                 .as_ref()
                 .map(|c| Type::Named(c.clone())),
-            Expr::Str(_) => Some(Type::Named("string".into())),
+            Expr::Str(_) | Expr::Interpolated(_) => Some(Type::Named("string".into())),
             Expr::Int(_) => Some(Type::Named("integer".into())),
             Expr::Float(_) => Some(Type::Named("float".into())),
             Expr::Bool(_) => Some(Type::Named("boolean".into())),

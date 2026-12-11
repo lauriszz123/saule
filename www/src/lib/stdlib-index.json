@@ -80,7 +80,7 @@
 			"signature": "error(msg: string, level: integer?) -> nil",
 			"params": "msg: string, level: integer?",
 			"returns": "nil",
-			"detail": "Raises `msg` as a runtime error, ending the program. The message is shown exactly as written, followed by the stack trace. Present for familiarity with Lua.",
+			"detail": "Raises `msg` as a runtime error. Uncaught, it ends the program: the message is shown exactly as written, followed by the stack trace. Present for familiarity with Lua.",
 			"section": "Failing",
 			"href": "/stdlib/prelude-always-in-scope/#error"
 		},
@@ -901,6 +901,18 @@
 			"href": "/stdlib/table/#table-remove"
 		},
 		{
+			"label": "Table.removeKey",
+			"owner": "Table",
+			"name": "removeKey",
+			"method": false,
+			"signature": "Table.removeKey<K, V>(t: table<K, V>, key: K) -> V?",
+			"params": "t: table<K, V>, key: K",
+			"returns": "V?",
+			"detail": "Removes an entry from the map part of `t` and returns its previous value. If the key is absent, the function returns `nil` without changing the table. If the key exists with a `nil` value, it still removes the key and returns `nil`. Array positions are left untouched; use `Table.remove` for those.",
+			"section": "Changing a table",
+			"href": "/stdlib/table/#table-removekey"
+		},
+		{
 			"label": "Table.sort",
 			"owner": "Table",
 			"name": "sort",
@@ -1340,7 +1352,7 @@
 			"signature": "gen.error() -> string?",
 			"params": "",
 			"returns": "string?",
-			"detail": "Why the coroutine failed, or `nil` if it has not. For an uncaught `throw` it is the thrown value; for any other failure, the runtime error's message.",
+			"detail": "Why the coroutine failed, or `nil` if it has not. For an uncaught `throw` it is the error as it prints, its class and its message; for any other failure, the runtime error's message.",
 			"section": "Coroutine methods",
 			"href": "/stdlib/prelude-always-in-scope/#gen-error"
 		},
@@ -1957,6 +1969,90 @@
 			"href": "/stdlib/os/#p-ateof"
 		},
 		{
+			"label": "Net.spawn",
+			"owner": "Net",
+			"name": "spawn",
+			"method": false,
+			"signature": "Net.spawn(body: () -> nil) -> nil",
+			"params": "body: () -> nil",
+			"returns": "nil",
+			"detail": "Adds a task: `body` runs when `Net.run` gets to it. A task can spawn more, and they run in the same `Net.run`.",
+			"section": "Tasks",
+			"href": "/stdlib/prelude-always-in-scope/#net-spawn"
+		},
+		{
+			"label": "Net.run",
+			"owner": "Net",
+			"name": "run",
+			"method": false,
+			"signature": "Net.run() -> nil",
+			"params": "",
+			"returns": "nil",
+			"detail": "Runs the tasks until every one has finished, including those spawned along the way. Each round resumes, in the order they were spawned, every task that can go on. A task runs until it finishes or reaches a `Net` call that has to wait. When none can go on, `run` waits for the first socket to be ready or the nearest timeout.",
+			"section": "Tasks",
+			"href": "/stdlib/prelude-always-in-scope/#net-run"
+		},
+		{
+			"label": "Net.sleep",
+			"owner": "Net",
+			"name": "sleep",
+			"method": false,
+			"signature": "Net.sleep(seconds: float) -> nil",
+			"params": "seconds: float",
+			"returns": "nil",
+			"detail": "In a task, lets the others run for `seconds`. Elsewhere, waits like `Os.sleep`. `Net.sleep(0)` gives the other tasks one turn.",
+			"section": "Tasks",
+			"href": "/stdlib/prelude-always-in-scope/#net-sleep"
+		},
+		{
+			"label": "Net.connect",
+			"owner": "Net",
+			"name": "connect",
+			"method": false,
+			"signature": "Net.connect(host: string, port: integer, timeout: float?) -> TcpStream",
+			"params": "host: string, port: integer, timeout: float?",
+			"returns": "TcpStream",
+			"detail": "A connection to `host`, which may be a name or an address. Each address the name resolves to is tried in turn, until one accepts. With `timeout`, it gives up after that many seconds.",
+			"section": "TCP",
+			"href": "/stdlib/prelude-always-in-scope/#net-connect"
+		},
+		{
+			"label": "Net.listen",
+			"owner": "Net",
+			"name": "listen",
+			"method": false,
+			"signature": "Net.listen(host: string, port: integer) -> TcpListener",
+			"params": "host: string, port: integer",
+			"returns": "TcpListener",
+			"detail": "A listener on `host`'s first address. Use `\"0.0.0.0\"` for every IPv4 interface and `\"127.0.0.1\"` for this machine only. Port `0` takes a free port; `port()` tells you which.",
+			"section": "TCP",
+			"href": "/stdlib/prelude-always-in-scope/#net-listen"
+		},
+		{
+			"label": "Net.udp",
+			"owner": "Net",
+			"name": "udp",
+			"method": false,
+			"signature": "Net.udp(host: string?, port: integer?) -> UdpSocket",
+			"params": "host: string?, port: integer?",
+			"returns": "UdpSocket",
+			"detail": "A socket bound to `host` and `port`. With neither, it is bound to a free port on every IPv4 interface, which suits a client.",
+			"section": "UDP",
+			"href": "/stdlib/prelude-always-in-scope/#net-udp"
+		},
+		{
+			"label": "Net.resolve",
+			"owner": "Net",
+			"name": "resolve",
+			"method": false,
+			"signature": "Net.resolve(host: string) -> table<string>",
+			"params": "host: string",
+			"returns": "table<string>",
+			"detail": "The addresses `host` resolves to, IPv4 and IPv6, each once. The lookup asks the operating system, and blocks even inside a task.",
+			"section": "Names",
+			"href": "/stdlib/prelude-always-in-scope/#net-resolve"
+		},
+		{
 			"label": "Saule.atLeast",
 			"owner": "Saule",
 			"name": "atLeast",
@@ -1975,6 +2071,7 @@
 		"Io",
 		"Iter",
 		"Math",
+		"Net",
 		"Os",
 		"Saule",
 		"String",

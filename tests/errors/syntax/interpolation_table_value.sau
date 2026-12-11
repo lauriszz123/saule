@@ -1,0 +1,3 @@
+-- `${…}` shows what `..` takes; a table is not one of those.
+local scores = {1, 2, 3}
+println("scores: ${scores}")

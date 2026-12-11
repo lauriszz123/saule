@@ -224,6 +224,13 @@ fn check_decl(decl: &Decl, ctx: Ctx, errors: &mut Vec<SemanticError>) {
 fn check_expr(expr: &Spanned<Expr>, ctx: Ctx, errors: &mut Vec<SemanticError>) {
     match &expr.value {
         Expr::Error => {}
+        Expr::Interpolated(parts) => {
+            for part in parts {
+                if let saule_ast::InterpPart::Value { expr, .. } = part {
+                    check_expr(expr, ctx, errors);
+                }
+            }
+        }
         Expr::Unary { rhs, .. } => check_expr(rhs, ctx, errors),
         Expr::Binary { lhs, rhs, .. } => {
             check_expr(lhs, ctx, errors);
@@ -243,7 +250,7 @@ fn check_expr(expr: &Spanned<Expr>, ctx: Ctx, errors: &mut Vec<SemanticError>) {
                 check_call_arg(a, ctx, errors);
             }
         }
-        Expr::ForceUnwrap(inner) => check_expr(inner, ctx, errors),
+        Expr::ForceUnwrap(inner) | Expr::Spread(inner) => check_expr(inner, ctx, errors),
         Expr::Table(entries) => {
             for e in entries {
                 match e {

@@ -6,6 +6,19 @@ use std::sync::Arc;
 
 use crate::{Spanned, Stmt, Type};
 
+/// One part of an [`Expr::Interpolated`] string.
+#[derive(Debug, Clone, PartialEq)]
+pub enum InterpPart {
+    /// Text, with its escapes already applied.
+    Text(String),
+    /// `${expr}`, or `${expr:spec}` with the format after the `:`.
+    Value {
+        expr: Spanned<Expr>,
+        /// A `String.format` specifier without its `%`: `.2f`, `05d`, `x`.
+        spec: Option<Spanned<String>>,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     // Literals
@@ -13,6 +26,12 @@ pub enum Expr {
     Float(f64),
     Bool(bool),
     Str(String),
+    /// `"${name} has ${hp} HP"`: a quoted string with values in it, as text
+    /// and values in order. A node of its own, not `..` chains: a value is
+    /// rendered as text whatever its type's `OpConcat` says, a format
+    /// (`${price:.2f}`) is checked against its value's type, and the
+    /// formatter prints the literal back as it was written.
+    Interpolated(Vec<InterpPart>),
     Nil,
 
     // Names
@@ -72,6 +91,12 @@ pub enum Expr {
     },
     /// `x!`
     ForceUnwrap(Box<Spanned<Expr>>),
+
+    /// `...args` — each element of a table passed as its own argument
+    /// (#54). Only the last positional argument of a call, and only into
+    /// the callee's own `...` parameter: the checker refuses it anywhere
+    /// else, so no other pass meets one outside a call's argument list.
+    Spread(Box<Spanned<Expr>>),
 
     /// `x as T` — one keyword, two readings, chosen by the operand's type.
     ///

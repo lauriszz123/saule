@@ -195,6 +195,16 @@ pub fn reset_depth() {
     CALL_DEPTH.with(|d| d.set(0));
 }
 
+/// How many re-entrant calls deep this thread is now: one for each run of
+/// Saule code a native started (a callback, a coroutine's `resume`) that has
+/// not returned. Code a register file runs by itself adds nothing.
+///
+/// What tells [`crate::park`] whether a native was called straight from a
+/// task's own code: there the depth is the one the task was resumed at.
+pub fn call_depth() -> u32 {
+    CALL_DEPTH.with(|d| d.get())
+}
+
 /// Call `callee` with `args`, returning every value it returned.
 pub fn call_value(
     callee: &Value,
@@ -406,4 +416,48 @@ pub fn throw_from_native(value: Value) {
 /// The value [`throw_from_native`] left, if any. Taking it clears it.
 pub fn take_native_throw() -> Option<Value> {
     NATIVE_THROW.with(|t| t.borrow_mut().take())
+}
+
+/// A failure a native means to arrive as an instance of a class below
+/// `RuntimeError`, with fields of its own: `NetError`, with its `kind`.
+///
+/// A native cannot make the instance — the program's `RuntimeError` is in
+/// the VM's class table — so it describes it ([`fail_as`]) and the VM makes
+/// it, where it would have made a plain `RuntimeError` saying the message.
+#[derive(Debug, Clone)]
+pub struct TypedFailure {
+    /// The class's name. Its parent is the program's `RuntimeError`.
+    pub class: &'static str,
+    /// What `message` says.
+    pub message: String,
+    /// The class's own fields, after `message`, in order, with their values.
+    pub fields: Vec<(&'static str, Value)>,
+}
+
+thread_local! {
+    static TYPED_FAILURE: std::cell::RefCell<Option<TypedFailure>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Make the failure a native is about to return arrive as an instance of
+/// `class`, saying `message`. Returns `message`, for the native to fail with.
+pub fn fail_as(class: &'static str, message: String, fields: Vec<(&'static str, Value)>) -> String {
+    TYPED_FAILURE.with(|t| {
+        *t.borrow_mut() = Some(TypedFailure {
+            class,
+            message: message.clone(),
+            fields,
+        })
+    });
+    message
+}
+
+/// The failure [`fail_as`] described, if the error the VM is making an
+/// instance for is that one: its text says the same thing, give or take the
+/// native's name in front, which the error's label already shows. Taking it
+/// clears it, whichever error asked.
+pub fn take_typed_failure(text: &str) -> Option<TypedFailure> {
+    TYPED_FAILURE
+        .with(|t| t.borrow_mut().take())
+        .filter(|f| !text.is_empty() && (text.contains(&f.message) || f.message.ends_with(text)))
 }

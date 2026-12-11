@@ -88,6 +88,26 @@ println(Table.remove(queue) == nil)         -- true, nothing left
 </div>
 
 <div class="api-list">
+<details class="api-entry" id="table-removekey">
+<summary><code class="api-sig"><span class="sig-fn">Table.removeKey</span><span class="sig-punct">&lt;</span><span class="sig-type">K</span><span class="sig-punct">,</span> <span class="sig-type">V</span><span class="sig-punct">&gt;</span><span class="sig-punct">(</span><span class="sig-param">t</span><span class="sig-punct">:</span> <span class="sig-type">table</span><span class="sig-punct">&lt;</span><span class="sig-type">K</span><span class="sig-punct">,</span> <span class="sig-type">V</span><span class="sig-punct">&gt;</span><span class="sig-punct">,</span> <span class="sig-param">key</span><span class="sig-punct">:</span> <span class="sig-type">K</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-type">V</span><span class="sig-punct">?</span></code></summary>
+
+
+Removes an entry from the map part of `t` and returns its previous value.
+If the key is absent, the function returns `nil` without changing the table.
+If the key exists with a `nil` value, it still removes the key and returns
+`nil`. Array positions are left untouched; use `Table.remove` for those.
+
+```saule
+local names: table<string, string> = {name: "Arthur"}
+println(Table.removeKey(names, "name") ?? "missing")  -- Arthur
+println(#Table.keys(names))                          -- 0
+```
+
+
+</details>
+</div>
+
+<div class="api-list">
 <details class="api-entry" id="table-sort">
 <summary><code class="api-sig"><span class="sig-fn">Table.sort</span><span class="sig-punct">&lt;</span><span class="sig-type">V</span><span class="sig-punct">&gt;</span><span class="sig-punct">(</span><span class="sig-param">t</span><span class="sig-punct">:</span> <span class="sig-type">table</span><span class="sig-punct">&lt;</span><span class="sig-type">V</span><span class="sig-punct">&gt;</span><span class="sig-punct">,</span> <span class="sig-param">cmp</span><span class="sig-punct">:</span> <span class="sig-kw">fn</span><span class="sig-punct">(</span><span class="sig-type">V</span><span class="sig-punct">,</span> <span class="sig-type">V</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-type">boolean</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
 
@@ -378,3 +398,7 @@ println("| " .. Table.concat(row, " | ") .. " |")   -- | ada | 36 |
 A function returning "however many values the table holds" has no type Saule
 can write — the arity is not known until the call runs — so the table is
 passed as a table.
+
+To hand a table's elements to a function that takes `...`, spread it into
+the call: `log("warn", ...parts)`. See
+[Variadic Functions](/saule/language/functions/#variadic-functions).

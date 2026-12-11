@@ -1,0 +1,89 @@
+-- `${expr}` in a quoted string puts the value there (#46): what `..`
+-- takes, a class through its `toString`, and `${value:spec}` formatted as
+-- `String.format("%spec", value)` would.
+
+class Money implements OpToString
+  cents: integer
+
+  fn init(cents: integer)
+    self.cents = cents
+  end
+
+  fn toString() -> string
+    return String.format("$%d.%02d", self.cents / 100, self.cents % 100)
+  end
+end
+
+class Player
+  name: string
+  hp: integer
+
+  fn init(name: string, hp: integer)
+    self.name = name
+    self.hp = hp
+  end
+
+  fn describe() -> string
+    return "${self.name} has ${self.hp} HP"
+  end
+end
+
+local ada = Player("Ada", 42)
+assert(ada.describe() == "Ada has 42 HP")
+
+-- Both quotes; `[[ … ]]` is taken as written.
+local name = "Ada"
+assert('hi ${name}' == "hi Ada")
+assert([[hi ${name}]] == "hi " .. "$" .. "{name}")
+
+-- What `..` takes: numbers, booleans, a class with `OpToString`.
+local ok = true
+assert("${1} ${2.5} ${ok} ${not ok}" == "1 2.5 true false")
+assert("cost: ${Money(1250)}" == "cost: $12.50")
+assert("${ada.hp}" == "42")
+
+-- Any expression, strings and brackets inside it included.
+assert("${1 + 2 * 3}" == "7")
+assert("${String.upper("shout")}!" == "SHOUT!")
+assert("${ {10, 20}[2]! }" == "20")
+assert("${String.format("%d:%d", 1, 2)}" == "1:2")
+local missing: string? = nil
+assert("${missing ?? "none"}" == "none")
+assert("outer ${"inner ${name}"}" == "outer inner Ada")
+
+-- Formats are `String.format`'s, without the `%`.
+local price = 3.14159
+assert("${price:.2f}" == "3.14")
+assert("[${ada.hp:05d}]" == "[00042]")
+assert("[${name:-6s}|]" == "[Ada   |]")
+assert("${255:x} ${255:X} ${8:o}" == "ff FF 10")
+assert("${65:c}" == "A")
+assert("${7:.1f}" == "7.0")
+assert("[${Money(5):8s}]" == "[   $0.05]")
+
+-- `\${` is a `$` and a `{`; a `$` alone needs nothing.
+assert("\${name}" == "$" .. "{name}")
+assert("costs $5 ${name}" == "costs $5 Ada")
+
+-- Each `${…}` is evaluated once, left to right, as it is reached.
+local calls: string[] = {}
+local fn note(s: string) -> string
+  Table.insert(calls, s)
+  return s
+end
+assert("${note("a")}${note("b")}" == "ab")
+assert(Table.concat(calls, "") == "ab")
+
+-- Closures, loops and coroutines see the value at the time it is shown.
+local count = 0
+local show = fn() -> string
+  return "count is ${count}"
+end
+count = 5
+assert(show() == "count is 5")
+local lines = Iter.map({1, 2}, fn(i: integer) -> string
+  return "${name}-${i:02d}"
+end)
+assert(Table.concat(lines, ",") == "Ada-01,Ada-02")
+
+println("interpolation ok")

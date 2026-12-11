@@ -809,6 +809,20 @@ define_ops! {
     /// [`GETFIDX`](Op::GETFIDX) where the element has to be there, as
     /// [`GETIDXS`](Op::GETIDXS) is `GETIDX`'s: `self.items[i]`.
     GETFIDXS: Abc,
+
+    // ---- §19 spread arguments --------------------------------------------
+    /// `R[A] .. R[A+n-1] := the elements of the table in R[A]`, and `top`
+    /// := `A + n` — the `...xs` that ends a call's arguments (#54).
+    ///
+    /// The call after it takes `B = 0`, its arguments running to `top`, as
+    /// a call does after one whose results it takes all of. The callee's
+    /// own `VARARG` then gathers them into its `...` parameter again, so a
+    /// spread is right for every callee that gathers its own: a function
+    /// value, a native, one across a module boundary.
+    ///
+    /// Appended after `GETFIDXS`, never inserted: the numbering is the chunk
+    /// ABI.
+    UNPACK: Abc,
 }
 
 /// The operator an `ARITHX` / `UNARYX` carries in its `EXTRAARG`.

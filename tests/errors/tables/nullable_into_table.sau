@@ -1,0 +1,6 @@
+-- A value that may be `nil` cannot go into a table of non-nullable
+-- elements, just as it cannot go into a non-nullable variable (#50).
+local maybe: integer? = nil
+local counts: table<string, integer> = {}
+counts["a"] = maybe
+println(#Table.keys(counts))

@@ -132,6 +132,7 @@ matching, generics, error handling and the module system.
 | `saule fmt -w <file>` | Format source in place (without `-w` it prints the result) |
 | `saule init [--lib]` | Scaffold a project or a library |
 | `saule install` / `update` / `remove` / `list` | Manage dependencies |
+| `saule publish [--dry-run] [--no-release]` | Validate and publish a package |
 | `saule disasm` | Show the bytecode |
 
 ## Packages
@@ -150,7 +151,8 @@ A package is `<owner>@<repo>`, optionally pinned with `:<version>`. It is
 installed once, globally, and shared by every project. Dependencies resolve to
 exact commits recorded in `saule.lock` — commit that file. A library declares
 its own import name, so where it lives is independent of what is typed to
-import it, and publishing one means pushing a Git tag.
+import it. Use [`saule publish`](LANGUAGE.md#publishing-packages) to validate
+a package, push a version tag, and optionally create a GitHub Release.
 
 A path dependency is different in kind: it is used *where it lies*, so
 edits take effect immediately. That is what to reach for with a library being
@@ -167,6 +169,25 @@ developed alongside the project that uses it.
 All three use `saule-lsp`, which the installer puts on the `PATH`, and give
 diagnostics, hover, go-to-definition, references, symbols, inlay hints,
 signature help, completion and formatting.
+
+## Built with Saule
+
+- **[Saule Linux](https://github.com/lauriszz123/saule-linux)**: a minimal
+  Linux distribution that boots straight into Saule, for netbooks and
+  tablets. Its desktop is Saule too:
+  [saule-wm](https://github.com/lauriszz123/saule-wm), the display server
+  and window manager (a Mac's desktop on a computer, an iPad's on a
+  tablet), and
+  [saule-linux-apps](https://github.com/lauriszz123/saule-linux-apps), the
+  apps it ships with: Files, Settings, Terminal, a web browser and more.
+- **[saule-uikit](https://github.com/lauriszz123/saule-uikit)**: a
+  declarative, SwiftUI-flavoured view toolkit, the one those apps are
+  written in.
+- **[saule-shine](https://github.com/lauriszz123/saule-shine)**: a
+  Love2D-style 2D engine as a native package: windows, graphics on the
+  CPU or the GPU, input and sound.
+- **[saule-accel](https://github.com/lauriszz123/saule-accel)**:
+  accelerated n-dimensional arrays, the native kernels behind numsol.
 
 ## Status
 

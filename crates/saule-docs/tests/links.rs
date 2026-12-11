@@ -20,6 +20,7 @@ fn every_anchor_url_is_a_real_page() {
         "Iter",
         "Bytes",
         "Coroutine",
+        "Net",
         "Saule",
         "Project",
     ] {

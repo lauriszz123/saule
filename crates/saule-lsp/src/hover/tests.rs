@@ -3957,3 +3957,11 @@ fn hover_on_the_type_after_is_shows_the_type() {
     let md = hover_src(src, "Dog\nend").expect("hover on the tested type");
     assert!(md.contains("class Dog"), "{md}");
 }
+
+/// A name in a string's `${…}` hovers as it would outside the string.
+#[test]
+fn hover_inside_a_string_value_shows_the_name() {
+    let src = "class Dog\n  name: string = \"\"\nend\nfn f(d: Dog) -> string\n  return \"hi ${d.name}!\"\nend\n";
+    let md = hover_src(src, "name}").expect("hover on the field in the string");
+    assert!(md.contains("name") && md.contains("string"), "{md}");
+}

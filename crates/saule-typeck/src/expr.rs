@@ -6,9 +6,11 @@ mod calls;
 mod compat;
 pub(crate) mod generics;
 pub(crate) mod infer;
+mod interp;
 mod narrow;
 mod operators;
 mod pipe;
+mod spread;
 pub(crate) mod type_test;
 
 pub(crate) use calls::*;
@@ -18,6 +20,7 @@ pub(crate) use infer::*;
 pub(crate) use narrow::*;
 pub(crate) use operators::*;
 pub(crate) use pipe::*;
+pub(crate) use spread::*;
 
 use saule_ast::{CallArg, Expr, LambdaBody, Param, Spanned, TableEntry, Type};
 
@@ -46,6 +49,9 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
             report_if_private(obj, name, scope, errors);
             report_if_unknown_member(obj, name, scope, errors);
             crate::receivers::check_member(obj, name, scope, errors);
+        }
+        Expr::Call { args, .. } if trailing_spread(args).is_some() => {
+            check_spread_call(expr, scope, errors);
         }
         Expr::Call {
             callee,
@@ -219,27 +225,35 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
             // (§21.1 0.5). Inferring it here records the type; no diagnostic
             // is produced, so `check` and `check_with_types` still agree
             // byte for byte.
-            if let Expr::SafeMember { obj, .. } = &callee.value {
-                let _ = infer(obj, scope);
-            }
-            // User-defined class methods: `Class.method(args)` (static) or
-            // `instance.method(args)` (instance). The native-sig path above
-            // never matches these because they aren't registered as natives.
             //
-            // The receiver may be generic — `box.put(x)` on a `Box<integer>`
-            // — in which case its type arguments are already substituted
-            // into `sig`, so `put` is checked as taking an `integer`.
-            if let Expr::Member { obj, name } = &callee.value
-                && let Some((class_name, sig)) = receiver_method(obj, name, scope)
-            {
-                check_user_method_args(
-                    &format!("{class_name}.{name}"),
-                    &sig,
-                    args,
-                    scope,
-                    errors,
-                    expr.span.clone(),
-                );
+            // The arguments go through the same receiver lookup as a plain
+            // `obj.method(args)`: a safe call used to skip it, so
+            // `g?.twice("no")` passed `check` and trapped inside `twice`.
+            let receiver_call = match &callee.value {
+                Expr::Member { obj, name } | Expr::SafeMember { obj, name } => Some((obj, name)),
+                _ => None,
+            };
+            if let Some((obj, name)) = receiver_call {
+                if matches!(callee.value, Expr::SafeMember { .. }) {
+                    let _ = infer(obj, scope);
+                }
+                // User-defined class methods: `Class.method(args)` (static) or
+                // `instance.method(args)` (instance). The native-sig path above
+                // never matches these because they aren't registered as natives.
+                //
+                // The receiver may be generic — `box.put(x)` on a `Box<integer>`
+                // — in which case its type arguments are already substituted
+                // into `sig`, so `put` is checked as taking an `integer`.
+                if let Some((class_name, sig)) = receiver_method(obj, name, scope) {
+                    check_user_method_args(
+                        &format!("{class_name}.{name}"),
+                        &sig,
+                        args,
+                        scope,
+                        errors,
+                        expr.span.clone(),
+                    );
+                }
             }
         }
         // `t[k]?.name`: the `?.` is there for the `nil`.
@@ -299,6 +313,14 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
         }
         Expr::ForceUnwrap(inner) => {
             crate::table::allow_nil(inner);
+            check_expr(inner, scope, errors)
+        }
+        // A call's trailing spread is checked with its call, so one met on
+        // its own is anywhere else.
+        Expr::Spread(inner) => {
+            errors.push(TypeCheckError::MisplacedSpread {
+                span: to_source_span(expr.span.clone()),
+            });
             check_expr(inner, scope, errors)
         }
         // `x as T` reads two ways, and `casts::resolve` picks which — a
@@ -369,6 +391,7 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
         Expr::Pipe { source, stages } => {
             check_pipe(source, stages, scope, errors);
         }
+        Expr::Interpolated(parts) => interp::check_interpolated(parts, scope, errors),
         _ => {}
     }
 }

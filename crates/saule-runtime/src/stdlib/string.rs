@@ -29,11 +29,20 @@ fn empty_builtins() -> saule_semantic::builtins::Builtins {
 
 pub fn install(env: &Rc<RefCell<Prelude>>) {
     let mut static_fields = fxmap();
-    static_fields.insert("byte".to_string(), native("String.byte", str_byte));
+    static_fields.insert(
+        "byte".to_string(),
+        pure("String.byte", str_byte, str_byte_quick),
+    );
     static_fields.insert("char".to_string(), native("String.char", str_char));
     static_fields.insert("format".to_string(), native("String.format", str_format));
-    static_fields.insert("len".to_string(), native("String.len", str_len));
-    static_fields.insert("sub".to_string(), native("String.sub", str_sub));
+    static_fields.insert(
+        "len".to_string(),
+        pure("String.len", str_len, str_len_quick),
+    );
+    static_fields.insert(
+        "sub".to_string(),
+        pure("String.sub", str_sub, str_sub_quick),
+    );
     static_fields.insert("rep".to_string(), native("String.rep", str_rep));
     static_fields.insert("starts".to_string(), native("String.starts", str_starts));
     static_fields.insert("ends".to_string(), native("String.ends", str_ends));
@@ -216,6 +225,28 @@ pub fn register_sigs() {
 
 fn native(name: &'static str, func: fn(&[Value]) -> Result<Value, String>) -> Value {
     Value::Native(Rc::new(crate::value::NativeFn::new(name, func)))
+}
+
+/// `String.format` itself, for a compiler to call a `${value:spec}` with
+/// by constant, whatever the program has named `String`. One per thread,
+/// so every format in a module shares one constant.
+pub fn format_native() -> Value {
+    thread_local! {
+        static FORMAT: Value = native("String.format", str_format);
+    }
+    FORMAT.with(Value::clone)
+}
+
+/// A native that only works something out of its arguments, with its
+/// shorter way in (`NativeFn::quick`): the three a scanner calls once per
+/// character, `String.sub`, `String.byte` and `String.len`. The call
+/// around each was most of what it cost.
+fn pure(
+    name: &'static str,
+    func: fn(&[Value]) -> Result<Value, String>,
+    quick: crate::value::QuickFn,
+) -> Value {
+    Value::Native(Rc::new(crate::value::NativeFn::pure(name, func, quick)))
 }
 
 /// Wrap a multi-return native function as a `NativeClosure` so the call
@@ -404,6 +435,10 @@ fn interned_empty() -> SauleStr {
 
 /// `(is_ascii, char_len)` for `s`, computed once per string.
 fn str_facts(s: &SauleStr) -> (bool, usize) {
+    // ASCII, which the string itself remembers: a character is a byte.
+    if s.ascii() {
+        return (true, s.len());
+    }
     // A short string is counted faster than it is remembered, and keeps
     // what was remembered of a long one in place: a loop over the words of
     // a long text asks about each word and about the text in turn.
@@ -545,6 +580,55 @@ fn str_sub(args: &[Value]) -> Result<Value, String> {
     // punctuation of a source file — which is exactly the case interning
     // wins on.
     Ok(Value::Str(intern(&s[from..to])))
+}
+
+// ─── the shorter ways in ────────────────────────────────────────────────────
+//
+// Each answers what its function answers, and `None` where its function
+// fails, which sends the call to the function for the failure
+// (`NativeFn::quick`). The first branch of each is the call a scanner
+// makes — a string, and positions that are integers — answered from the
+// arguments where they are: the function proper takes a share of the
+// string first, a reference count up and down again per character.
+// Anything else is the function itself, its error let go of.
+// `the_shorter_ways_in_answer_as_their_functions_do` holds each pair
+// together.
+
+fn str_sub_quick(args: &[Value]) -> Option<Value> {
+    if let [Value::Str(s), Value::Int(i), Value::Int(j)] = args
+        && 1 <= *i
+        && *i <= *j
+        && (*j as u64) <= s.len() as u64
+        && s.ascii()
+    {
+        // Positions inside an ASCII string: the range is these bytes.
+        let (from, to) = (*i as usize - 1, *j as usize);
+        if to == from + 1 {
+            return Some(Value::Str(interned_ascii(s.as_bytes()[from])));
+        }
+        return Some(Value::Str(intern(&s[from..to])));
+    }
+    str_sub(args).ok()
+}
+
+fn str_len_quick(args: &[Value]) -> Option<Value> {
+    if let [Value::Str(s)] = args {
+        return Some(Value::Int(char_len_rc(s) as i64));
+    }
+    str_len(args).ok()
+}
+
+fn str_byte_quick(args: &[Value]) -> Option<Value> {
+    if let [Value::Str(s), Value::Int(pos)] = args
+        && *pos >= 1
+        && s.ascii()
+    {
+        return Some(match s.as_bytes().get(*pos as usize - 1) {
+            Some(b) => Value::Int(*b as i64),
+            None => Value::Nil,
+        });
+    }
+    str_byte(args).ok()
 }
 
 fn str_rep(args: &[Value]) -> Result<Value, String> {
@@ -750,9 +834,11 @@ fn format_one(
 
     let core = match spec {
         's' => {
+            // Rendered as `..` and `tostring` render it, so a class's
+            // `toString` is called.
             let s = match arg {
                 Value::Str(s) => (**s).clone(),
-                other => other.to_display_string(),
+                other => crate::ops::display_value_native(other)?,
             };
             if let Some(p) = precision {
                 s.chars().take(p).collect::<String>()
@@ -1386,4 +1472,87 @@ fn str_pad_start(args: &[Value]) -> Result<Value, String> {
 
 fn str_pad_end(args: &[Value]) -> Result<Value, String> {
     pad("String.padEnd", args, false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(text: &str) -> Value {
+        Value::Str(SauleStr::new(text.to_string()))
+    }
+
+    /// What a native answered, in a form two answers can be compared in.
+    fn shown(v: Option<Value>) -> Option<String> {
+        v.map(|v| format!("{}:{}", v.type_name(), v.to_display_string()))
+    }
+
+    #[test]
+    fn the_shorter_ways_in_answer_as_their_functions_do() {
+        // A shorter way in is its function with the error let go of, and
+        // each of the three has a branch of its own in front of that. So
+        // every argument list here is put to both: in range and out of
+        // it, from the end, backwards, ASCII and not, short and past the
+        // 32 bytes a slice is interned up to, and the wrong kinds and
+        // counts of argument, which are `None` on the one side and an
+        // error on the other.
+        let long = "the quick brown fox jumps over the lazy dog, twice over";
+        let texts = [
+            "",
+            "a",
+            "hello",
+            "\u{e9}t\u{e9}",
+            "na\u{ef}ve caf\u{e9}",
+            long,
+        ];
+        let places = [-60i64, -6, -3, -1, 0, 1, 2, 3, 5, 6, 40, 55, 56, 99];
+        let mut asked = 0;
+        for text in texts {
+            let mut lists: Vec<Vec<Value>> = vec![vec![], vec![s(text)], vec![Value::Int(1)]];
+            for i in places {
+                lists.push(vec![s(text), Value::Int(i)]);
+                lists.push(vec![s(text), Value::Float(i as f64)]);
+                for j in places {
+                    lists.push(vec![s(text), Value::Int(i), Value::Int(j)]);
+                }
+            }
+            lists.push(vec![s(text), Value::Int(1), Value::Nil]);
+            lists.push(vec![s(text), Value::Int(1), Value::Int(2), Value::Int(3)]);
+            for args in &lists {
+                assert_eq!(
+                    shown(str_sub_quick(args)),
+                    shown(str_sub(args).ok()),
+                    "String.sub{args:?}"
+                );
+                assert_eq!(
+                    shown(str_len_quick(args)),
+                    shown(str_len(args).ok()),
+                    "String.len{args:?}"
+                );
+                assert_eq!(
+                    shown(str_byte_quick(args)),
+                    shown(str_byte(args).ok()),
+                    "String.byte{args:?}"
+                );
+                asked += 1;
+            }
+        }
+        assert!(asked > 1000, "only {asked} argument lists were tried");
+    }
+
+    #[test]
+    fn a_slice_of_one_ascii_character_is_the_shared_string() {
+        // What makes a scan allocate nothing: every `String.sub(s, i, i)`
+        // of an ASCII character is the one string for that character,
+        // from the function and from its shorter way in alike.
+        let args = [s("a b"), Value::Int(2), Value::Int(2)];
+        let (Some(Value::Str(quick)), Ok(Value::Str(slow))) =
+            (str_sub_quick(&args), str_sub(&args))
+        else {
+            panic!("`String.sub` did not answer with a string");
+        };
+        assert_eq!(quick.as_str(), " ");
+        assert!(SauleStr::ptr_eq(&quick, &slow));
+        assert!(SauleStr::ptr_eq(&quick, &interned_ascii(b' ')));
+    }
 }

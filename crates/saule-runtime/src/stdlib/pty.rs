@@ -807,7 +807,13 @@ mod tests {
 
     #[test]
     fn ctrl_c_interrupts_the_program_like_a_terminal() {
-        let mut t = sh("trap 'echo interrupted; exit 3' INT; echo ready; sleep 10");
+        // Short sleeps, not one long one. The Ctrl-C can arrive before the
+        // shell has forked `sleep`, or before the child has exec'd it; then
+        // only the shell gets the SIGINT, and its trap waits until the
+        // foreground command ends. One `sleep 10` let that outlast the wait
+        // below on a loaded machine.
+        let mut t =
+            sh("trap 'echo interrupted; exit 3' INT; echo ready; while :; do sleep 1; done");
         read_until(&mut t, "ready");
         t.write(&[0x03]).unwrap();
         let out = read_until(&mut t, "interrupted");

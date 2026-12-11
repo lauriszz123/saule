@@ -581,6 +581,8 @@ println("Hello from my script!")
 			{ tag: t.variableName, color: 'var(--cm-text)' },
 			{ tag: t.operator, color: 'var(--cm-op)' },
 			{ tag: t.bracket, color: 'var(--cm-op)' },
+			// The `${` and `}` around a value in a string.
+			{ tag: t.special(t.brace), color: 'var(--cm-keyword)' },
 			{ tag: t.punctuation, color: 'var(--cm-punct)' },
 		]);
 

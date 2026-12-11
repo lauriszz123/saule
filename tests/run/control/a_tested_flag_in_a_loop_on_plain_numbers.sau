@@ -1,0 +1,176 @@
+-- A comparison kept in a local and tested straight after, in a loop that
+-- is run on plain numbers (`saule-vm`'s `vm/plain.rs`).
+--
+-- There the test is done on the two integers the comparison read and not
+-- on the boolean it wrote, which is quicker and is nothing a program can
+-- see. So each shape is computed twice, as in
+-- `numeric_loops_on_plain_numbers.sau`: as written, and with a read of a
+-- table in the body, which keeps that loop an instruction at a time. The
+-- two have to agree. `scripts/test_plain.sh` runs this file both ways too.
+--
+-- `assert` throughout: run_tests.sh gates exit status only.
+
+class Flags
+	-- Reading it changes no sum and makes a loop one that is not run on
+	-- plain numbers.
+	static zero: integer[] = {0}
+
+	-- Every comparison, tested as it is and tested with `not`. Each test
+	-- adds a different power of two, so one of them taking the other
+	-- branch on one turn changes the sum.
+	static fn every(low: integer, high: integer, pivot: integer) -> integer
+		local sum: integer = 0
+		for i: integer = low, high do
+			local lt: boolean = i < pivot
+			if lt then sum = sum + 1 end
+			local le: boolean = i <= pivot
+			if le then sum = sum + 2 end
+			local gt: boolean = i > pivot
+			if gt then sum = sum + 4 end
+			local ge: boolean = i >= pivot
+			if ge then sum = sum + 8 end
+			local eq: boolean = i == pivot
+			if eq then sum = sum + 16 end
+			local ne: boolean = i != pivot
+			if ne then sum = sum + 32 end
+			local nlt: boolean = i < pivot
+			if not nlt then sum = sum + 64 end
+			local nle: boolean = i <= pivot
+			if not nle then sum = sum + 128 end
+			local neq: boolean = i == pivot
+			if not neq then sum = sum + 256 end
+		end
+		return sum
+	end
+
+	static fn everySlow(low: integer, high: integer, pivot: integer) -> integer
+		local sum: integer = Flags.zero[1]!
+		for i: integer = low, high do
+			local lt: boolean = i < pivot
+			if lt then sum = sum + 1 end
+			local le: boolean = i <= pivot
+			if le then sum = sum + 2 end
+			local gt: boolean = i > pivot
+			if gt then sum = sum + 4 end
+			local ge: boolean = i >= pivot
+			if ge then sum = sum + 8 end
+			local eq: boolean = i == pivot
+			if eq then sum = sum + 16 end
+			local ne: boolean = i != pivot
+			if ne then sum = sum + 32 end
+			local nlt: boolean = i < pivot
+			if not nlt then sum = sum + 64 end
+			local nle: boolean = i <= pivot
+			if not nle then sum = sum + 128 end
+			local neq: boolean = i == pivot
+			if not neq then sum = sum + 256 end
+			sum = sum + Flags.zero[1]!
+		end
+		return sum
+	end
+
+	-- The flag is still written: it is read again after the test, once
+	-- the numbers it was worked out from have moved on.
+	static fn kept(turns: integer) -> integer
+		local sum: integer = 0
+		local i: integer = 1
+		while i <= turns do
+			local small: boolean = i < 10
+			if small then
+				sum = sum + 1
+			end
+			i = i + 1
+			if small then
+				sum = sum + 100
+			end
+			local last: boolean = i > turns
+			if last then
+				sum = sum + 10000
+			end
+		end
+		return sum
+	end
+
+	static fn keptSlow(turns: integer) -> integer
+		local sum: integer = 0
+		local i: integer = 1
+		while i <= turns do
+			local small: boolean = i < 10
+			if small then
+				sum = sum + 1
+			end
+			i = i + 1 + Flags.zero[1]!
+			if small then
+				sum = sum + 100
+			end
+			local last: boolean = i > turns
+			if last then
+				sum = sum + 10000
+			end
+		end
+		return sum
+	end
+
+	-- A flag with an `else`, and one that ends the loop.
+	static fn split(turns: integer, stop: integer) -> integer
+		local low: integer = 0
+		local high: integer = 0
+		for i: integer = 1, turns do
+			local done: boolean = i == stop
+			if done then
+				break
+			end
+			local half: boolean = i * 2 <= turns
+			if half then
+				low = low + i
+			else
+				high = high + i
+			end
+		end
+		return low * 1000000 + high
+	end
+
+	static fn splitSlow(turns: integer, stop: integer) -> integer
+		local low: integer = 0
+		local high: integer = 0
+		for i: integer = 1, turns do
+			local done: boolean = i == stop
+			if done then
+				break
+			end
+			local half: boolean = i * 2 <= turns
+			if half then
+				low = low + i + Flags.zero[1]!
+			else
+				high = high + i
+			end
+		end
+		return low * 1000000 + high
+	end
+end
+
+assert(Flags.every(-5, 5, 0) == Flags.everySlow(-5, 5, 0))
+-- Five below, one at, five above: 1·5 + 2·6 + 4·5 + 8·6 + 16 + 32·10
+-- + 64·6 + 128·5 + 256·10.
+assert(Flags.every(-5, 5, 0) == 5 + 12 + 20 + 48 + 16 + 320 + 384 + 640 + 2560)
+assert(Flags.every(1, 300, 150) == Flags.everySlow(1, 300, 150))
+assert(Flags.every(1, 300, 1000) == Flags.everySlow(1, 300, 1000))
+assert(Flags.every(1, 300, -1000) == Flags.everySlow(1, 300, -1000))
+assert(Flags.every(3, 2, 0) == 0)
+assert(
+	Flags.every(9223372036854775800, 9223372036854775806, 9223372036854775803)
+		== Flags.everySlow(9223372036854775800, 9223372036854775806, 9223372036854775803)
+)
+
+assert(Flags.kept(50) == Flags.keptSlow(50))
+assert(Flags.kept(50) == 9 + 900 + 10000)
+assert(Flags.kept(3) == 3 + 300 + 10000)
+assert(Flags.kept(0) == 0)
+
+assert(Flags.split(100, 0) == Flags.splitSlow(100, 0))
+assert(Flags.split(100, 0) == 1275 * 1000000 + 3775)
+assert(Flags.split(100, 61) == Flags.splitSlow(100, 61))
+assert(Flags.split(100, 61) == 1275 * 1000000 + 555)
+assert(Flags.split(100, 1) == 0)
+
+println("ok")

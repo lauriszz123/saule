@@ -8,7 +8,21 @@ pub enum LexerError {
     #[error("unterminated string literal")]
     UnterminatedString(#[label("string starts here")] std::ops::Range<usize>),
     #[error("unterminated block comment")]
-    UnterminatedBlockComment(#[label("comment starts here")] std::ops::Range<usize>),
+    #[diagnostic(help("close it with `{close}`"))]
+    UnterminatedBlockComment {
+        #[label("comment starts here")]
+        span: std::ops::Range<usize>,
+        /// What would have closed it: `]]`, or `]==]` after a `--[==[`.
+        close: String,
+    },
+    #[error("unterminated multi-line string")]
+    #[diagnostic(help("close it with `{close}`"))]
+    UnterminatedLongString {
+        #[label("string starts here")]
+        span: std::ops::Range<usize>,
+        /// What would have closed it: `]]`, or `]==]` after a `[==[`.
+        close: String,
+    },
     #[error("invalid escape sequence")]
     BadEscape(#[label("here")] std::ops::Range<usize>),
     #[error("invalid `\\x` escape")]
@@ -21,4 +35,9 @@ pub enum LexerError {
     BadUnicodeEscape(#[label("here")] std::ops::Range<usize>),
     #[error("invalid number literal")]
     BadNumber(#[label("here")] std::ops::Range<usize>),
+    #[error("unterminated `${{`")]
+    #[diagnostic(help(
+        "close the value with `}}`, as in `\"${{name}}\"`; a literal `${{` is written `\\${{`"
+    ))]
+    UnterminatedInterpolation(#[label("opened here")] std::ops::Range<usize>),
 }

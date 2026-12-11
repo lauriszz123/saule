@@ -1,0 +1,2 @@
+-- `${}` holds nothing to show; a literal `${` is written `\${`.
+println("price: ${}")

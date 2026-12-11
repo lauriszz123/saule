@@ -1,0 +1,6 @@
+-- The variable of a `for` over float bounds is a `float`, so it cannot go
+-- into an `integer` (#66).
+for x = 0.0, 1.0, 0.5 do
+    local k: integer = x
+    println(k)
+end

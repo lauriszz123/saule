@@ -426,6 +426,13 @@ impl<F: FnMut(&mut Spanned<Expr>), G: FnMut(&mut Type, TypeSite<'_>)> Walk<F, G>
             | Expr::Ident(_)
             | Expr::Self_
             | Expr::Error => {}
+            Expr::Interpolated(parts) => {
+                for part in parts {
+                    if let crate::InterpPart::Value { expr, .. } = part {
+                        self.expr(expr);
+                    }
+                }
+            }
             Expr::Unary { rhs, .. } => self.expr(rhs),
             Expr::Binary { lhs, rhs, .. } => {
                 self.expr(lhs);
@@ -448,7 +455,7 @@ impl<F: FnMut(&mut Spanned<Expr>), G: FnMut(&mut Type, TypeSite<'_>)> Walk<F, G>
                     self.tys(&mut written.types, &at);
                 }
             }
-            Expr::ForceUnwrap(inner) => self.expr(inner),
+            Expr::ForceUnwrap(inner) | Expr::Spread(inner) => self.expr(inner),
             Expr::Cast { value, ty, .. } | Expr::Is { value, ty, .. } => {
                 self.expr(value);
                 self.ty(ty, &span);

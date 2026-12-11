@@ -55,6 +55,9 @@ pub enum Token {
     Int(i64),
     Float(f64),
     String(String),
+    /// A quoted string with at least one `${…}` in it: its text and its
+    /// values, in order. A string without one is a [`Token::String`].
+    Interpolated(Vec<Piece>),
 
     // Operators / punctuation
     Plus,
@@ -126,6 +129,23 @@ pub enum Token {
 
     // End of input
     Eof,
+}
+
+/// One part of a [`Token::Interpolated`] string.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Piece {
+    /// Text, with its escapes already applied.
+    Text(String),
+    /// A `${expr}` or `${expr:spec}`.
+    Value {
+        /// The expression's tokens, spans in the whole source, without an
+        /// [`Token::Eof`].
+        tokens: Vec<saule_ast::Spanned<Token>>,
+        /// Where the expression is: between `${` and the `:` or `}`.
+        span: std::ops::Range<usize>,
+        /// The format after a `:`, as `.2f` in `${price:.2f}`.
+        spec: Option<saule_ast::Spanned<String>>,
+    },
 }
 
 impl Token {
@@ -238,6 +258,7 @@ impl Token {
             | Token::Int(_)
             | Token::Float(_)
             | Token::String(_)
+            | Token::Interpolated(_)
             | Token::LineComment(_)
             | Token::BlockComment(_)
             | Token::Eof => return None,
@@ -316,7 +337,7 @@ impl Token {
             Token::Identifier(name) => format!("identifier `{name}`").into(),
             Token::Int(n) => format!("number `{n}`").into(),
             Token::Float(f) => format!("number `{f}`").into(),
-            Token::String(_) => "a string literal".into(),
+            Token::String(_) | Token::Interpolated(_) => "a string literal".into(),
             Token::LineComment(_) | Token::BlockComment(_) => "a comment".into(),
             Token::Eof => "end of input".into(),
             fixed => {

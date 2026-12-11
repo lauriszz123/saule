@@ -4,6 +4,178 @@ Newest first. Releases not listed here had no notes written for them; see
 [GitHub Releases](https://github.com/lauriszz123/saule/releases) and the commit
 history.
 
+## 26.37
+
+### Added
+
+- **String interpolation: `"${name} has ${hp} HP"`.** `${…}` in a `"…"` or
+  `'…'` string puts a value there. Inside is any expression, and what may go
+  in is what `..` takes: text, numbers, booleans, and a class that
+  implements `OpToString`. A format goes after a `:` and is
+  `String.format`'s without the `%`: `${price:.2f}`, `${n:05d}`,
+  `${name:-10s}`. The format is checked against the value's type before the
+  program runs, so `${ratio:d}` on a `float` is a compile error. A literal
+  `${` is written `\${`, and a `[[ … ]]` string is still taken as written.
+  Hover, go to definition, references and completion work inside `${…}`,
+  and `saule fmt` prints the string as it was written
+  ([#46](https://github.com/lauriszz123/saule/issues/46)).
+
+- **`Net`: TCP, UDP and name lookup.** `Net.connect`, `Net.listen` and
+  `Net.udp` make sockets, and `Net.resolve` looks up a host. `Net.spawn`
+  and `Net.run` run **tasks**: functions that take turns on one thread, so
+  one program serves many connections at once. A call that waits, such as
+  `readLine` or `accept`, lets the other tasks run while it does, and
+  outside a task it simply blocks. The same code works in both places, with
+  no `async`. A failure is a `NetError`, a `RuntimeError` whose `kind`
+  (`"refused"`, `"timeout"`, `"notFound"`, …) a program can decide on
+  ([#126](https://github.com/lauriszz123/saule/issues/126)).
+- **`f(...xs)` passes a table's elements as arguments.** A wrapper hands
+  on what it was given: `fn warn(...parts: string)` calls `log("warn",
+  ...parts)`. A spread is the last argument of a call and fills the
+  callee's own `...` parameter, so its elements are checked against that
+  parameter's type; a callee with no `...`, a spread before another
+  argument, or a table that may be `nil` is a compile error. It reaches
+  functions, methods, statics, a constructor's `init` and the built-ins
+  ([#54](https://github.com/lauriszz123/saule/issues/54)).
+- **Multi-line strings, `[[ … ]]`, as in Lua.** Help text, a template or
+  SQL is written as its lines, between `[[` and `]]`. The text is taken as
+  written, with no escapes; a line break straight after `[[` is dropped, and
+  every line break is a `\n`. `[==[ … ]==]` ends only at `]==]`, for text
+  that holds a `]]`, and block comments take the same levels: `--[==[ …
+  ]==]`. `saule fmt` keeps the literal exactly as written, and the editors'
+  grammars and the playground colour both
+  ([#47](https://github.com/lauriszz123/saule/issues/47)).
+- **`Table.removeKey(t, key)` removes an entry from a map.** It returns the
+  value the key held, or `nil` when it had none, and removes the key even
+  when its value was `nil`. The array part is left alone; `Table.remove`
+  is for that ([#49](https://github.com/lauriszz123/saule/issues/49),
+  thanks @Hexadecimall).
+- **`saule publish` releases a package on GitHub.** It checks the project
+  (a clean worktree on a public GitHub repository, a valid `name`, a SemVer
+  `version`, no path dependencies, no type errors), then tags the commit
+  `v<version>`, pushes the tag and creates a GitHub Release. `--dry-run`
+  checks without changing anything, and `--no-release` stops after the
+  tag. A repository that is missing or private is named before Git asks
+  for credentials ([#76](https://github.com/lauriszz123/saule/issues/76),
+  thanks @Hexadecimall).
+
+### Changed
+
+- **`${` in a quoted string starts a value** (breaking). A string that held
+  the text `${`, such as a shell or JavaScript template, now reads what
+  follows as an expression, and usually fails to compile.
+  **To migrate:** write it `\${`, or move the text into a `[[ … ]]` string,
+  which is taken as written.
+- **`..` takes a `boolean`,** which shows as `true` or `false`:
+  `"done: " .. ok`. Lua refuses one; Saule already rendered it at run time,
+  and now the checker lets it through.
+
+Nothing else in the language changes; the rest are the same programs in
+less time.
+
+- **`Table.insert(t, v)` as a statement is the push itself**, where the
+  compiler knows `t` is a table. It was a call that built a list of one
+  `nil` to return and throw away. Filling an array this way takes about
+  two fifths less time, and it is most of what building a long string out
+  of pieces spends.
+- **`a or b` as a condition** of an `if`, a `while` or a `match` guard is
+  two tests and no value, as `a and b` already was. The left side leaves
+  for the body when it holds, and a comparison on either side is compiled
+  as the branch it is: `done or String.sub(s, i, i) == " "` tests `done`
+  where it is and the character against the constant in one instruction.
+  It was seven. The right side is still not evaluated when the left holds.
+- **A local tested by `if` or `while`** is read where it is and not copied
+  first.
+- **`String.sub`, `String.len` and `String.byte`** are called by a shorter
+  path, and a string remembers whether it is ASCII, which is what lets a
+  slice be taken by bytes. A loop over `String.sub(s, i, i)` takes about a
+  tenth less time.
+- **A read of a table by a string key** compares hashes and pointers
+  without a call through a trait object, and **a string read out of an
+  array** (`words[i]!`) is copied in place.
+- **A copy of a string, a table or an object** between registers no longer
+  waits on the copy being written to memory and read back.
+- **A comparison kept in a local and tested at once**, in a loop of
+  arithmetic, is tested on the two integers it compared.
+- **`Bytes.byte`, `Bytes.len`, `Bytes.indexOf` and `Bytes.sub`** are called
+  by the shorter path too, and no `Bytes` function takes a share of the
+  buffer to read it. `Bytes.indexOf` looks for the needle's first byte and
+  compares the rest only there: a scan for a two-byte marker takes about
+  a third less time.
+- **`x!` on a local** tests it where it is.
+
+On the benchmark suite: `array` and `tablelib` about 0.6 of the time they
+took, `wordfreq` 0.7 (now level with Lua 5.4), `json`, `match` and `sort`
+about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
+
+### Fixed
+
+- **`String.format`'s `%s` shows a class through its `toString`,** as the
+  reference said it did. It printed `<instance of Money>`.
+- **A new project starts formatted.** What `saule init` wrote was indented
+  with four spaces where `saule fmt` uses two, so a project was out of
+  format the moment it was created, and a new library warned about it on
+  its first `saule publish`
+  ([#118](https://github.com/lauriszz123/saule/issues/118)).
+- **Installing a native package no longer crashes a program using it.**
+  `saule install` and `saule update` rewrote the library in place, and a
+  program that had it loaded died on its next call into it. The new
+  library is now written beside the old one and renamed over it, so a
+  running program keeps what it loaded and the next start gets the new one
+  ([#111](https://github.com/lauriszz123/saule/issues/111)).
+- **`saule check` judges imports from an installed native package.** A
+  name the package does not export passed the check and was refused only
+  by `saule run`. The checker now reads the package's manifest, without
+  loading the library ([#113](https://github.com/lauriszz123/saule/issues/113)).
+- **`saule update` brings a project's lock up to date.** Once one project
+  had updated a shared package, every other project said it was current
+  while its `saule.lock` still pinned the old commit, which a fresh
+  `saule install` then installed. The lock now records the installed
+  commit, and `saule update --check` reports a lock that is behind
+  ([#115](https://github.com/lauriszz123/saule/issues/115)).
+- **A safe method call checks its arguments.** `g?.twice("no")` against
+  `fn twice(n: integer)` passed `saule check` and then stopped inside
+  `twice` with an internal error. Its arguments are now checked the way a
+  plain `g.twice(...)` call's are: their types, their number, and the names
+  of named arguments ([#72](https://github.com/lauriszz123/saule/issues/72),
+  thanks @juanjopolo25).
+- **A `throw` in a callback reaches `catch` as itself.** An error thrown
+  inside a function a built-in calls back (`Table.sort`'s comparator,
+  `Iter.map`'s function, …) arrived at the `try` around the built-in as a
+  `RuntimeError` naming it, so `catch e: Boom` never saw the `Boom`. It
+  now arrives as the value thrown, fields and all
+  ([#73](https://github.com/lauriszz123/saule/issues/73)).
+- **An enum's own methods have the types they declare.** `local w: string
+  = k.word()`, with `word` declared in `k`'s enum, was refused as "cannot
+  determine the type of this expression", and every other use of such a
+  call went unchecked. The checker now knows an enum's methods as it knows
+  a class's ([#110](https://github.com/lauriszz123/saule/issues/110)).
+- **A numeric `for` over floats has a `float` variable.** `for x = 0.0,
+  1.0, 0.25` ran as a float loop, but the checker typed an untyped `x` as
+  `integer`: `f + x` was refused, and `local k: integer = x` was accepted.
+  The variable now has the loop's own type
+  ([#66](https://github.com/lauriszz123/saule/issues/66)).
+- **A table of non-nullable elements cannot hold `nil`.** `t[k] = nil` on
+  a `table<string, integer>` was accepted, and a loop then handed the `nil`
+  out as an `integer`. It is now a compile error, as `local n: integer =
+  nil` is, and so is storing a value that may be `nil`. Declare a table
+  that will have entries cleared as `table<string, integer?>`; a
+  `table<string, any>` accepts `nil` as before
+  ([#50](https://github.com/lauriszz123/saule/issues/50)).
+- **The arguments a `...` parameter takes are checked.** `log(1, true)`
+  against `fn log(...parts: string)` passed `saule check` and handed the
+  body a "table of strings" holding a number and a boolean. Each argument
+  is now checked against the parameter's type, for a function, a method
+  and a constructor alike.
+- **A statement that does nothing is an error.** `bar` alone on a line in
+  a builder block was dropped without a word, and the view never appeared.
+  As in Lua, a statement is now a call, a `when(…)` pipeline or a `match`;
+  a name, a field, an index, a literal or an operator on its own is a
+  compile error, `this statement does nothing`. The last statement of a
+  block-bodied `match` arm, and the last top-level statement of a module,
+  which the REPL prints and an embedder gets back, keep their value as
+  before ([#114](https://github.com/lauriszz123/saule/issues/114)).
+
 ## 26.36
 
 ### Added

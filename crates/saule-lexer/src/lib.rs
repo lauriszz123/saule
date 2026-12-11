@@ -2,7 +2,7 @@
 //!
 //! ## Error recovery
 //!
-//! Lexing never stops at the first problem. Each of the five ways a character
+//! Lexing never stops at the first problem. Each of the six ways a character
 //! run can be wrong has a repair that keeps the token stream shaped like the
 //! code the author is writing:
 //!
@@ -10,6 +10,7 @@
 //! |---------|--------|
 //! | Unexpected character | dropped; no token emitted |
 //! | Unterminated string  | closed at the end of its line — see [`Lexer::string`] |
+//! | Unterminated `[[` string | closed at end of file |
 //! | Bad escape (`"\q"`)  | the character is kept literally |
 //! | Unterminated block comment | closed at end of file |
 //! | Malformed number     | becomes `0`, keeping its span |
@@ -25,7 +26,7 @@ mod token;
 
 pub use error::LexerError;
 use saule_ast::Spanned;
-pub use token::Token;
+pub use token::{Piece, Token};
 
 /// How many lexical errors are worth reporting from one file. Matches the
 /// parser's cap for the same reason: past a certain point nobody reads them.
@@ -202,42 +203,36 @@ impl<'src> Lexer<'src> {
                     self.chars.next();
                     self.chars.next();
 
-                    // Block comment opener `--[[`?
-                    let mut look2 = self.chars.clone();
-                    let is_block = matches!(look2.next(), Some((_, '[')))
-                        && matches!(look2.peek(), Some(&(_, '[')));
+                    // Block comment opener `--[[`, or `--[==[` with a
+                    // level, which closes only at `]==]`, as a long string
+                    // does.
+                    let level = if matches!(self.chars.peek(), Some(&(_, '['))) {
+                        self.long_open(start + 2)
+                    } else {
+                        None
+                    };
 
-                    if is_block {
-                        self.chars.next(); // consume '['
-                        self.chars.next(); // consume '['
-                        let body_start = start + 4; // after `--[[`
-                        // `Some(i)` — the first `]` of the closing pair.
-                        // `None` — no `]]` anywhere, so the comment is
-                        // unterminated; a block comment is meant to span
-                        // lines, and there is no better guess than "to the
-                        // end of the file".
-                        let mut close = None;
-                        loop {
-                            match self.chars.next() {
-                                Some((i, ']')) if matches!(self.chars.peek(), Some(&(_, ']'))) => {
-                                    self.chars.next();
-                                    close = Some(i);
-                                    break;
-                                }
-                                Some(_) => {}
-                                None => {
-                                    self.error(LexerError::UnterminatedBlockComment(
-                                        start..self.source.len(),
-                                    ));
-                                    break;
-                                }
+                    if let Some(level) = level {
+                        let body_start = start + level + 4; // after `--[==[`
+                        let close = format!("]{}]", "=".repeat(level));
+                        // An unclosed block comment runs to the end of the
+                        // file: it is meant to span lines, and there is no
+                        // better guess.
+                        let (body_end, span_end) = match self.source[body_start..].find(&close) {
+                            // The span includes the closing bracket.
+                            Some(i) => (body_start + i, body_start + i + close.len()),
+                            None => {
+                                self.error(LexerError::UnterminatedBlockComment {
+                                    span: start..self.source.len(),
+                                    close,
+                                });
+                                (self.source.len(), self.source.len())
                             }
-                        }
-                        let (body_end, span_end) = match close {
-                            Some(i) => (i, i + 2), // the span includes the `]]`
-                            None => (self.source.len(), self.source.len()),
                         };
-                        let text = self.source[body_start.min(body_end)..body_end].to_string();
+                        while matches!(self.chars.peek(), Some(&(i, _)) if i < span_end) {
+                            self.chars.next();
+                        }
+                        let text = self.source[body_start..body_end].to_string();
                         out.push(Spanned {
                             value: Token::BlockComment(text),
                             span: start..span_end,
@@ -281,6 +276,11 @@ impl<'src> Lexer<'src> {
                 _ if dot_starts_float => Some(self.number(start)),
                 'a'..='z' | 'A'..='Z' | '_' => Some(self.ident_or_keyword(start)),
                 '"' | '\'' => Some(self.string(start, c)),
+                // `[[` can open nothing else: no expression starts with `[`,
+                // and a type's array suffix is `[]`.
+                '[' if let Some(level) = self.long_open(start) => {
+                    Some(self.long_string(start, level))
+                }
                 // The only repair that emits nothing: an unexpected character
                 // stands for no token at all, so dropping it is exactly right
                 // and leaves the tokens on either side adjacent.
@@ -743,6 +743,7 @@ impl<'src> Lexer<'src> {
         };
 
         let mut s = String::new();
+        let mut pieces = Vec::new();
         let mut end = None;
         while end.is_none() {
             // Stopping *before* consuming keeps the newline itself unconsumed,
@@ -752,6 +753,36 @@ impl<'src> Lexer<'src> {
             }
             match self.chars.next() {
                 Some((i, c)) if c == quote => end = Some(i + c.len_utf8()),
+                Some((open, '$')) if matches!(self.chars.peek(), Some(&(_, '{'))) => {
+                    self.chars.next(); // the `{`
+                    let Some((close, colon)) = self.interpolation_end(open + 2, limit) else {
+                        self.error(LexerError::UnterminatedInterpolation(open..open + 2));
+                        // The rest of the line is not the string's: it is the
+                        // value that never closed.
+                        while matches!(self.chars.peek(), Some(&(i, _)) if i < limit) {
+                            self.chars.next();
+                        }
+                        break;
+                    };
+                    let value_end = colon.unwrap_or(close);
+                    let tokens = self.lex_inside(open + 2, value_end);
+                    let spec = colon.map(|at| Spanned {
+                        value: self.source[at + 1..close].to_string(),
+                        span: at + 1..close,
+                        id: saule_ast::NodeId::NONE,
+                    });
+                    if !s.is_empty() {
+                        pieces.push(Piece::Text(std::mem::take(&mut s)));
+                    }
+                    pieces.push(Piece::Value {
+                        tokens,
+                        span: open + 2..value_end,
+                        spec,
+                    });
+                    while matches!(self.chars.peek(), Some(&(i, _)) if i <= close) {
+                        self.chars.next();
+                    }
+                }
                 // A `\` as the last character on the line of an unterminated
                 // literal (`"abc\`, still being typed): the newline is not an
                 // escapee, it is the limit. Consuming it would step past the
@@ -768,6 +799,8 @@ impl<'src> Lexer<'src> {
                     Some((_, '\\')) => s.push('\\'),
                     Some((_, '"')) => s.push('"'),
                     Some((_, '\'')) => s.push('\''),
+                    // `\${` is a `$` that opens no value.
+                    Some((_, '$')) => s.push('$'),
                     // `\x41` — exactly two hex digits, read as the codepoint
                     // U+0041 rather than as a raw byte. A Saule `string` is
                     // always valid UTF-8, so `\x80` is U+0080 (two bytes on
@@ -795,8 +828,153 @@ impl<'src> Lexer<'src> {
             self.error(LexerError::UnterminatedString(start..limit));
             limit
         });
+        let value = if pieces.is_empty() {
+            Token::String(s)
+        } else {
+            if !s.is_empty() {
+                pieces.push(Piece::Text(s));
+            }
+            Token::Interpolated(pieces)
+        };
         Spanned {
-            value: Token::String(s),
+            value,
+            span: start..end,
+            id: saule_ast::NodeId::NONE,
+        }
+    }
+
+    /// Where the `${` whose value starts at `body` ends: the offset of its
+    /// `}`, and of the `:` that starts a format, if there is one. `None` when
+    /// it does not close before `limit`.
+    ///
+    /// Brackets nest, and a string inside is skipped whole, `${…}`s and all,
+    /// so `${t["}"]}` and `${f("a:b")}` end where they look like they do.
+    /// Only a `:` outside every bracket starts a format: the ones inside a
+    /// call's named arguments or a lambda's parameters belong to the value.
+    fn interpolation_end(&self, body: usize, limit: usize) -> Option<(usize, Option<usize>)> {
+        let text = self.source.get(..limit)?;
+        let mut depth = 0usize;
+        let mut colon = None;
+        let mut i = body;
+        while i < text.len() {
+            let c = text[i..].chars().next()?;
+            match c {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' => depth = depth.saturating_sub(1),
+                '}' if depth == 0 => return Some((i, colon)),
+                '}' => depth -= 1,
+                ':' if depth == 0 && colon.is_none() => colon = Some(i),
+                '"' | '\'' => {
+                    i = self.quoted_end(i, c, limit)?;
+                    continue;
+                }
+                _ => {}
+            }
+            i += c.len_utf8();
+        }
+        None
+    }
+
+    /// The offset just past the quoted string opening at `open`, or `None`
+    /// when it does not close before `limit`.
+    fn quoted_end(&self, open: usize, quote: char, limit: usize) -> Option<usize> {
+        let text = self.source.get(..limit)?;
+        let mut i = open + quote.len_utf8();
+        while i < text.len() {
+            let c = text[i..].chars().next()?;
+            match c {
+                '\\' => {
+                    i += 1;
+                    i += text[i..].chars().next().map_or(0, char::len_utf8);
+                    continue;
+                }
+                '$' if text[i + 1..].starts_with('{') => {
+                    let (close, _) = self.interpolation_end(i + 2, limit)?;
+                    i = close + 1;
+                    continue;
+                }
+                _ if c == quote => return Some(i + c.len_utf8()),
+                _ => {}
+            }
+            i += c.len_utf8();
+        }
+        None
+    }
+
+    /// The tokens of the source from `from` to `to`, as one `${…}` holds
+    /// them: spans in the whole source, comments dropped, and any error
+    /// recorded as this lexer's own.
+    fn lex_inside(&mut self, from: usize, to: usize) -> Vec<Spanned<Token>> {
+        let source = &self.source[..to];
+        let mut chars = source.char_indices().peekable();
+        while matches!(chars.peek(), Some(&(i, _)) if i < from) {
+            chars.next();
+        }
+        let inner = Lexer {
+            source,
+            chars,
+            errors: Vec::new(),
+        };
+        let lexed = inner.run().without_trivia();
+        for e in lexed.errors {
+            self.error(e);
+        }
+        lexed
+            .tokens
+            .into_iter()
+            .filter(|t| !matches!(t.value, Token::Eof))
+            .collect()
+    }
+
+    /// The number of `=` in a long bracket opening at `at`: `[[` is 0,
+    /// `[==[` is 2. `None` when the `[` at `at` opens no long bracket.
+    fn long_open(&self, at: usize) -> Option<usize> {
+        let rest = self.source.as_bytes().get(at + 1..)?;
+        let level = rest.iter().take_while(|&&b| b == b'=').count();
+        (rest.get(level) == Some(&b'[')).then_some(level)
+    }
+
+    /// Lex a multi-line string, `[[ … ]]`, as Lua writes one.
+    ///
+    /// The text is taken as written: no escapes are read, so a `\` is a
+    /// backslash, which is what help text, a regex or a Windows path wants.
+    /// A line break straight after the opening bracket is dropped, so the
+    /// text can start on the next line, and every line break becomes a
+    /// `\n`, so a file checked out with CRLF holds the same string.
+    ///
+    /// `[==[ … ]==]`, with any number of `=`, closes only at the bracket with
+    /// as many, so the text can hold a `]]`.
+    ///
+    /// ## Recovery
+    ///
+    /// An unclosed one runs to the end of the file, like a block comment:
+    /// it is meant to span lines, and there is no better guess.
+    fn long_string(&mut self, start: usize, level: usize) -> Spanned<Token> {
+        let body_start = start + level + 2;
+        let close = format!("]{}]", "=".repeat(level));
+        let (body_end, end) = match self.source[body_start..].find(&close) {
+            Some(i) => (body_start + i, body_start + i + close.len()),
+            None => {
+                self.error(LexerError::UnterminatedLongString {
+                    span: start..self.source.len(),
+                    close,
+                });
+                (self.source.len(), self.source.len())
+            }
+        };
+        while matches!(self.chars.peek(), Some(&(i, _)) if i < end) {
+            self.chars.next();
+        }
+
+        let body = &self.source[body_start..body_end];
+        let body = body
+            .strip_prefix("\r\n")
+            .or_else(|| body.strip_prefix('\n'))
+            .or_else(|| body.strip_prefix('\r'))
+            .unwrap_or(body);
+        let text = body.replace("\r\n", "\n").replace('\r', "\n");
+        Spanned {
+            value: Token::String(text),
             span: start..end,
             id: saule_ast::NodeId::NONE,
         }
@@ -883,18 +1061,8 @@ impl<'src> Lexer<'src> {
     /// `start`, or `None` if the literal is never closed. Skips `\x` pairs so
     /// an escaped quote doesn't count.
     fn closing_quote(&self, start: usize, quote: char) -> Option<usize> {
-        let body = start + quote.len_utf8();
-        let mut it = self.source[body..].char_indices();
-        while let Some((i, c)) = it.next() {
-            match c {
-                '\\' => {
-                    it.next();
-                }
-                _ if c == quote => return Some(body + i + c.len_utf8()),
-                _ => {}
-            }
-        }
-        None
+        // A quote inside a `${…}` belongs to the value's own strings.
+        self.quoted_end(start, quote, self.source.len())
     }
 
     /// Offset of the newline ending the line `at` sits on, or the end of the

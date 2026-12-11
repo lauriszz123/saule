@@ -45,8 +45,12 @@ pub fn take_stack_trace() -> StackTrace {
     TRACE.with(|t| std::mem::take(&mut *t.borrow_mut()))
 }
 
+/// The failure on its way out was handled, or a new run starts: forget its
+/// trace, and the value of a `throw` kept for a `catch` beyond a built-in
+/// ([`saule_runtime::error::park_thrown`]), which share its life.
 pub(crate) fn clear() {
     TRACE.with(|t| *t.borrow_mut() = StackTrace::default());
+    saule_runtime::error::clear_thrown();
 }
 
 fn describe(proto: &Proto, chunk: &Chunk, at: Option<u32>) -> TraceFrame {

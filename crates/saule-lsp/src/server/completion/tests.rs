@@ -2255,3 +2255,25 @@ fn a_caret_before_a_keyword_leaves_the_keyword_where_it_is() {
     assert_eq!(prefix, "");
     assert_eq!(patched, format!("fn f()\n  {SENTINEL} end\n"));
 }
+
+/// A `${…}` is code: a member after a `.` and a name by its prefix complete
+/// there as anywhere else.
+#[test]
+fn a_value_in_a_string_completes_like_code() {
+    let class = "class Pair\n  first: integer\n  second: integer\nend\n";
+    let got = complete(&format!(
+        "{class}fn f(p: Pair)\n  println(\"got ${{p.fi@}} here\")\nend\n"
+    ));
+    assert!(got.contains(&"first".to_string()), "{got:?}");
+    assert!(!got.contains(&"second".to_string()), "{got:?}");
+
+    let got = complete("fn f()\n  local total = 1\n  println(\"n = ${to@}\")\nend\n");
+    assert!(got.contains(&"total".to_string()), "{got:?}");
+}
+
+/// Plain text in a string, before or after a `${…}`, completes nothing.
+#[test]
+fn text_around_a_value_in_a_string_completes_nothing() {
+    let got = complete("fn f()\n  local total = 1\n  println(\"to@ ${total}\")\nend\n");
+    assert!(!got.contains(&"total".to_string()), "{got:?}");
+}

@@ -1550,3 +1550,24 @@ fn an_alias_is_not_mistaken_for_another_kind_of_symbol() {
     assert_eq!(resolve_ident(src, "Size", 2), Symbol::TypeAlias("Size".into()));
     assert_eq!(resolve_ident(src, "Size", 3), Symbol::Function("Size".into()));
 }
+
+/// The names in a string's `${…}` are code: they go to their declarations
+/// and are among their references.
+#[test]
+fn names_in_a_string_value_resolve_and_are_references() {
+    let src = "class Pair\n  first: integer\nend\nfn label(p: Pair) -> string\n  return \"first is ${p.first:03d} of ${p.first}\"\nend\n";
+    let field = Symbol::Field {
+        class: "Pair".into(),
+        name: "first".into(),
+    };
+    assert_eq!(resolve_ident(src, "first", 2), field);
+    assert_eq!(resolve_ident(src, "first", 3), field);
+    let hits = defs_and_refs(src, &field);
+    assert_eq!(hits.iter().filter(|h| !h.is_def).count(), 2, "{hits:?}");
+    assert!(hits.iter().all(|h| &src[h.span.clone()] == "first"));
+    // The parameter, used inside the string.
+    assert!(matches!(
+        resolve_ident(src, "p", 1),
+        Symbol::Local { name, .. } if name == "p"
+    ));
+}

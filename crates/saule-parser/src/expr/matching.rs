@@ -143,6 +143,9 @@ impl Parser {
                 self.advance();
                 Ok(Spanned::new(Pattern::Str(s), tok.span))
             }
+            Token::Interpolated(_) => Err(ParseError::expected("a pattern", &tok)
+                .with_label("has a `${…}` in it")
+                .with_help("a pattern is a constant: compare against a value with `case s when s == \"…${x}\" then`")),
             // `-1` / `-1.5` — negated numeric literal (handy for `case -1 then ...`).
             Token::Minus => {
                 self.advance();

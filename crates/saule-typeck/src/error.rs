@@ -176,6 +176,61 @@ pub enum TypeCheckError {
         span: miette::SourceSpan,
     },
 
+    #[error("a table of `{elem}` cannot hold `nil`")]
+    #[diagnostic(help(
+        "to store `nil`, declare the elements nullable: `{elem}?`. To take the entry out instead, use `Table.removeKey(t, key)`"
+    ))]
+    NilIntoTable {
+        elem: String,
+        #[label("this may be `nil`")]
+        span: miette::SourceSpan,
+    },
+
+    /// A statement that only computes a value and drops it: a bare `bar`,
+    /// `t.a` or `x + 1`. Only a call, a pipeline or a `match` does anything
+    /// as a statement, as in Lua (#114).
+    #[error("this statement does nothing")]
+    #[diagnostic(help(
+        "use the value: assign it (`local v = …`), pass it to a call, or `return` it"
+    ))]
+    StatementDoesNothing {
+        #[label("its value is never used")]
+        span: miette::SourceSpan,
+    },
+
+    /// `...xs` somewhere other than the last argument of a call with only
+    /// positional arguments (#54).
+    #[error("`...` can only spread a table into the last argument of a call")]
+    #[diagnostic(help(
+        "write it last, as in `log(\"warn\", ...parts)`, with no named argument or trailing block beside it"
+    ))]
+    MisplacedSpread {
+        #[label("spread here")]
+        span: miette::SourceSpan,
+    },
+
+    /// `f(...xs)` where `f` has no `...` parameter to take the elements.
+    #[error("`{callee}` has no `...` parameter for `...` to fill")]
+    #[diagnostic(help(
+        "a spread fills only a `...name: T` parameter; pass the elements one by one, as in `{callee}(xs[1], xs[2])`"
+    ))]
+    SpreadWithoutVariadic {
+        callee: String,
+        #[label("spread here")]
+        span: miette::SourceSpan,
+    },
+
+    /// `f(...xs)` where `xs` is not a list of what `f`'s `...` takes.
+    #[error("cannot spread `{found}` into `...{param}: {elem}`")]
+    #[diagnostic(help("a spread takes a `{elem}[]`: a table whose elements are each a `{elem}`"))]
+    SpreadTypeMismatch {
+        param: String,
+        elem: String,
+        found: String,
+        #[label("this is a `{found}`")]
+        span: miette::SourceSpan,
+    },
+
     #[error("table key of type `{found}` is incompatible with declared key type `{expected}`")]
     #[diagnostic(help(
         "this table is declared with key type `{expected}` — pass an index of that type"
@@ -421,6 +476,48 @@ pub enum TypeCheckError {
         op: &'static str,
         found: String,
         #[label("this may be `nil`")]
+        span: miette::SourceSpan,
+    },
+
+    /// `"${t}"` where `t` is a table: what `..` refuses, `${…}` refuses.
+    #[error("a `{found}` cannot be put in a string")]
+    #[diagnostic(help(
+        "`${{…}}` shows a `string`, an `integer`, a `float`, a `boolean`, or a class that implements `OpToString`; turn this into one of those first"
+    ))]
+    CannotInterpolate {
+        found: String,
+        #[label("this is a `{found}`")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("`${{…}}` cannot show a nullable `{found}`")]
+    #[diagnostic(help(
+        "check for nil first (`if x != nil then`), or give a fallback: `${{name ?? \"none\"}}`"
+    ))]
+    NullableInterpolation {
+        found: String,
+        #[label("this may be `nil`")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("`{spec}` is not a format")]
+    #[diagnostic(help(
+        "a format is `String.format`'s without the `%`: optional flags (`-`, `+`, `0`, space, `#`), a width, a `.` and a precision, then a letter: `d`, `i`, `x`, `X`, `o` or `c` for an `integer`, `f`, `e` or `g` for a number, `s` for anything; as in `${{price:.2f}}`, `${{n:05d}}`, `${{name:-10s}}`"
+    ))]
+    BadFormatSpec {
+        spec: String,
+        #[label("not a format")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("the format `{spec}` takes {expected}, not a `{found}`")]
+    #[diagnostic(help("{help}"))]
+    FormatTypeMismatch {
+        spec: String,
+        expected: &'static str,
+        found: String,
+        help: String,
+        #[label("this is a `{found}`")]
         span: miette::SourceSpan,
     },
 

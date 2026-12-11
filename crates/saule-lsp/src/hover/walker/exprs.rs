@@ -77,7 +77,7 @@ impl<'a> Cx<'a> {
                     self.visit_call_arg_with_params(a, sig.as_ref(), want.as_ref());
                 }
             }
-            Expr::ForceUnwrap(inner) => self.visit_expr(inner),
+            Expr::ForceUnwrap(inner) | Expr::Spread(inner) => self.visit_expr(inner),
             Expr::Table(entries) => {
                 for entry in entries {
                     match entry {
@@ -112,6 +112,13 @@ impl<'a> Cx<'a> {
                         saule_ast::MatchBody::Block(b) => self.visit_block(b),
                     }
                     self.locals.truncate(mark);
+                }
+            }
+            Expr::Interpolated(parts) => {
+                for part in parts {
+                    if let saule_ast::InterpPart::Value { expr, .. } = part {
+                        self.visit_expr(expr);
+                    }
                 }
             }
             Expr::Pipe { source, stages } => {

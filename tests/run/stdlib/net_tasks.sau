@@ -1,0 +1,63 @@
+-- `Net.spawn` and `Net.run`: tasks take turns, and a task waiting lets the
+-- others run. A task that fails, which `Net.run` reports on stderr, is
+-- pinned in `crates/saule-cli/tests/net.rs`: a fixture must leave stderr
+-- empty.
+
+local order: string[] = {}
+
+-- Each `Net.sleep(0)` parks the task until the next round, and a round
+-- resumes the tasks in the order they were spawned.
+for name in {"a", "b"} do
+  Net.spawn(fn()
+    for i = 1, 3 do
+      Table.insert(order, name .. i)
+      Net.sleep(0)
+    end
+  end)
+end
+
+-- A task asleep for a while does not hold the others up.
+local ticks = 0
+local sleeper_done = false
+Net.spawn(fn()
+  Net.sleep(0.2)
+  sleeper_done = true
+end)
+Net.spawn(fn()
+  while not sleeper_done do
+    ticks += 1
+    Net.sleep(0.001)
+  end
+end)
+
+-- A task can spawn more, and they run in the same `Net.run`.
+local spawned_late = false
+Net.spawn(fn()
+  Net.spawn(fn()
+    spawned_late = true
+  end)
+end)
+
+-- `Net.run` inside a task is refused.
+local nested = ""
+Net.spawn(fn()
+  try
+    Net.run()
+  catch e: Error
+    nested = e.message
+  end
+end)
+
+Net.run()
+
+assert(Table.concat(order, " ") == "a1 b1 a2 b2 a3 b3", Table.concat(order, " "))
+assert(sleeper_done)
+assert(ticks > 1, "the other task ran while one slept")
+assert(spawned_late)
+assert(String.contains(nested, "already running"), nested)
+
+-- Outside a task, `Net.sleep` waits, and `Net.run` with nothing to run
+-- returns at once.
+Net.sleep(0.01)
+Net.run()
+println("tasks ok")

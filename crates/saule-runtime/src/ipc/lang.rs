@@ -595,8 +595,12 @@ impl Handler for Glue {
         *looper = LOOPER.with(|l| l.borrow_mut().take()).unwrap_or_default();
 
         let results = result.map_err(|e| match e {
-            // A `throw` in the method: its value is the message.
-            crate::RuntimeError::Thrown { value, .. } => value,
+            // A `throw` in the method: its value is the message. It goes to
+            // the caller, so nothing here is left to catch it.
+            crate::RuntimeError::Thrown { value, .. } => {
+                crate::error::clear_thrown();
+                value
+            }
             other => format!("`{}.{method}` failed: {other}", iface.name),
         })?;
         if m.is_async {

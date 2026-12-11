@@ -204,6 +204,6 @@ end
 println(priceFor(Tier.Pro))     -- 9
 ```
 
-If used as a statement, the result is simply discarded — same rule as any other expression.
+If used as a statement, the result is simply discarded, as a call's is.
 
 ---

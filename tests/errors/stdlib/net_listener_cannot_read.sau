@@ -1,0 +1,4 @@
+-- A listener takes connections; reading is done on what `accept` returns.
+local server = Net.listen("127.0.0.1", 0)
+local line = server.readLine()
+println(line ?? "")

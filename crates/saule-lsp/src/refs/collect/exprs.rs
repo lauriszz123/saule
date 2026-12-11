@@ -154,7 +154,7 @@ impl<'a> CollectCx<'a> {
                 self.visit_expr(lhs);
                 self.visit_expr(rhs);
             }
-            Expr::ForceUnwrap(inner) => self.visit_expr(inner),
+            Expr::ForceUnwrap(inner) | Expr::Spread(inner) => self.visit_expr(inner),
             Expr::Table(entries) => {
                 for entry in entries {
                     match entry {
@@ -213,6 +213,13 @@ impl<'a> CollectCx<'a> {
                         }
                     }
                     self.locals.truncate(saved);
+                }
+            }
+            Expr::Interpolated(parts) => {
+                for part in parts {
+                    if let saule_ast::InterpPart::Value { expr, .. } = part {
+                        self.visit_expr(expr);
+                    }
                 }
             }
             Expr::Pipe { source, stages } => {

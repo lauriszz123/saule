@@ -1,0 +1,5 @@
+-- A task's body takes no arguments: it has nothing to be called with.
+Net.spawn(fn(id: integer)
+  println(id)
+end)
+Net.run()

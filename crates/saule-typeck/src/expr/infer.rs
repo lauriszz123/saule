@@ -35,11 +35,18 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
         // for anything it can't see through, and it keeps the hole from
         // provoking a second diagnostic on top of the parse error.
         Expr::Error => None,
+        // It stands for its elements, so where a call's generics are bound
+        // from its arguments, `...xs` binds the `...` parameter's `T` as one
+        // element would.
+        Expr::Spread(inner) => match infer(inner, scope)? {
+            Type::Table { value, .. } => Some(*value),
+            _ => None,
+        },
         Expr::Nil => Some(Type::Named("nil".into())),
         Expr::Int(_) => Some(Type::Named("integer".into())),
         Expr::Float(_) => Some(Type::Named("float".into())),
         Expr::Bool(_) => Some(Type::Named("boolean".into())),
-        Expr::Str(_) => Some(Type::Named("string".into())),
+        Expr::Str(_) | Expr::Interpolated(_) => Some(Type::Named("string".into())),
         // A module variable (`export name: T = ...`) is visible file-wide
         // but lives in no lexical scope, so it is consulted only after the
         // scope misses — a local of the same name shadows it.
@@ -446,10 +453,8 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                             CallArg::Named { .. } => None,
                         })
                         .collect();
-                    for (i, expected) in sig.params.iter().enumerate() {
-                        let Some(arg_expr) = positional.get(i) else {
-                            break;
-                        };
+                    let mut actuals = Vec::with_capacity(positional.len());
+                    for (expected, arg_expr) in sig.params.iter().zip(positional) {
                         // Substituting first is what makes the callback slot
                         // useful: after argument 0 has bound `V`, the slot
                         // `fn(V) -> U` reads as `fn(User) -> U`, which is
@@ -463,7 +468,13 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                             .or_else(|| infer(arg_expr, scope));
                         if let Some(found_ty) = found {
                             unify(expected, &found_ty, &sig.type_params, &mut subst);
+                            actuals.push((expected, found_ty));
                         }
+                    }
+                    // Let concrete arguments bind first, then resolve any
+                    // remaining parameters supplied by dynamic arguments.
+                    for (expected, found) in actuals {
+                        unify_any_fallback(expected, &found, &sig.type_params, &mut subst);
                     }
                     sig.returns
                         .iter()

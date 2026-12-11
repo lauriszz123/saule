@@ -171,9 +171,19 @@ pub(crate) fn library_extension() -> &'static str {
 
 /// Copy `built` into `native_packages/`, repairing it if the platform
 /// needs it, and answer the file name it was installed under.
+///
+/// The library is written beside the one it replaces and renamed over it,
+/// never copied onto it: a program running with the old one loaded keeps
+/// it (on Unix its file lives on while mapped), where writing into the
+/// same file changes code under it and crashes it. Windows does not let a
+/// loaded library be replaced, but does let it be moved aside first.
 pub(crate) fn install(built: &Built) -> Result<String, String> {
-    let dir = saule_project::home::native_packages_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
+    install_into(built, &saule_project::home::native_packages_dir())
+}
+
+/// [`install`], into `dir`.
+fn install_into(built: &Built, dir: &Path) -> Result<String, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
     let name = built
         .path
         .file_name()
@@ -181,7 +191,9 @@ pub(crate) fn install(built: &Built) -> Result<String, String> {
         .to_string_lossy()
         .into_owned();
     let dest = dir.join(&name);
-    std::fs::copy(&built.path, &dest).map_err(|e| format!("installing {}: {e}", dest.display()))?;
+    let staged = dir.join(format!(".{name}.new"));
+    std::fs::copy(&built.path, &staged)
+        .map_err(|e| format!("installing {}: {e}", staged.display()))?;
 
     #[cfg(target_os = "macos")]
     {
@@ -189,17 +201,32 @@ pub(crate) fn install(built: &Built) -> Result<String, String> {
         // and macOS then refuses to load it. Repairing here is what makes
         // `saule install` produce something that works rather than something
         // that needs a second, undiscoverable step.
-        match super::macho::align_string_pool(&dest) {
+        match super::macho::align_string_pool(&staged) {
             Ok(0) => {}
             Ok(n) => println!("  repaired  padded the string pool by {n} bytes (macOS linker bug)"),
             Err(e) => {
-                let _ = std::fs::remove_file(&dest);
+                let _ = std::fs::remove_file(&staged);
                 return Err(format!(
                     "the built library could not be made loadable on macOS: {e}"
                 ));
             }
         }
     }
+
+    let aside = dir.join(format!("{name}.old"));
+    if cfg!(windows) && dest.exists() {
+        let _ = std::fs::remove_file(&aside);
+        if let Err(e) = std::fs::rename(&dest, &aside) {
+            let _ = std::fs::remove_file(&staged);
+            return Err(format!("moving {} aside: {e}", dest.display()));
+        }
+    }
+    if let Err(e) = std::fs::rename(&staged, &dest) {
+        let _ = std::fs::remove_file(&staged);
+        return Err(format!("installing {}: {e}", dest.display()));
+    }
+    // Still loaded on Windows, so this fails until the next install tries.
+    let _ = std::fs::remove_file(&aside);
 
     Ok(name)
 }
@@ -214,6 +241,50 @@ mod tests {
     /// no loadable library". Set through the package's own
     /// `.cargo/config.toml`, which cargo honours the same way, so the test
     /// changes no environment that other tests share.
+    /// A program that loaded the library before an install keeps the one
+    /// it loaded (saule#111): the install replaces the file's name, not
+    /// what is in the file.
+    #[cfg(unix)]
+    #[test]
+    fn an_install_leaves_the_library_already_open_as_it_was() {
+        use std::io::Read;
+        let dir = std::env::temp_dir().join(format!("saule-native-install-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("build")).unwrap();
+        let built = dir.join("build").join("libpkg.so");
+        let into = dir.join("native_packages");
+
+        std::fs::write(&built, b"old library").unwrap();
+        install_into(
+            &Built {
+                path: built.clone(),
+            },
+            &into,
+        )
+        .unwrap();
+        let mut open = std::fs::File::open(into.join("libpkg.so")).unwrap();
+
+        std::fs::write(&built, b"new library!").unwrap();
+        install_into(
+            &Built {
+                path: built.clone(),
+            },
+            &into,
+        )
+        .unwrap();
+
+        let mut seen = String::new();
+        open.read_to_string(&mut seen).unwrap();
+        assert_eq!(seen, "old library");
+        assert_eq!(
+            std::fs::read(into.join("libpkg.so")).unwrap(),
+            b"new library!"
+        );
+        // Nothing left beside it.
+        assert_eq!(std::fs::read_dir(&into).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_build_sent_elsewhere_by_cargo_config_is_still_found() {
         let dir = std::env::temp_dir().join(format!("saule-native-build-{}", std::process::id()));

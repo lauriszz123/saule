@@ -187,6 +187,7 @@ moving a literal between them never invalidates one:
 | `\\`      | Backslash                                                             |
 | `\"`      | Double quote                                                          |
 | `\'`      | Single quote                                                          |
+| `\$`      | Dollar sign: `\${` is text, not a [value](#string-interpolation)      |
 | `\xHH`    | The codepoint with that two-digit hex value: `\x41` is `A`            |
 | `\u{...}` | The codepoint with that one-to-six-digit hex value: `\u{1F600}` is 😀 |
 
@@ -209,6 +210,102 @@ and unescapes the ones that are perfectly readable, so `"\x41"` comes back as
 `saule fmt` leaves the choice alone. It reads the delimiter back out of the
 source, so formatting never rewrites `'hello'` into `"hello"` — in a string
 literal, a pattern, a table key or an import path.
+
+#### Multi-line Strings
+
+Text of several lines — help text, a template, SQL, shader source, test
+input — is written between `[[` and `]]`, as in Lua:
+
+```luau
+local help: string = [[
+usage: tool [options] <file>
+  -o <path>   write the result to <path>
+  -v          say what is being done
+]]
+```
+
+It is an ordinary `string`, and the text between the brackets is taken as
+written:
+
+- **No escapes.** `[[C:\new\table]]` is those twelve characters, backslashes
+  and all, and a `"` or a `'` needs nothing either.
+- **A line break straight after `[[` is dropped**, so the text can start on
+  the next line, as above. `help` starts with `usage`, and ends with the line
+  break before `]]`.
+- **Every line break is a `\n`**, whether the file was saved with `\n` or
+  `\r\n`, so a checkout on Windows holds the same string.
+
+The text ends at the first `]]`. To hold one, put the same number of `=`
+between both pairs of brackets: `[==[ … ]==]` ends only at `]==]`.
+
+```luau
+local nested: string = [==[a table of tables: t[i[1]]]==]
+```
+
+Block comments take levels the same way: `--[[ … ]]` ends at the first `]]`,
+and `--[==[ … ]==]` only at `]==]`, so code holding a `]]` can be commented
+out whole.
+
+`saule fmt` prints the literal exactly as it was written, indentation inside
+included. As a key or an index, put a space after the `[`, since `[[[`
+would open a string: `t[ [[key]] ]`.
+
+### String Interpolation
+
+`${…}` inside a `"…"` or `'…'` string puts a value there:
+
+```luau
+local name: string = "Ada"
+local hp: integer = 42
+println("${name} has ${hp} HP")          -- Ada has 42 HP
+println('${name} is ${hp >= 40} ready')  -- Ada is true ready
+```
+
+What is inside is any expression, written as it would be anywhere else:
+`${self.name}`, `${items[i]!}`, `${a + b}`, `${String.upper(s)}`,
+`${nick ?? "none"}`. It is evaluated when the string is, once, left to right.
+
+**What may go in** is what `..` takes: a `string`, an `integer`, a `float`, a
+`boolean`, or a class that implements [`OpToString`](#operator-overloading),
+which shows through its `toString`. Anything else is a compile error: a table,
+an enum or a function has no single way to be shown, so turn it into text
+first. A name that may be `nil` is refused as it is by `..`; test it first, or
+give a fallback with `??`.
+
+**A format** goes after a `:`. It is [`String.format`](./DOCS.md#string)'s
+specifier without the `%`, and gives the same text:
+
+```luau
+local price: float = 3.14159
+println("${price:.2f}")       -- 3.14
+println("[${hp:05d}]")        -- [00042]
+println("[${name:-6s}|]")     -- [Ada   |]
+println("${255:x}")           -- ff
+```
+
+Flags (`-`, `+`, `0`, a space, `#`), a width, and `.` with a precision come
+before one letter: `d`, `i`, `x`, `X`, `o` or `c` for an `integer`; `f`, `e`
+or `g` for an `integer` or a `float`; `s` for anything `${…}` takes. The
+format is checked against the value's type when the program is checked, so
+`${ratio:d}` on a `float` is a compile error, not a surprise at run time:
+write `${(ratio as integer):d}`, or `${ratio:.0f}`.
+
+A `:` inside brackets belongs to the expression, so `${f(name: x)}` and
+`${t["a:b"]}` need nothing special. Only one outside every bracket starts a
+format.
+
+**A literal `${`** is written `\${`. A `$` not followed by `{` is just a
+`$`, and a `[[ … ]]` string never interpolates: it is taken as written, `${`
+included.
+
+```luau
+println("costs $5")           -- costs $5
+println("\${name}")           -- ${name}
+```
+
+`saule fmt` prints an interpolated string exactly as it was written. A
+string with `${…}` cannot be a `match` pattern or an `import` path, which are
+fixed before the program runs.
 
 ### Integer Division
 
@@ -1330,15 +1427,27 @@ print(#Table.keys(user))             -- 2: the key is still there
 
 A cleared entry reads like a missing one: `user["draft"]` used as its type
 fails, and `?? d` or `== nil` answer for it. A `for k, v in t` loop still
-visits the key, though, and hands out the `nil` as `v`. On a table that will
-have entries cleared, declare the elements nullable (`table<string,
-integer?>`) so the loop's `v` says what it may be.
+visits the key, though, and hands out the `nil` as `v`. So only a table
+whose elements are nullable can hold `nil`, as only a `T?` variable can:
+`t[k] = nil` on a `table<string, integer>` is a compile error, and so is
+storing a value that may be `nil`. Declare a table that will have entries
+cleared as `table<string, integer?>`, and the loop's `v` says what it may
+be. A `table<string, any>` holds dynamic data, such as the JSON above, and
+accepts `nil` as it is.
 
-There is no function that drops a single map key. `Table.remove(t, i)` takes
-an **integer position** in the array part and shifts the elements after it
-down, which is a different operation; `Table.clear(t)` empties the whole
-table. To build a map without a key, leave it out rather than setting it and
-removing it.
+Use [`Table.removeKey(t, key)`](./DOCS.md#table)
+when you want to remove the **key itself**, even if its value is already `nil`.
+The function returns the previous value, or `nil` if the key was absent.
+Continuing the example:
+
+```luau
+Table.removeKey(user, "draft")
+print(#Table.keys(user))             -- 1: the key is gone
+```
+
+Unlike `Table.remove(t, i)`, which removes an array element by position and
+shifts later elements down, `Table.removeKey` leaves the array part alone.
+`Table.clear(t)` empties both parts.
 
 ### Iterating
 
@@ -1433,6 +1542,43 @@ end
 
 print(sum(1, 2, 3, 4, 5))    -- 15
 ```
+
+In the body, `values` is a `table<integer>` of what the call passed after the
+fixed parameters, empty when it passed nothing. Each of those arguments is
+checked as an `integer`: `sum(1, "2")` is a compile error.
+
+#### Spreading a Table into a Call
+
+`...xs` as the last argument of a call passes each element of `xs` as its own
+argument. It is how a wrapper hands on what it was given:
+
+```luau
+fn log(level: string, ...parts: string)
+    println("[" .. level .. "] " .. Table.concat(parts, " "))
+end
+
+fn warn(...parts: string)
+    log("warn", ...parts)            -- [warn] disk almost full
+end
+
+warn("disk", "almost", "full")
+
+local words: table<string> = {"a", "b"}
+log("debug", "first", ...words)      -- [debug] first a b
+```
+
+A spread fills the callee's own `...` parameter and nothing else, so it comes
+last, after every fixed argument, with no named argument or trailing block
+beside it. Its table holds elements of the type that parameter takes, and may
+not be `nil`. It works for every callee with a `...` parameter: a function, a
+method, a `static fn`, a constructor's `init`, and the built-ins such as
+`String.format` and `Math.max`.
+
+How many elements a table holds is known only when the program runs, so a
+spread cannot fill fixed parameters. `add(...pair)` against `fn add(a:
+integer, b: integer)` is a compile error; pass `add(pair[1], pair[2])`. A
+function *value* does not say in its type that it takes a `...`, so a spread
+into one is refused too.
 
 ### Generic Functions
 
@@ -1930,6 +2076,11 @@ end
 
 Only a call can carry a trailing block. `view do ... end` is an error — write
 `view() do ... end`.
+
+A trailing block runs its statements; it does not collect the values on its
+lines. A view held in a local is added the way the library adds one, such as
+`show(bar)` in uikit, and `bar` alone on a line is an error, `this statement
+does nothing`, rather than a view silently left out.
 
 #### Why Blocks and Not Tables
 
@@ -3176,7 +3327,7 @@ end
 println(priceFor(Tier.Pro))     -- 9
 ```
 
-If used as a statement, the result is simply discarded — same rule as any other expression.
+If used as a statement, the result is simply discarded, as a call's is.
 
 ---
 
@@ -3951,6 +4102,12 @@ interleave on one thread and are stepped by hand, a generator that never
 ends, and a task that fails without taking the others with it — is the
 [`scheduler`](https://github.com/lauriszz123/saule-examples/tree/main/scheduler) example.
 
+For network code the standard library has that scheduler built in.
+`Net.spawn` makes a task out of a function, and `Net.run` runs the tasks. A
+socket call that has to wait suspends its task, and the others run until
+the socket is ready. The task's code never yields by hand, and reads as if
+each call blocked. See [`Net`](./DOCS.md#net).
+
 See the [`Coroutine` reference](./DOCS.md#coroutine) for every method.
 
 ---
@@ -4267,6 +4424,34 @@ and everything after the file is the program's, never an option of
 built it, and loads the program's native packages from its own home
 (`SAULE_HOME/native_packages`), so those are installed once beside it.
 
+### Publishing Packages
+
+Use `saule publish --dry-run` to check a package without editing files, creating
+any tags, or pushing. The project must be at the root of a clean Git worktree,
+on a branch with an upstream on a public GitHub repository. Set a valid import
+`name` and a SemVer `version` such as `1.2.0` in `saule.config`. Use package
+references instead of local path dependencies. Formatting and missing optional
+metadata (`repo`, `description`, `license`) produce warnings; type errors and
+existing version tags stop the command.
+
+```sh
+saule publish --dry-run
+saule publish
+```
+
+The command creates and pushes an annotated `v<version>` tag on the checked
+commit, then creates a GitHub Release. Tagging and pushing require Git and its
+normal remote credentials. GitHub requests use `curl`; release creation uses
+`GITHUB_TOKEN` or the credentials from `gh auth token`. Pass `--no-release`
+to stop after pushing the tag; no API token is needed for a public repository
+in that mode. If `name` is missing, `saule publish <name>` sets it and stops:
+commit the config change before publishing it.
+
+If release creation fails after the push, create the release for the existing
+tag rather than republishing the version. To yank a version, delete its Release
+and remote tag. This removes the version from tag-based discovery; consumers
+already pinned to its commit in `saule.lock` are not repinned.
+
 ### Tests
 
 `saule test` runs every top-level function named `test_...` that takes no
@@ -4532,6 +4717,14 @@ explist  ::= exp {',' exp}
 An assignment target is parsed as a full expression; whether it is something
 that can actually be assigned to is decided later, by the semantic pass.
 
+An `exp` statement has to do something with its value dropped: it is a
+call, a `when(…):stage()` pipeline or a `match`, as in Lua. A name, a field,
+an index, a literal or an operator alone on a line is a compile error, `this
+statement does nothing`. Two places keep the value, so a bare expression is
+right there: the last statement of a block-bodied `match` arm, which is the
+arm's value, and the last top-level statement of a module, which the REPL
+prints and an embedder gets back from running it.
+
 ### Declarations
 
 ```ebnf
@@ -4646,6 +4839,7 @@ suffix ::= '.' (Name | 'super')
 
 args ::= '(' [arg {',' arg}] ')'
 arg  ::= [Name ':'] exp
+       | '...' exp                  -- a spread: last, into a '...' parameter
 
 primary ::= Numeral | String | 'true' | 'false' | 'nil' | 'self'
           | Name
@@ -4712,12 +4906,18 @@ float   ::= digit {digit} '.' digit {digit} [exponent] [fSuffix]
           | digit {digit} fSuffix
 exponent::= ('e' | 'E') ['+' | '-'] digit {digit}
 fSuffix ::= 'f' | 'F'
-String  ::= '"' {stringChar | escape} '"'
-          | "'" {stringChar | escape} "'"
-escape  ::= '\n' | '\t' | '\r' | '\0' | '\\' | '\"' | "\'"
+String  ::= '"' {stringChar | escape | value} '"'
+          | "'" {stringChar | escape | value} "'"
+          | longOpen {any} longClose   -- closed by the first longClose with as many '='
+value   ::= '${' exp [':' format] '}'
+format  ::= {'-' | '+' | ' ' | '0' | '#'} {digit} ['.' {digit}] formatLetter
+formatLetter ::= 'd' | 'i' | 'x' | 'X' | 'o' | 'c' | 'f' | 'e' | 'g' | 's'
+escape  ::= '\n' | '\t' | '\r' | '\0' | '\\' | '\"' | "\'" | '\$'
           | '\x' hexDigit hexDigit
           | '\u' '{' hexDigit {hexDigit} '}'
-comment ::= '--' {any} newline | '--[[' {any} ']]'
+longOpen  ::= '[' {'='} '['
+longClose ::= ']' {'='} ']'
+comment ::= '--' {any} newline | '--' longOpen {any} longClose
 ```
 
 `Name` is ASCII only, and excludes the keywords:

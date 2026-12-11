@@ -1,0 +1,7 @@
+-- A table that may be `nil` is no list to spread (#54).
+fn log(level: string, ...parts: string)
+  println(level .. Table.concat(parts, " "))
+end
+
+local words: string[]? = nil
+log("x", ...words)

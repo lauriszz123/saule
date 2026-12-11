@@ -33,6 +33,7 @@ mod lock;
 #[cfg(target_os = "macos")]
 mod macho;
 mod native;
+pub(crate) mod publish;
 
 /// Exit after printing `message` as an error, the way every other command
 /// in this binary reports one.
@@ -559,8 +560,9 @@ fn resolve_version(spec: &PackageSpec) -> Result<PackageSpec, String> {
 
 /// Where one package stands against its repository.
 enum Status {
-    /// Nothing newer exists. Carries what is installed, for the report.
-    Current(String),
+    /// Nothing newer exists. Carries what is installed, for the report, and
+    /// the whole commit it is at where the repository said, for the lock.
+    Current(String, Option<String>),
     /// Something newer does. `reference` is what to install to get it, which
     /// is not always `to`: a package tracking a branch is reinstalled from
     /// that *same* branch to pick up a new commit.
@@ -633,10 +635,61 @@ pub(crate) fn cmd_update(target: Option<String>, check: bool) {
         })
         .collect();
 
+    // The installed copy is shared by every project on the machine: brought up
+    // to date from another project, it is current here too, while this
+    // project's lock still pins the commit it had. Each such entry is moved
+    // to the commit installed.
+    let mut lock = lock::Lock::read(&root);
+    let mut stale: Vec<(PackageSpec, String, String)> = Vec::new();
+    for (spec, status) in &statuses {
+        let Status::Current(_, Some(commit)) = status else {
+            continue;
+        };
+        let Some(receipt) = Receipt::read(spec) else {
+            continue;
+        };
+        let pinned = lock.get(spec);
+        if pinned.is_some_and(|l| l.reference == receipt.reference && l.commit == *commit) {
+            continue;
+        }
+        if pinned.is_none() && check {
+            continue;
+        }
+        stale.push((spec.clone(), receipt.reference.clone(), commit.clone()));
+    }
+    for (spec, reference, commit) in &stale {
+        let was = lock.get(spec).map(|l| short(&l.commit)).unwrap_or_default();
+        if check {
+            println!(
+                "  {:<10} {} {was} -> {} in {}",
+                "lock",
+                spec.slug(),
+                short(commit),
+                lock::LOCK_FILE
+            );
+        } else {
+            lock.set(spec, reference.clone(), commit.clone());
+            println!(
+                "  {:<10} {} at {} in {}",
+                "locked",
+                spec.slug(),
+                short(commit),
+                lock::LOCK_FILE
+            );
+        }
+    }
+    if !check
+        && !stale.is_empty()
+        && let Err(e) = lock.write(&root)
+    {
+        fail(format!("writing {}: {e}", lock::LOCK_FILE));
+    }
+
     let behind = statuses
         .iter()
         .filter(|(_, s)| matches!(s, Status::Behind { .. }))
         .count();
+    let relocked = stale.len();
     let unknown = statuses
         .iter()
         .filter(|(_, s)| matches!(s, Status::Unknown(_)))
@@ -644,8 +697,14 @@ pub(crate) fn cmd_update(target: Option<String>, check: bool) {
 
     if check {
         println!();
-        if behind == 0 {
+        if behind == 0 && relocked == 0 {
             println!("Everything is up to date.");
+        } else if behind == 0 {
+            let plural = if relocked == 1 { "y" } else { "ies" };
+            println!(
+                "{relocked} entr{plural} in {} pin an older commit. Run `saule update` to record the current one.",
+                lock::LOCK_FILE
+            );
         } else {
             let plural = if behind == 1 { "" } else { "s" };
             println!("{behind} package{plural} can be updated. Run `saule update` to do it.");
@@ -656,14 +715,22 @@ pub(crate) fn cmd_update(target: Option<String>, check: bool) {
         if unknown > 0 {
             process::exit(2);
         }
-        if behind > 0 {
+        if behind > 0 || relocked > 0 {
             process::exit(1);
         }
         return;
     }
 
     if behind == 0 {
-        println!("\nEverything is up to date.");
+        if relocked > 0 {
+            let plural = if relocked == 1 { "" } else { "s" };
+            println!(
+                "\nRecorded {relocked} package{plural} at the installed commit in {}.",
+                lock::LOCK_FILE
+            );
+        } else {
+            println!("\nEverything is up to date.");
+        }
         if unknown > 0 {
             process::exit(2);
         }
@@ -724,7 +791,8 @@ fn status_of(spec: &PackageSpec) -> Status {
                     reference: tag,
                 }
             } else {
-                Status::Current(receipt.reference)
+                let commit = fetch::remote_commit(spec, &receipt.reference);
+                Status::Current(receipt.reference, commit)
             }
         }
         // No tags anywhere, so the only thing that can have moved is the
@@ -747,7 +815,7 @@ fn status_of(spec: &PackageSpec) -> Status {
                 // The receipt holds an abbreviated commit and `ls-remote`
                 // gives the full one, so this is a prefix test, not equality.
                 Some(have) if remote.starts_with(have.as_str()) => {
-                    Status::Current(format!("{} ({have})", receipt.reference))
+                    Status::Current(format!("{} ({have})", receipt.reference), Some(remote))
                 }
                 Some(have) => Status::Behind {
                     from: format!("{} ({have})", receipt.reference),
@@ -768,7 +836,7 @@ fn short(commit: &str) -> String {
 /// Print one package's status, in the column layout the other commands use.
 fn report(spec: &PackageSpec, status: &Status) {
     match status {
-        Status::Current(reference) => {
+        Status::Current(reference, _) => {
             println!("  {:<10} {} [{reference}]", "current", spec.slug())
         }
         Status::Behind { from, to, .. } => {

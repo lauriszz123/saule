@@ -1,0 +1,3 @@
+-- `d` formats an `integer`; a `float` is turned into one with `as` first.
+local ratio = 0.75
+println("${ratio:d}")

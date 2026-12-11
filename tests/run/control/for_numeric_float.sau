@@ -1,0 +1,21 @@
+-- A numeric `for` over float bounds counts in floats, and its untyped
+-- variable is a `float` (#66). Integer bounds still count in integers.
+local f = 0.5
+for x = 0.0, 1.0, 0.25 do
+    f = f + x
+end
+assert(f == 3.0)
+
+local halves: float = 0.0
+for x = 0.5, 2.0 do
+    halves = halves + x
+end
+assert(halves == 2.0)
+
+local n = 0
+for i = 1, 3 do
+    n = n + i
+end
+assert(n == 6)
+
+println(f)

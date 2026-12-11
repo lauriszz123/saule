@@ -55,6 +55,13 @@ impl Resolver {
                     });
                 }
             }
+            Expr::Interpolated(parts) => {
+                for part in parts {
+                    if let saule_ast::InterpPart::Value { expr, .. } = part {
+                        self.expr(expr);
+                    }
+                }
+            }
             Expr::Unary { rhs, .. } => self.expr(rhs),
             Expr::Binary { lhs, rhs, .. } => {
                 self.expr(lhs);
@@ -77,7 +84,7 @@ impl Resolver {
                     self.call_arg(a);
                 }
             }
-            Expr::ForceUnwrap(inner) => self.expr(inner),
+            Expr::ForceUnwrap(inner) | Expr::Spread(inner) => self.expr(inner),
             // Resolve the operand; the target type is resolved separately
             // by the typechecker, which is where unknown type names are
             // reported.

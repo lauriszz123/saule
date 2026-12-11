@@ -390,6 +390,13 @@ impl<'a> Cx<'a> {
                     self.visit_call_arg_expecting(a, expected.get(i).and_then(|t| t.as_ref()));
                 }
             }
+            Expr::Interpolated(parts) => {
+                for part in parts {
+                    if let saule_ast::InterpPart::Value { expr, .. } = part {
+                        self.visit_expr(expr);
+                    }
+                }
+            }
             Expr::Pipe { source, stages } => {
                 self.visit_expr(source);
                 // Each stage's generics bind from the value reaching it,
@@ -417,7 +424,7 @@ impl<'a> Cx<'a> {
                 self.visit_expr(obj);
                 self.visit_expr(index);
             }
-            Expr::ForceUnwrap(inner) => self.visit_expr(inner),
+            Expr::ForceUnwrap(inner) | Expr::Spread(inner) => self.visit_expr(inner),
             Expr::Table(entries) => {
                 for entry in entries {
                     match entry {

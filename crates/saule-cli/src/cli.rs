@@ -76,6 +76,7 @@ pub(crate) enum Command {
     Fmt(FmtArgs),
     Init(InitArgs),
     Install(InstallArgs),
+    Publish(PublishArgs),
     Update(UpdateArgs),
     Remove(RemoveArgs),
     List(ListArgs),
@@ -595,4 +596,17 @@ fn version_arg(raw: &str) -> Result<String, String> {
             "`{raw}` is not a Saule release number; they look like 26.34"
         ))
     }
+}
+
+#[derive(Debug, Args)]
+#[command(about = "Validate and publish a Saule package on GitHub")]
+pub(crate) struct PublishArgs {
+    /// Set a missing package name, then stop so you can commit the config.
+    pub name: Option<String>,
+    /// Push the tag without creating a GitHub Release.
+    #[arg(long)]
+    pub no_release: bool,
+    /// Validate the package without editing files, tagging, or pushing.
+    #[arg(long)]
+    pub dry_run: bool,
 }

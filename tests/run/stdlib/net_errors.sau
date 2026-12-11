@@ -1,0 +1,66 @@
+-- A `Net` failure is a `NetError`: a `RuntimeError` with a `kind` a program
+-- can decide on, caught by `catch e: NetError`, `e: RuntimeError` or
+-- `e: Error`, in a task as outside one.
+
+-- A port nothing listens on: one that was free a moment ago.
+local probe = Net.listen("127.0.0.1", 0)
+local nobody = probe.port()
+probe.close()
+
+try
+  Net.connect("127.0.0.1", nobody)
+  assert(false, "nothing listens there")
+catch e: NetError
+  assert(e.kind == "refused", e.kind)
+  assert(String.contains(e.message, "refused"), e.message)
+end
+
+-- A listener that never writes: a read with a timeout gives up.
+local quiet = Net.listen("127.0.0.1", 0)
+local conn = Net.connect("127.0.0.1", quiet.port())
+conn.setTimeout(0.05)
+try
+  conn.read()
+  assert(false, "nothing was written")
+catch e: RuntimeError
+  assert(e is NetError)
+  if e is NetError then
+    assert(e.kind == "timeout", e.kind)
+  end
+end
+
+-- The port is taken.
+try
+  Net.listen("127.0.0.1", quiet.port())
+  assert(false, "the port is in use")
+catch e: NetError
+  assert(e.kind == "addressInUse", e.kind)
+end
+
+-- The same in a task: the timeout parks it, and the failure arrives in it.
+local caught = ""
+Net.spawn(fn()
+  local c = Net.connect("127.0.0.1", quiet.port())
+  c.setTimeout(0.05)
+  try
+    c.readLine()
+  catch e: Error
+    if e is NetError then
+      caught = e.kind
+    end
+  end
+end)
+Net.run()
+assert(caught == "timeout", caught)
+
+-- A wrong argument is a mistake in the program, not a `NetError`.
+local wrong = false
+try
+  Net.sleep(-1)
+catch e: NetError
+  wrong = false
+catch e: RuntimeError
+  wrong = true
+end
+assert(wrong)
+println("errors ok")

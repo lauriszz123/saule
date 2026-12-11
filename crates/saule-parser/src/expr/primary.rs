@@ -3,7 +3,7 @@
 
 use crate::Parser;
 use crate::error::ParseError;
-use saule_ast::{Expr, LambdaBody, Param, Spanned, TableEntry, Type};
+use saule_ast::{Expr, InterpPart, LambdaBody, Param, Spanned, TableEntry, Type};
 use saule_lexer::Token;
 
 impl Parser {
@@ -33,6 +33,11 @@ impl Parser {
             Token::String(s) => {
                 self.advance();
                 Ok(Spanned::new(Expr::Str(s), tok.span))
+            }
+            Token::Interpolated(pieces) => {
+                self.advance();
+                let parts = self.parse_interpolated(pieces)?;
+                Ok(Spanned::new(Expr::Interpolated(parts), tok.span))
             }
             Token::Self_ => {
                 self.advance();
@@ -228,4 +233,59 @@ impl Parser {
     // Body is parsed as a single expression — multi-statement arms aren't
     // supported in the v1 surface and would clash with the `case`/`end`
     // boundaries. The whole match is itself an expression.
+
+    /// The parts of an interpolated string: each `${…}`'s tokens parsed as
+    /// one expression, by this parser, so its errors and the module's
+    /// imported names are the same as anywhere else.
+    fn parse_interpolated(
+        &mut self,
+        pieces: Vec<saule_lexer::Piece>,
+    ) -> Result<Vec<InterpPart>, ParseError> {
+        let mut parts = Vec::with_capacity(pieces.len());
+        for piece in pieces {
+            match piece {
+                saule_lexer::Piece::Text(text) => parts.push(InterpPart::Text(text)),
+                saule_lexer::Piece::Value { tokens, span, spec } => {
+                    let expr = self.parse_value(tokens, &span)?;
+                    parts.push(InterpPart::Value { expr, spec });
+                }
+            }
+        }
+        Ok(parts)
+    }
+
+    /// One `${…}`'s value: exactly one expression, from its own tokens.
+    fn parse_value(
+        &mut self,
+        mut tokens: Vec<Spanned<Token>>,
+        span: &std::ops::Range<usize>,
+    ) -> Result<Spanned<Expr>, ParseError> {
+        if tokens.is_empty() {
+            return Err(ParseError::Expected {
+                expected: "a value".into(),
+                found: "nothing".into(),
+                help: Some(
+                    "write what to show between `${` and `}`, as in `\"${name}\"`; a literal `${` is written `\\${`"
+                        .into(),
+                ),
+                span: span.start.saturating_sub(2)..span.end + 1,
+                label: "empty".into(),
+            });
+        }
+        tokens.push(Spanned::new(Token::Eof, span.end..span.end));
+        let outer = std::mem::replace(&mut self.tokens, tokens);
+        let outer_pos = std::mem::replace(&mut self.pos, 0);
+        let parsed = self.parse_expression().and_then(|expr| {
+            if matches!(self.peek().value, Token::Eof) {
+                Ok(expr)
+            } else {
+                Err(self
+                    .expected_here("`}` after the value")
+                    .with_help("a `${…}` holds one expression; a format goes after a `:`, as in `${price:.2f}`"))
+            }
+        });
+        self.tokens = outer;
+        self.pos = outer_pos;
+        parsed
+    }
 }

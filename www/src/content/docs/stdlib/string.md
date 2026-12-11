@@ -590,6 +590,10 @@ for a literal percent sign.
 Width, precision and flags work as they do in C: `%-5s` left-aligns in five
 columns, `%05.1f` pads with zeros to five columns with one decimal place.
 
+The same specifiers, without the `%`, format a value inside a string:
+`"${price:.2f}"` is `String.format("%.2f", price)`. See
+[String Interpolation](/saule/language/types/#string-interpolation).
+
 ```saule
 println(String.format("%d items", 42))              -- 42 items
 println(String.format("%.2f", 3.14159))             -- 3.14

@@ -64,6 +64,13 @@ impl SauleBytes {
         self.0.b.is_empty()
     }
 
+    /// How many handles share this buffer's allocation: for tests that
+    /// hold code which reads a buffer to leaving that count as it was.
+    #[cfg(test)]
+    pub(crate) fn share_count(&self) -> usize {
+        Rc::strong_count(&self.0)
+    }
+
     /// Do these two name the same allocation?
     pub fn ptr_eq(a: &SauleBytes, b: &SauleBytes) -> bool {
         Rc::ptr_eq(&a.0, &b.0)

@@ -178,6 +178,9 @@ pub struct EnumInfo {
     /// The variant names in declaration order, which is the order a
     /// reader wrote them in and the only one worth showing back.
     order: Vec<String>,
+    /// The methods declared in the enum's body (`fn describe() -> string`),
+    /// by name: what `value.describe()` on one of its values returns.
+    pub methods: HashMap<String, MethodSig>,
 }
 
 impl EnumInfo {
@@ -385,7 +388,7 @@ pub fn lookup_member(class: &str, member: &str) -> Option<(String, bool)> {
 /// Look up a method's full signature on `class` (walking the parent
 /// chain). Returns `None` for fields or unknown names.
 pub fn lookup_method(class: &str, method: &str) -> Option<MethodSig> {
-    with_classes(|reg| {
+    let found = with_classes(|reg| {
         let mut cur = Some(class.to_string());
         while let Some(name) = cur {
             let info = reg.get(&name)?;
@@ -395,7 +398,9 @@ pub fn lookup_method(class: &str, method: &str) -> Option<MethodSig> {
             cur = info.parent.clone();
         }
         None
-    })
+    });
+    // An enum's own methods: `Status.Alive.describe()`, `role.size()`.
+    found.or_else(|| with_enums(|reg| reg.get(class)?.methods.get(method).cloned()))
 }
 
 /// Resolve what a `self.super(...)` written inside `class` delegates to:
@@ -649,6 +654,7 @@ pub fn build_registry(
                     name,
                     type_params,
                     variants,
+                    methods,
                     ..
                 } => {
                     let mut info = EnumInfo {
@@ -668,6 +674,20 @@ pub fn build_registry(
                             VariantInfo {
                                 fields,
                                 discriminant,
+                            },
+                        );
+                    }
+                    for meth in methods {
+                        info.methods.insert(
+                            meth.name.clone(),
+                            MethodSig {
+                                is_static: meth.is_static,
+                                is_private: meth.is_private,
+                                remote: Remote::No,
+                                type_params: meth.type_params.clone(),
+                                type_bounds: meth.type_bounds.clone(),
+                                params: meth.params.clone(),
+                                return_ty: meth.return_ty.clone(),
                             },
                         );
                     }

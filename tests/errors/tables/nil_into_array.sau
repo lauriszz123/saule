@@ -1,0 +1,5 @@
+-- An array of non-nullable elements cannot hold `nil` either (#50).
+-- `Table.remove(xs, 2)` takes the element out.
+local xs: table<integer> = {1, 2, 3}
+xs[2] = nil
+println(#xs)

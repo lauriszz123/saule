@@ -41,7 +41,9 @@ pub use coroutine::{CoroutineRef, VmCoroutine};
 pub use enum_::{EnumObject, EnumVariantObject};
 pub use file::FileHandle;
 pub use foreign::{ForeignClass, ForeignObject};
-pub use function::{CallSession, Comparison, NativeClosure, NativeFn, VmFunction, VmFunctionRef};
+pub use function::{
+    CallSession, Comparison, NativeClosure, NativeFn, QuickFn, VmFunction, VmFunctionRef,
+};
 pub use interface::InterfaceObject;
 pub use process::ProcessHandle;
 pub use str::{SauleStr, hash_str};
@@ -128,16 +130,29 @@ pub enum Value {
 /// suite (geomean against Lua 1.72x → 1.52x; `oop` −25%, `closure` −23%):
 /// more than any change to the call path, for a branch that should never
 /// have been indirect.
+///
+/// **The call takes a share and returns nothing.** It used to return the
+/// clone, and a `Value` is returned through memory: written there as a tag
+/// and a payload, two stores, and read back by the caller as sixteen bytes
+/// in one load — which neither store can answer, so the load waited for
+/// both to reach memory, a dozen cycles and more. That was every copy of a
+/// string or a table: 22% of the samples of a loop over
+/// `String.sub(s, i, i)` sat on the one instruction after that load. A
+/// clone of a heap value is its bits and one more share of what they point
+/// to, so the call now only takes the share ([`Value::retain`]) and the
+/// bits are copied here from the value itself, which has been where it is
+/// for longer.
 impl Clone for Value {
     #[inline]
     fn clone(&self) -> Value {
-        if self.is_scalar() {
-            // SAFETY: a scalar owns nothing, so its bits are the whole value
-            // and copying them is a complete clone.
-            unsafe { std::ptr::read(self) }
-        } else {
-            self.clone_heap()
+        if !self.is_scalar() {
+            self.retain();
         }
+        // SAFETY: a scalar owns nothing, so its bits are the whole value
+        // and copying them is a complete clone. Anything else is a pointer
+        // to a shared allocation, and `retain` has just taken the share
+        // these bits will give back when they are dropped.
+        unsafe { std::ptr::read(self) }
     }
 }
 
@@ -222,37 +237,43 @@ impl Value {
         }
     }
 
-    /// The refcounting half of [`Clone`], deliberately out of line.
+    /// The refcounting half of [`Clone`], deliberately out of line: one
+    /// more share of what this value points to, for a copy of its bits to
+    /// own. `Value`'s `Clone` says why it does not make the copy.
     ///
     /// Not `cold` — strings and tables are ordinary traffic. Just too big to
     /// be worth duplicating at the hundred-odd sites that copy a value.
     #[inline(never)]
-    fn clone_heap(&self) -> Value {
+    fn retain(&self) {
+        use std::mem::forget;
         match self {
-            Value::Str(s) => Value::Str(s.clone()),
-            Value::Bytes(b) => Value::Bytes(b.clone()),
-            Value::Table(t) => Value::Table(Rc::clone(t)),
-            Value::Native(f) => Value::Native(Rc::clone(f)),
-            Value::NativeClosure(f) => Value::NativeClosure(Rc::clone(f)),
-            Value::VmFunction(f) => Value::VmFunction(Rc::clone(f)),
-            Value::Class(c) => Value::Class(Rc::clone(c)),
-            Value::Instance(i) => Value::Instance(Rc::clone(i)),
-            Value::EnumVariant(v) => Value::EnumVariant(Rc::clone(v)),
-            Value::Enum(e) => Value::Enum(Rc::clone(e)),
-            Value::Interface(i) => Value::Interface(Rc::clone(i)),
-            Value::File(h) => Value::File(Rc::clone(h)),
-            Value::Process(h) => Value::Process(Rc::clone(h)),
-            Value::Foreign(o) => Value::Foreign(Rc::clone(o)),
-            Value::Coroutine(c) => Value::Coroutine(Rc::clone(c)),
-            // The scalars never reach here; `clone` answers them inline.
-            other => match other {
-                Value::Nil => Value::Nil,
-                Value::Bool(b) => Value::Bool(*b),
-                Value::Int(n) => Value::Int(*n),
-                Value::Float(f) => Value::Float(*f),
-                _ => unreachable!(),
-            },
+            Value::Str(s) => forget(s.clone()),
+            Value::Bytes(b) => forget(b.clone()),
+            Value::Table(t) => forget(Rc::clone(t)),
+            Value::Native(f) => forget(Rc::clone(f)),
+            Value::NativeClosure(f) => forget(Rc::clone(f)),
+            Value::VmFunction(f) => forget(Rc::clone(f)),
+            Value::Class(c) => forget(Rc::clone(c)),
+            Value::Instance(i) => forget(Rc::clone(i)),
+            Value::EnumVariant(v) => forget(Rc::clone(v)),
+            Value::Enum(e) => forget(Rc::clone(e)),
+            Value::Interface(i) => forget(Rc::clone(i)),
+            Value::File(h) => forget(Rc::clone(h)),
+            Value::Process(h) => forget(Rc::clone(h)),
+            Value::Foreign(o) => forget(Rc::clone(o)),
+            Value::Coroutine(c) => forget(Rc::clone(c)),
+            // The scalars never reach here, and own nothing.
+            Value::Nil | Value::Bool(_) | Value::Int(_) | Value::Float(_) => {}
         }
+    }
+
+    /// A clone of a value that is not a scalar, as a value: for the few
+    /// places that have already found that out and want the clone itself.
+    #[inline]
+    fn clone_heap(&self) -> Value {
+        self.retain();
+        // SAFETY: as in `clone`.
+        unsafe { std::ptr::read(self) }
     }
 }
 

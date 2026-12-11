@@ -56,6 +56,13 @@ impl Compiler<'_> {
         want: Want,
     ) -> Result<Results, CompileError> {
         let span = &e.span;
+        if let Some(saule_ast::CallArg::Positional(Spanned {
+            value: Expr::Spread(list),
+            ..
+        })) = args.last()
+        {
+            return self.spread_call_to(callee, &args[..args.len() - 1], list, dst, want, span);
+        }
         // Only a bare name can be a `CALLNAT`/`CALLK` target; anything else
         // is a value and falls through to the generic `CALL` below.
         let name = match &callee.value {
@@ -327,6 +334,127 @@ impl Compiler<'_> {
         }
     }
 
+    /// `f(a, ...xs)`: the fixed arguments, then the elements of `xs`, which
+    /// `UNPACK` lays out after them, and a call that takes its arguments to
+    /// `top` (#54).
+    ///
+    /// Only the two general calls take a count known at run time, so a
+    /// spread goes through one of them and none of the typed forms: `CALL`
+    /// on the callee as a value, or `CALLMX` by name where there is a
+    /// receiver to pass. Either way the callee's `VARARG` gathers what it
+    /// is handed, which is why a spread fills only a `...` parameter.
+    fn spread_call_to(
+        &mut self,
+        callee: &Spanned<Expr>,
+        fixed: &[saule_ast::CallArg],
+        list: &Spanned<Expr>,
+        dst: u16,
+        want: Want,
+        span: &std::ops::Range<usize>,
+    ) -> Result<Results, CompileError> {
+        let mut args = Vec::with_capacity(fixed.len());
+        for a in fixed {
+            match a {
+                saule_ast::CallArg::Positional(v) => args.push(v),
+                saule_ast::CallArg::Named { .. } => {
+                    return Err(CompileError::unsupported(
+                        "a named argument beside `...`",
+                        span.clone(),
+                    ));
+                }
+            }
+        }
+        // `obj.method(...xs)` has a receiver to pass, which a method read
+        // as a value would lose; a static method, a module's member and a
+        // built-in have none and are values like any function.
+        let by_name = match &callee.value {
+            Expr::Member { obj, name } => {
+                if name == "super" {
+                    return Err(CompileError::unsupported(
+                        "`...` in a call of `self.super`",
+                        span.clone(),
+                    ));
+                }
+                let as_value = self.static_target(obj, name).is_some()
+                    || matches!(&obj.value, Expr::Ident(_)) && self.binding(obj.id).is_none();
+                (!as_value).then_some((obj.as_ref(), name.as_str()))
+            }
+            _ => None,
+        };
+        // `ClassName(...xs)`: a construction, whose `init` takes them.
+        if let Expr::Ident(name) = &callee.value
+            && let Some(class) = self.layouts.get(name)
+            && self.not_shadowed(name)
+        {
+            // As `call_to_want` refuses a construction above its class.
+            if self.enclosing.is_empty()
+                && self.module_decls.contains(name)
+                && !self.module_decls_seen.contains(name)
+            {
+                return Err(crate::compile::declared_later(name, false, span.clone()));
+            }
+            self.construct_spread_to(class, &args, Some(list), dst, span)?;
+            return self.one_result(dst, want, span);
+        }
+        // A sibling `static fn` called by its bare name is no value to
+        // load, so it is `CALLSTAT`, which takes a count known at run time
+        // too. Its window starts at the arguments.
+        if let Expr::Ident(_) = &callee.value
+            && let Some(Binding::ClassStatic { class, name: m }) = self.binding(callee.id)
+            && let Some((cls, slot)) = self.static_method_of(&class.clone(), &m.clone())
+        {
+            let mark = self.mark();
+            let base = self.alloc_n((args.len() as u16 + 1).max(want.slots()), span)?;
+            for (i, arg) in args.iter().enumerate() {
+                self.expr_to(arg, base + i as u16)?;
+            }
+            let at = base + args.len() as u16;
+            self.expr_to(list, at)?;
+            let u = self.reg8(at, span)?;
+            self.emit(Instruction::abc(Op::UNPACK, u, 0, 0), span);
+            let a = self.reg8(base, span)?;
+            let packed = crate::op::pack_static(cls, slot as u32);
+            self.emit_static_call(a, 0, want.c(), packed, span);
+            return self.finish_call(base, dst, want, mark, span);
+        }
+        let m = self.mark();
+        let window = (args.len() as u16 + 2).max(want.slots());
+        let base = self.alloc_n(window, span)?;
+        match by_name {
+            Some((obj, _)) => self.expr_to(obj, base)?,
+            None => self.expr_to(callee, base)?,
+        }
+        for (i, arg) in args.iter().enumerate() {
+            self.expr_to(arg, base + 1 + i as u16)?;
+        }
+        let at = base + 1 + args.len() as u16;
+        self.expr_to(list, at)?;
+        let u = self.reg8(at, span)?;
+        self.emit(Instruction::abc(Op::UNPACK, u, 0, 0), span);
+        let a = self.reg8(base, span)?;
+        match by_name {
+            // A receiver whose class is proved: its method is entered in
+            // this VM, as `CALLM` enters it, so a `yield` inside it reaches
+            // the coroutine. `CALLM_MR` carries the slot in `EXTRAARG`,
+            // leaving `B` free to say "to `top`".
+            Some((obj, name))
+                if let Some(class) = self.class_of_expr(obj)
+                    && let Some(&slot) = self.chunk.classes[class as usize].vindex.get(name) =>
+            {
+                self.emit(Instruction::abc(Op::CALLM_MR, a, 0, want.c()), span);
+                self.emit(Instruction::ax_of(Op::EXTRAARG, slot as u32), span);
+            }
+            // Anything else is looked up by name when it runs.
+            Some((_, name)) => {
+                let k = self.constant(saule_runtime::Value::Str(name.into()), span)?;
+                self.emit(Instruction::abc(Op::CALLMX, a, 0, want.c()), span);
+                self.emit(Instruction::ax_of(Op::EXTRAARG, k as u32), span);
+            }
+            None => self.emit(Instruction::abc(Op::CALL, a, 0, want.c()), span),
+        }
+        self.finish_call(base, dst, want, m, span)
+    }
+
     /// A call with a trailing block or a named argument, to a callee with
     /// no parameter list the compiler can read: a stdlib member, a local
     /// holding a function value. (A native package's class method has one —
@@ -557,6 +685,50 @@ impl Compiler<'_> {
                 .or_else(|| cls.lookup_static_method(name).map(|m| m.to_value()))
             && matches!(v, Value::Native(_) | Value::NativeClosure(_))
         {
+            // `Table.insert(t, v)` as a statement is the push and nothing
+            // else, so it is `APPEND` — an opcode that has been in the
+            // instruction set, with an arm in the main loop, since Phase 1,
+            // and that nothing emitted. The call it replaces set up a
+            // window, went through `call_native`, and got back a `Vec` of
+            // one `nil` that was allocated to be thrown away: over a third
+            // of the time `wordfreq` spends building its text.
+            //
+            // The arm does what `tbl_insert` does with two arguments, to
+            // the letter: `array.push` on the borrowed table. Three things
+            // keep the rest the same:
+            //
+            // * **Two arguments.** The third is a position, which is an
+            //   insert and not a push.
+            // * **No result wanted.** As a value the call is `nil`, and
+            //   that shape is left to the call.
+            // * **A proved, non-nullable table.** With anything else the
+            //   call's own "argument 1 must be a table" is the error the
+            //   program is owed, so the call is what reports it.
+            if want == Want::Fixed(0)
+                && args.len() == 2
+                && matches!(&v, Value::NativeClosure(f) if f.name == "Table.insert")
+                && matches!(
+                    self.types.get(&args[0].id),
+                    Some(saule_ast::Type::Table { .. })
+                )
+            {
+                // Both read where they are when nothing can run between
+                // the two reads and the push; otherwise the table goes to
+                // a temporary first, which is the order a call evaluates
+                // its arguments in.
+                let in_place = self.operand_is_pure(args[0]) && self.operand_is_pure(args[1]);
+                let m = self.mark();
+                let table = self.operand_to_reg(args[0], in_place)?;
+                let value = self.operand_to_reg(args[1], in_place)?;
+                let (a, b) = (self.reg8(table, span)?, self.reg8(value, span)?);
+                self.emit(Instruction::abc(Op::APPEND, a, b, 0), span);
+                self.free_to(m);
+                return Ok(Results {
+                    base: dst,
+                    count: Some(0),
+                    terminated: false,
+                });
+            }
             let k = self.constant(v, span)?;
             let m = self.mark();
             let base = self.alloc_n((args.len() as u16 + 1).max(want.slots()), span)?;

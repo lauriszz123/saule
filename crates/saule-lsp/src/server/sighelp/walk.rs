@@ -528,6 +528,13 @@ impl Cx<'_> {
                     });
                 }
             }
+            Expr::Interpolated(parts) => {
+                for part in parts {
+                    if let saule_ast::InterpPart::Value { expr, .. } = part {
+                        self.visit_expr(expr);
+                    }
+                }
+            }
             Expr::Pipe { source, stages } => {
                 self.visit_expr(source);
                 for st in stages {
@@ -563,7 +570,7 @@ impl Cx<'_> {
                 self.visit_expr(obj);
                 self.visit_expr(index);
             }
-            Expr::ForceUnwrap(inner) => self.visit_expr(inner),
+            Expr::ForceUnwrap(inner) | Expr::Spread(inner) => self.visit_expr(inner),
             Expr::Table(entries) => {
                 self.note_barrier(e.span.clone());
                 for entry in entries {

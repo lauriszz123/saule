@@ -60,8 +60,14 @@ const TYPE_ARG_CALL =
 	/^[ \t]*<(?![^>\n]*\b(?:and|or|not)\b)(?:[A-Za-z0-9_,?()\t ]|->)*(?:<(?:[A-Za-z0-9_,?()\t ]|->)*>(?:[A-Za-z0-9_,?()\t ]|->)*)*>[ \t]*\(/;
 
 interface State {
-	/** True while inside a `--[[ … ]]` block comment. */
-	inComment: boolean;
+	/**
+	 * While inside a `[[ … ]]` string or a `--[[ … ]]` comment that spans
+	 * lines, what closes it: `]]`, or `]==]` after a `[==[`. `null` outside
+	 * one.
+	 */
+	longClose: string | null;
+	/** Which of the two `longClose` is closing: `'string'` or `'comment'`. */
+	longStyle: string;
 	/**
 	 * Nesting depth of the `<...>` type-argument list we're inside, 0 when
 	 * outside. Tracked so the angle brackets colour as brackets rather than
@@ -84,17 +90,86 @@ interface State {
 	 * way (`Parser::member_name`).
 	 */
 	afterDot: boolean;
+	/**
+	 * The `${…}` values open inside quoted strings, innermost last: the quote
+	 * of the string each one sits in, and how many brackets are open inside
+	 * it, so the `}` that ends the value is told from one that closes a
+	 * table. Two arrays of plain values, since the default `copyState`
+	 * copies arrays but not the objects in them.
+	 */
+	valueQuotes: string[];
+	valueDepths: number[];
+	/**
+	 * The quote of the string whose text comes next: after a `}` has ended
+	 * a value in it, or when its text stopped at a `${`. `null` otherwise.
+	 */
+	inString: string | null;
+}
+
+/**
+ * Read a quoted string's text up to its closing quote, a `${`, or the end
+ * of the line, as `Lexer::string` reads it: `\${` is text, and a `$` not
+ * before a `{` is just a `$`. A `${` met before any text is read is
+ * returned as its own token, and opens a value.
+ */
+function stringRest(stream: StringStream, state: State, quote: string): string {
+	let escaped = false;
+	while (!stream.eol()) {
+		const ch = stream.peek();
+		if (!escaped && ch === '$' && stream.string.charAt(stream.pos + 1) === '{') {
+			if (stream.pos > stream.start) {
+				state.inString = quote;
+				return 'string';
+			}
+			stream.pos += 2;
+			state.valueQuotes.push(quote);
+			state.valueDepths.push(0);
+			state.inString = null;
+			return 'brace.special';
+		}
+		stream.next();
+		if (ch === quote && !escaped) {
+			state.inString = null;
+			return 'string';
+		}
+		escaped = !escaped && ch === '\\';
+	}
+	// Unterminated: the line ends it, as everywhere else in this tokenizer.
+	state.inString = null;
+	return 'string';
+}
+
+/**
+ * Read a `[[ … ]]` string or a `--[[ … ]]` comment up to `close`, or to the
+ * end of the line when it goes on past it, remembering then what will close
+ * it. Returns the style to colour it with.
+ */
+function longRest(stream: StringStream, state: State, close: string, style: string): string {
+	const at = stream.string.indexOf(close, stream.pos);
+	if (at >= 0) {
+		stream.pos = at + close.length;
+		state.longClose = null;
+	} else {
+		stream.skipToEnd();
+		state.longClose = close;
+		state.longStyle = style;
+	}
+	return style;
 }
 
 const sauleStream = StreamLanguage.define<State>({
 	name: 'saule',
 
 	startState: () => ({
-		inComment: false,
+		longClose: null,
+		longStyle: 'string',
 		angleDepth: 0,
 		expectTypeArgs: false,
 		afterFn: false,
 		afterDot: false,
+		valueQuotes: [],
+		valueDepths: [],
+		inString: null,
 	}),
 
 	token(stream: StringStream, state: State): string | null {
@@ -104,13 +179,33 @@ const sauleStream = StreamLanguage.define<State>({
 			state.angleDepth = 0;
 			state.expectTypeArgs = false;
 			state.afterDot = false;
+			// A quoted string ends with its line here, and its values with it.
+			state.valueQuotes = [];
+			state.valueDepths = [];
+			state.inString = null;
 		}
 
-		// Block comments span lines, so they're the first thing to resolve.
-		if (state.inComment) {
-			if (stream.match(/^.*?\]\]/)) state.inComment = false;
-			else stream.skipToEnd();
-			return 'comment';
+		// Block comments and `[[ … ]]` strings span lines, so they're the
+		// first thing to resolve.
+		if (state.longClose !== null) {
+			return longRest(stream, state, state.longClose, state.longStyle);
+		}
+
+		// The text of a string goes on after a value, spaces included.
+		if (state.inString !== null) {
+			return stringRest(stream, state, state.inString);
+		}
+
+		// Inside a `${…}`, a `}` with no bracket open ends the value, and a
+		// `:` with none open starts its format, which runs to that `}`.
+		const top = state.valueDepths.length - 1;
+		if (top >= 0 && state.valueDepths[top] === 0) {
+			if (stream.eat('}')) {
+				state.valueDepths.pop();
+				state.inString = state.valueQuotes.pop() ?? null;
+				return 'brace.special';
+			}
+			if (stream.match(/^:[^}]*/)) return 'string.special';
 		}
 
 		if (stream.eatSpace()) {
@@ -125,17 +220,23 @@ const sauleStream = StreamLanguage.define<State>({
 		const afterFn = state.afterFn;
 		state.afterFn = false;
 
-		// `--[[ … ]]` block comment, then `--` line comment. Order matters:
-		// a block comment opener also matches the line-comment pattern.
-		if (stream.match('--[[')) {
-			if (stream.match(/^.*?\]\]/)) return 'comment';
-			stream.skipToEnd();
-			state.inComment = true;
-			return 'comment';
+		// `--[[ … ]]` or `--[==[ … ]==]` block comment, then `--` line
+		// comment. Order matters: a block comment opener also matches the
+		// line-comment pattern.
+		const block = stream.match(/^--\[(=*)\[/) as RegExpMatchArray | null;
+		if (block) {
+			return longRest(stream, state, ']' + block[1] + ']', 'comment');
 		}
 		if (stream.match('--')) {
 			stream.skipToEnd();
 			return 'comment';
+		}
+
+		// `[[ … ]]` and `[==[ … ]==]`: the text as written, to the bracket with
+		// as many `=`, as `Lexer::long_string` reads it.
+		const long = stream.match(/^\[(=*)\[/) as RegExpMatchArray | null;
+		if (long) {
+			return longRest(stream, state, ']' + long[1] + ']', 'string');
 		}
 
 		// Strings, in either quote style, with backslash escapes. Only the
@@ -145,13 +246,7 @@ const sauleStream = StreamLanguage.define<State>({
 		const quote = stream.peek();
 		if (quote === '"' || quote === "'") {
 			stream.next();
-			let escaped = false;
-			let ch: string | void;
-			while ((ch = stream.next()) != null) {
-				if (ch === quote && !escaped) break;
-				escaped = !escaped && ch === '\\';
-			}
-			return 'string';
+			return stringRest(stream, state, quote);
 		}
 
 		// Numbers, following `Lexer::number` in `crates/saule-lexer` exactly —
@@ -275,7 +370,10 @@ const sauleStream = StreamLanguage.define<State>({
 			return 'operator';
 		}
 		if (stream.match(/^[+\-*/%^=<>#!?&|~]/)) return 'operator';
-		if (stream.match(/^[(){}[\]]/)) return 'bracket';
+		if (stream.match(/^[(){}[\]]/)) {
+			if (top >= 0) state.valueDepths[top] += '([{'.includes(stream.current()) ? 1 : -1;
+			return 'bracket';
+		}
 		if (stream.match(/^[,;:.]/)) {
 			state.afterDot = stream.current() === '.';
 			return 'punctuation';
