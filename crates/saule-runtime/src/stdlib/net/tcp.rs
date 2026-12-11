@@ -175,7 +175,12 @@ pub(super) fn connect(args: &[Value]) -> Result<Vec<Value>, String> {
             c.next += 1;
             match TcpStream::connect(addr) {
                 Ok(mut sock) => match poller::register(&mut sock) {
-                    Ok(token) => c.sock = Some((sock, token)),
+                    Ok(token) => {
+                        // Not ready until the poller says so: nothing below
+                        // can be asked before that (see `still_connecting`).
+                        poller::clear(token, Interest::Write);
+                        c.sock = Some((sock, token));
+                    }
                     Err(e) => c.last = Some(e),
                 },
                 Err(e) => c.last = Some(e),
@@ -184,25 +189,28 @@ pub(super) fn connect(args: &[Value]) -> Result<Vec<Value>, String> {
         }
         let (sock, token) = c.sock.as_ref().expect("checked above");
         let token = *token;
-        // Made, refused, or still on its way.
-        match sock.take_error() {
-            Ok(None) => {}
-            Ok(Some(e)) | Err(e) => {
-                c.drop_sock();
-                c.last = Some(e);
-                continue;
+        // Made or refused, once the socket is writable; until then, on its
+        // way.
+        if poller::is_ready(token, Interest::Write) {
+            match sock.take_error() {
+                Ok(None) => {}
+                Ok(Some(e)) | Err(e) => {
+                    c.drop_sock();
+                    c.last = Some(e);
+                    continue;
+                }
             }
-        }
-        match sock.peer_addr() {
-            Ok(_) => {
-                let (sock, token) = c.sock.take().expect("checked above");
-                return Ok(vec![stream_value(WHAT, sock, token)?]);
-            }
-            Err(e) if still_connecting(&e) => {}
-            Err(e) => {
-                c.drop_sock();
-                c.last = Some(e);
-                continue;
+            match sock.peer_addr() {
+                Ok(_) => {
+                    let (sock, token) = c.sock.take().expect("checked above");
+                    return Ok(vec![stream_value(WHAT, sock, token)?]);
+                }
+                Err(e) if still_connecting(&e) => {}
+                Err(e) => {
+                    c.drop_sock();
+                    c.last = Some(e);
+                    continue;
+                }
             }
         }
         if late {
@@ -226,6 +234,11 @@ pub(super) fn connect(args: &[Value]) -> Result<Vec<Value>, String> {
 
 /// Whether `peer_addr` failing with `e` means the connection is still being
 /// made.
+///
+/// Asked only once the poller has seen the socket writable, after
+/// `take_error`. Before that, Windows answers `peer_addr` for a connection
+/// that is about to be refused, which made `Net.connect` succeed to a port
+/// nothing listened on.
 fn still_connecting(e: &io::Error) -> bool {
     if e.kind() == io::ErrorKind::NotConnected {
         return true;
