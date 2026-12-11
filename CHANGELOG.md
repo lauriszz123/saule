@@ -24,6 +24,19 @@ history.
   ]==]`. `saule fmt` keeps the literal exactly as written, and the editors'
   grammars and the playground colour both
   ([#47](https://github.com/lauriszz123/saule/issues/47)).
+- **`Table.removeKey(t, key)` removes an entry from a map.** It returns the
+  value the key held, or `nil` when it had none, and removes the key even
+  when its value was `nil`. The array part is left alone; `Table.remove`
+  is for that ([#49](https://github.com/lauriszz123/saule/issues/49),
+  thanks @Hexadecimall).
+- **`saule publish` releases a package on GitHub.** It checks the project
+  (a clean worktree on a public GitHub repository, a valid `name`, a SemVer
+  `version`, no path dependencies, no type errors), then tags the commit
+  `v<version>`, pushes the tag and creates a GitHub Release. `--dry-run`
+  checks without changing anything, and `--no-release` stops after the
+  tag. A repository that is missing or private is named before Git asks
+  for credentials ([#76](https://github.com/lauriszz123/saule/issues/76),
+  thanks @Hexadecimall).
 
 ### Changed
 
@@ -72,6 +85,22 @@ about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
   format the moment it was created, and a new library warned about it on
   its first `saule publish`
   ([#118](https://github.com/lauriszz123/saule/issues/118)).
+- **Installing a native package no longer crashes a program using it.**
+  `saule install` and `saule update` rewrote the library in place, and a
+  program that had it loaded died on its next call into it. The new
+  library is now written beside the old one and renamed over it, so a
+  running program keeps what it loaded and the next start gets the new one
+  ([#111](https://github.com/lauriszz123/saule/issues/111)).
+- **`saule check` judges imports from an installed native package.** A
+  name the package does not export passed the check and was refused only
+  by `saule run`. The checker now reads the package's manifest, without
+  loading the library ([#113](https://github.com/lauriszz123/saule/issues/113)).
+- **`saule update` brings a project's lock up to date.** Once one project
+  had updated a shared package, every other project said it was current
+  while its `saule.lock` still pinned the old commit, which a fresh
+  `saule install` then installed. The lock now records the installed
+  commit, and `saule update --check` reports a lock that is behind
+  ([#115](https://github.com/lauriszz123/saule/issues/115)).
 - **A safe method call checks its arguments.** `g?.twice("no")` against
   `fn twice(n: integer)` passed `saule check` and then stopped inside
   `twice` with an internal error. Its arguments are now checked the way a

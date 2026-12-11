@@ -6,8 +6,8 @@ sidebar:
 ---
 
 Saule keeps Lua's shape: `local`, `end`, `..`, tables, closures, coroutines,
-`--` comments, arrays that start at 1. If you can read Lua you can read
-Saule. This page is the list of what is different.
+`--` comments, `[[ … ]]` strings, arrays that start at 1. If you can read
+Lua you can read Saule. This page is the list of what is different.
 
 One thing first, so nobody is surprised later: **Saule does not run Lua
 code.** It is its own language with its own compiler and runtime, not a type
