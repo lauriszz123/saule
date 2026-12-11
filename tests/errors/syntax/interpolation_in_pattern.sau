@@ -1,0 +1,6 @@
+-- A `match` pattern is a constant, so it cannot hold a `${…}`.
+local name = "Ada"
+local greeting = "hi Ada"
+match greeting
+  case "hi ${name}" then println("matched")
+end

@@ -1,0 +1,3 @@
+-- A `${` must be closed with `}` on the same string.
+local n = 3
+println("n is ${n + 1")

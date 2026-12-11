@@ -6,6 +6,7 @@ mod calls;
 mod compat;
 pub(crate) mod generics;
 pub(crate) mod infer;
+mod interp;
 mod narrow;
 mod operators;
 mod pipe;
@@ -390,6 +391,7 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
         Expr::Pipe { source, stages } => {
             check_pipe(source, stages, scope, errors);
         }
+        Expr::Interpolated(parts) => interp::check_interpolated(parts, scope, errors),
         _ => {}
     }
 }

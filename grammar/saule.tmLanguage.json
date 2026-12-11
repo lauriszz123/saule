@@ -42,7 +42,8 @@
           "begin": "\"",
           "end": "\"",
           "patterns": [
-            { "name": "constant.character.escape.saule", "match": "\\\\." }
+            { "name": "constant.character.escape.saule", "match": "\\\\." },
+            { "include": "#interpolation" }
           ]
         },
         {
@@ -50,9 +51,33 @@
           "begin": "'",
           "end": "'",
           "patterns": [
-            { "name": "constant.character.escape.saule", "match": "\\\\." }
+            { "name": "constant.character.escape.saule", "match": "\\\\." },
+            { "include": "#interpolation" }
           ]
         }
+      ]
+    },
+    "interpolation": {
+      "name": "meta.embedded.line.saule",
+      "contentName": "source.saule",
+      "begin": "\\$\\{",
+      "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.saule" } },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.embedded.end.saule" } },
+      "patterns": [
+        { "name": "constant.other.placeholder.saule", "match": ":[-+ 0#]*[0-9]*(?:\\.[0-9]*)?[A-Za-z](?=\\})" },
+        { "include": "#interpolation-braces" },
+        { "include": "$self" }
+      ]
+    },
+    "interpolation-braces": {
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": { "0": { "name": "punctuation.section.braces.begin.saule" } },
+      "endCaptures": { "0": { "name": "punctuation.section.braces.end.saule" } },
+      "patterns": [
+        { "include": "#interpolation-braces" },
+        { "include": "$self" }
       ]
     },
     "numbers": {

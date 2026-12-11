@@ -26,6 +26,7 @@ impl<'a> Printer<'a> {
                 let lit = self.str_lit(s, &e.span);
                 self.write(&lit);
             }
+            Expr::Interpolated(parts) => self.interpolated(parts, &e.span),
             Expr::Nil => self.write("nil"),
             Expr::Ident(n) => self.write(n),
             Expr::Self_ => self.write("self"),
@@ -622,6 +623,42 @@ impl<'a> Printer<'a> {
             return written.to_string();
         }
         quote_str_with(s, self.source_quote(span))
+    }
+
+    /// An interpolated string, as written: what is between its quotes is
+    /// text and values the author laid out, and reformatting a value would
+    /// change the string's look in a way nobody asked for. With no source
+    /// to read (`format_module`), it is built back from its parts.
+    fn interpolated(&mut self, parts: &[saule_ast::InterpPart], span: &Range<usize>) {
+        if let Some(quote) = self.source_quote(span)
+            && let Some(written) = self.source.get(span.clone())
+            && written.len() >= 2
+            && written.ends_with(quote)
+        {
+            let written = written.to_string();
+            self.write(&written);
+            return;
+        }
+        self.write("\"");
+        for part in parts {
+            match part {
+                saule_ast::InterpPart::Text(text) => {
+                    // Escaped, `${` included, by `quote_str_with`.
+                    let quoted = quote_str_with(text, Some('"'));
+                    self.write(&quoted[1..quoted.len() - 1]);
+                }
+                saule_ast::InterpPart::Value { expr, spec } => {
+                    self.write("${");
+                    self.expr(expr, 0);
+                    if let Some(spec) = spec {
+                        self.write(":");
+                        self.write(&spec.value);
+                    }
+                    self.write("}");
+                }
+            }
+        }
+        self.write("\"");
     }
 
     /// The quote character at `span`'s first byte, if it is one.

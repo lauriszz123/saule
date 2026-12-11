@@ -187,6 +187,7 @@ moving a literal between them never invalidates one:
 | `\\`      | Backslash                                                             |
 | `\"`      | Double quote                                                          |
 | `\'`      | Single quote                                                          |
+| `\$`      | Dollar sign: `\${` is text, not a [value](#string-interpolation)      |
 | `\xHH`    | The codepoint with that two-digit hex value: `\x41` is `A`            |
 | `\u{...}` | The codepoint with that one-to-six-digit hex value: `\u{1F600}` is 😀 |
 
@@ -248,6 +249,63 @@ out whole.
 `saule fmt` prints the literal exactly as it was written, indentation inside
 included. As a key or an index, put a space after the `[`, since `[[[`
 would open a string: `t[ [[key]] ]`.
+
+### String Interpolation
+
+`${…}` inside a `"…"` or `'…'` string puts a value there:
+
+```luau
+local name: string = "Ada"
+local hp: integer = 42
+println("${name} has ${hp} HP")          -- Ada has 42 HP
+println('${name} is ${hp >= 40} ready')  -- Ada is true ready
+```
+
+What is inside is any expression, written as it would be anywhere else:
+`${self.name}`, `${items[i]!}`, `${a + b}`, `${String.upper(s)}`,
+`${nick ?? "none"}`. It is evaluated when the string is, once, left to right.
+
+**What may go in** is what `..` takes: a `string`, an `integer`, a `float`, a
+`boolean`, or a class that implements [`OpToString`](#operator-overloading),
+which shows through its `toString`. Anything else is a compile error: a table,
+an enum or a function has no single way to be shown, so turn it into text
+first. A name that may be `nil` is refused as it is by `..`; test it first, or
+give a fallback with `??`.
+
+**A format** goes after a `:`. It is [`String.format`](./DOCS.md#string)'s
+specifier without the `%`, and gives the same text:
+
+```luau
+local price: float = 3.14159
+println("${price:.2f}")       -- 3.14
+println("[${hp:05d}]")        -- [00042]
+println("[${name:-6s}|]")     -- [Ada   |]
+println("${255:x}")           -- ff
+```
+
+Flags (`-`, `+`, `0`, a space, `#`), a width, and `.` with a precision come
+before one letter: `d`, `i`, `x`, `X`, `o` or `c` for an `integer`; `f`, `e`
+or `g` for an `integer` or a `float`; `s` for anything `${…}` takes. The
+format is checked against the value's type when the program is checked, so
+`${ratio:d}` on a `float` is a compile error, not a surprise at run time:
+write `${(ratio as integer):d}`, or `${ratio:.0f}`.
+
+A `:` inside brackets belongs to the expression, so `${f(name: x)}` and
+`${t["a:b"]}` need nothing special. Only one outside every bracket starts a
+format.
+
+**A literal `${`** is written `\${`. A `$` not followed by `{` is just a
+`$`, and a `[[ … ]]` string never interpolates: it is taken as written, `${`
+included.
+
+```luau
+println("costs $5")           -- costs $5
+println("\${name}")           -- ${name}
+```
+
+`saule fmt` prints an interpolated string exactly as it was written. A
+string with `${…}` cannot be a `match` pattern or an `import` path, which are
+fixed before the program runs.
 
 ### Integer Division
 
@@ -4848,10 +4906,13 @@ float   ::= digit {digit} '.' digit {digit} [exponent] [fSuffix]
           | digit {digit} fSuffix
 exponent::= ('e' | 'E') ['+' | '-'] digit {digit}
 fSuffix ::= 'f' | 'F'
-String  ::= '"' {stringChar | escape} '"'
-          | "'" {stringChar | escape} "'"
+String  ::= '"' {stringChar | escape | value} '"'
+          | "'" {stringChar | escape | value} "'"
           | longOpen {any} longClose   -- closed by the first longClose with as many '='
-escape  ::= '\n' | '\t' | '\r' | '\0' | '\\' | '\"' | "\'"
+value   ::= '${' exp [':' format] '}'
+format  ::= {'-' | '+' | ' ' | '0' | '#'} {digit} ['.' {digit}] formatLetter
+formatLetter ::= 'd' | 'i' | 'x' | 'X' | 'o' | 'c' | 'f' | 'e' | 'g' | 's'
+escape  ::= '\n' | '\t' | '\r' | '\0' | '\\' | '\"' | "\'" | '\$'
           | '\x' hexDigit hexDigit
           | '\u' '{' hexDigit {hexDigit} '}'
 longOpen  ::= '[' {'='} '['

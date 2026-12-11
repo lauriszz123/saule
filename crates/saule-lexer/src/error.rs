@@ -35,4 +35,9 @@ pub enum LexerError {
     BadUnicodeEscape(#[label("here")] std::ops::Range<usize>),
     #[error("invalid number literal")]
     BadNumber(#[label("here")] std::ops::Range<usize>),
+    #[error("unterminated `${{`")]
+    #[diagnostic(help(
+        "close the value with `}}`, as in `\"${{name}}\"`; a literal `${{` is written `\\${{`"
+    ))]
+    UnterminatedInterpolation(#[label("opened here")] std::ops::Range<usize>),
 }

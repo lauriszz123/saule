@@ -20,7 +20,7 @@
 //!
 //! then copy `grammar/conformance/` into each plugin's test fixtures.
 
-use saule_lexer::{Lexer, Token};
+use saule_lexer::{Lexer, Piece, Token};
 use std::path::{Path, PathBuf};
 
 fn conformance() -> PathBuf {
@@ -37,7 +37,7 @@ fn conformance() -> PathBuf {
 fn kind(token: &Token) -> &'static str {
     match token {
         Token::LineComment(_) | Token::BlockComment(_) => "comment",
-        Token::String(_) => "string",
+        Token::String(_) | Token::Interpolated(_) => "string",
         Token::Int(_) => "integer",
         Token::Float(_) => "float",
         Token::True | Token::False | Token::Nil => "constant",
@@ -62,30 +62,64 @@ fn is_keyword(token: &Token) -> bool {
 
 /// One line per token: the kind, a tab, and the token's text with its line
 /// breaks, tabs and backslashes written as escapes.
+///
+/// An interpolated string is several lines: `string` for the text around
+/// its values, quotes included, `interp` for each `${` and `}`, the
+/// tokens inside under their own kinds, and `format` for a `:spec`.
 fn recording(source: &str) -> String {
     let tokens = Lexer::new(source)
         .tokenize_with_trivia()
         .expect("the conformance source lexes");
     let mut out = String::new();
-    for token in &tokens {
-        let text = &source[token.span.clone()];
-        if text.is_empty() {
-            continue;
-        }
-        out.push_str(kind(&token.value));
-        out.push('\t');
-        for c in text.chars() {
-            match c {
-                '\\' => out.push_str("\\\\"),
-                '\n' => out.push_str("\\n"),
-                '\r' => out.push_str("\\r"),
-                '\t' => out.push_str("\\t"),
-                c => out.push(c),
-            }
-        }
-        out.push('\n');
-    }
+    record(source, &tokens, &mut out);
     out
+}
+
+fn record(source: &str, tokens: &[saule_ast::Spanned<Token>], out: &mut String) {
+    for token in tokens {
+        let Token::Interpolated(pieces) = &token.value else {
+            line(out, kind(&token.value), &source[token.span.clone()]);
+            continue;
+        };
+        let mut at = token.span.start;
+        for piece in pieces {
+            let Piece::Value { tokens, span, spec } = piece else {
+                continue;
+            };
+            let open = span.start - 2;
+            line(out, "string", &source[at..open]);
+            line(out, "interp", "${");
+            record(source, tokens, out);
+            let close = match spec {
+                Some(spec) => {
+                    line(out, "format", &source[spec.span.start - 1..spec.span.end]);
+                    spec.span.end
+                }
+                None => span.end,
+            };
+            line(out, "interp", "}");
+            at = close + 1;
+        }
+        line(out, "string", &source[at..token.span.end]);
+    }
+}
+
+fn line(out: &mut String, kind: &str, text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    out.push_str(kind);
+    out.push('\t');
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('\n');
 }
 
 #[test]
@@ -135,7 +169,9 @@ fn the_source_uses_every_keyword_and_every_kind() {
     ] {
         assert!(has("op", op), "tokens.sau never uses `{op}`");
     }
-    for kind in ["comment", "string", "integer", "float", "name"] {
+    for kind in [
+        "comment", "string", "integer", "float", "name", "interp", "format",
+    ] {
         assert!(
             recorded.lines().any(|l| l.starts_with(&format!("{kind}\t"))),
             "tokens.sau has no {kind}"

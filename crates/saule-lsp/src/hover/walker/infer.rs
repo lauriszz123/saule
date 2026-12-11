@@ -215,7 +215,7 @@ impl<'a> Cx<'a> {
                 .enclosing_class
                 .as_ref()
                 .map(|c| Type::Named(c.clone())),
-            Expr::Str(_) => Some(Type::Named("string".into())),
+            Expr::Str(_) | Expr::Interpolated(_) => Some(Type::Named("string".into())),
             Expr::Int(_) => Some(Type::Named("integer".into())),
             Expr::Float(_) => Some(Type::Named("float".into())),
             Expr::Bool(_) => Some(Type::Named("boolean".into())),

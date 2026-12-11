@@ -71,6 +71,8 @@ No metatable, no `__index`, no `:` against `.`. And `a.deposit("fifty")`, or
 | `print(x)` | `println(x)` | `print` writes no newline |
 | `s:upper()`, `#s` | `String.upper(s)`, `#s` | `#` counts characters, not bytes |
 | `string.format`, `table.insert`, `math.floor` | `String.format`, `Table.insert`, `Math.floor` | The libraries are capitalised |
+| `name .. " has " .. hp`, `string.format("%.2f", p)` | `"${name} has ${hp}"`, `"${p:.2f}"` | Values and formats go in the string; `..` still works |
+| `"x" .. tostring(true)` | `"x" .. true` | `..` takes a `boolean` |
 | `pairs(t)`, `ipairs(t)` | `for k, v in t`, `for i, v in t` | No iterator function to call |
 | `require("mod")` | `from "mod" import Thing` | A file shares what it marks `export` |
 | `pcall(f)` | `try … catch e: Error … end` | See [below](#errors) |

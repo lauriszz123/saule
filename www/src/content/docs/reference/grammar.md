@@ -250,10 +250,13 @@ float   ::= digit {digit} '.' digit {digit} [exponent] [fSuffix]
           | digit {digit} fSuffix
 exponent::= ('e' | 'E') ['+' | '-'] digit {digit}
 fSuffix ::= 'f' | 'F'
-String  ::= '"' {stringChar | escape} '"'
-          | "'" {stringChar | escape} "'"
+String  ::= '"' {stringChar | escape | value} '"'
+          | "'" {stringChar | escape | value} "'"
           | longOpen {any} longClose   -- closed by the first longClose with as many '='
-escape  ::= '\n' | '\t' | '\r' | '\0' | '\\' | '\"' | "\'"
+value   ::= '${' exp [':' format] '}'
+format  ::= {'-' | '+' | ' ' | '0' | '#'} {digit} ['.' {digit}] formatLetter
+formatLetter ::= 'd' | 'i' | 'x' | 'X' | 'o' | 'c' | 'f' | 'e' | 'g' | 's'
+escape  ::= '\n' | '\t' | '\r' | '\0' | '\\' | '\"' | "\'" | '\$'
           | '\x' hexDigit hexDigit
           | '\u' '{' hexDigit {hexDigit} '}'
 longOpen  ::= '[' {'='} '['

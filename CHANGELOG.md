@@ -8,6 +8,18 @@ history.
 
 ### Added
 
+- **String interpolation: `"${name} has ${hp} HP"`.** `${…}` in a `"…"` or
+  `'…'` string puts a value there. Inside is any expression, and what may go
+  in is what `..` takes: text, numbers, booleans, and a class that
+  implements `OpToString`. A format goes after a `:` and is
+  `String.format`'s without the `%`: `${price:.2f}`, `${n:05d}`,
+  `${name:-10s}`. The format is checked against the value's type before the
+  program runs, so `${ratio:d}` on a `float` is a compile error. A literal
+  `${` is written `\${`, and a `[[ … ]]` string is still taken as written.
+  Hover, go to definition, references and completion work inside `${…}`,
+  and `saule fmt` prints the string as it was written
+  ([#46](https://github.com/lauriszz123/saule/issues/46)).
+
 - **`Net`: TCP, UDP and name lookup.** `Net.connect`, `Net.listen` and
   `Net.udp` make sockets, and `Net.resolve` looks up a host. `Net.spawn`
   and `Net.run` run **tasks**: functions that take turns on one thread, so
@@ -49,8 +61,17 @@ history.
 
 ### Changed
 
-Nothing else in the language changes; these are the same programs in less
-time.
+- **`${` in a quoted string starts a value** (breaking). A string that held
+  the text `${`, such as a shell or JavaScript template, now reads what
+  follows as an expression, and usually fails to compile.
+  **To migrate:** write it `\${`, or move the text into a `[[ … ]]` string,
+  which is taken as written.
+- **`..` takes a `boolean`,** which shows as `true` or `false`:
+  `"done: " .. ok`. Lua refuses one; Saule already rendered it at run time,
+  and now the checker lets it through.
+
+Nothing else in the language changes; the rest are the same programs in
+less time.
 
 - **`Table.insert(t, v)` as a statement is the push itself**, where the
   compiler knows `t` is a table. It was a call that built a list of one
@@ -89,6 +110,8 @@ about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
 
 ### Fixed
 
+- **`String.format`'s `%s` shows a class through its `toString`,** as the
+  reference said it did. It printed `<instance of Money>`.
 - **A new project starts formatted.** What `saule init` wrote was indented
   with four spaces where `saule fmt` uses two, so a project was out of
   format the moment it was created, and a new library warned about it on

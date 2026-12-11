@@ -38,6 +38,7 @@ pub mod arith;
 pub mod call;
 pub mod extern_iface;
 pub mod ident;
+pub mod interp;
 pub mod literal;
 pub mod member;
 pub mod path;
@@ -110,6 +111,7 @@ impl Compiler<'_> {
                 )?;
                 self.emit(Instruction::abx(Op::LOADK, a, k), span);
             }
+            Expr::Interpolated(parts) => self.interpolated_to(parts, dst, span)?,
 
             Expr::Ident(name) => self.ident_to(e, name, dst)?,
 

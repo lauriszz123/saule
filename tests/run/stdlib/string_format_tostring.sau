@@ -1,0 +1,19 @@
+-- `String.format`'s `%s` shows a class through its `toString`, as `..`
+-- and `tostring` do. It used to print `<instance of Money>`.
+class Money implements OpToString
+  cents: integer
+
+  fn init(cents: integer)
+    self.cents = cents
+  end
+
+  fn toString() -> string
+    return "$" .. self.cents / 100
+  end
+end
+
+local m = Money(250)
+assert(String.format("[%s]", m) == "[$2]", String.format("[%s]", m))
+assert(String.format("[%-4s]", m) == "[$2  ]")
+assert(String.format("%s", m) == tostring(m))
+println("format tostring ok")

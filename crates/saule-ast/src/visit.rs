@@ -213,6 +213,13 @@ fn walk_expr<V: Visitor>(e: &Spanned<Expr>, v: &mut V) {
         | Expr::Ident(_)
         | Expr::Self_
         | Expr::Error => {}
+        Expr::Interpolated(parts) => {
+            for part in parts {
+                if let crate::InterpPart::Value { expr, .. } = part {
+                    walk_expr(expr, v);
+                }
+            }
+        }
         Expr::Unary { rhs, .. } => walk_expr(rhs, v),
         Expr::Binary { lhs, rhs, .. } => {
             walk_expr(lhs, v);
