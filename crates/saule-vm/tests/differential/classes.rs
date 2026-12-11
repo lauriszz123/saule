@@ -1115,3 +1115,41 @@ fn statics_of_classes_past_the_256th_match() {
     );
     must_agree(&src);
 }
+
+#[test]
+fn methods_past_the_255th_are_called() {
+    // A class of the window manager's `Session` size: more methods than
+    // `CALLM`'s `C` can number. The later ones are called for a value,
+    // as a statement, through `?.`, from a subclass, and from inside the
+    // class, and must not land on the first methods.
+    let mut src = String::from("class Big\n  total: integer = 0\n");
+    for i in 0..300 {
+        src.push_str(&format!(
+            "  fn m{i}(x: integer) -> integer\n\
+             \x20   self.total = self.total + {i}\n\
+             \x20   return x + {i}\n\
+             \x20 end\n"
+        ));
+    }
+    src.push_str(
+        "  fn both() -> integer\n\
+         \x20   return self.m299(1) + self.m0(1)\n\
+         \x20 end\n\
+         end\n\
+         class Bigger extends Big\n\
+         \x20 fn m280(x: integer) -> integer\n\
+         \x20   return x * 2\n\
+         \x20 end\n\
+         end\n\
+         local b = Big()\n\
+         local a = b.m299(1)\n\
+         b.m256(0)\n\
+         local maybe: Big? = b\n\
+         local c = maybe?.m270(5) ?? 0\n\
+         local d = b.both()\n\
+         local g: Big = Bigger()\n\
+         local e = g.m280(21) + g.m257(0)\n\
+         a * 1000000 + c * 1000 + d + e + b.total",
+    );
+    must_agree(&src);
+}

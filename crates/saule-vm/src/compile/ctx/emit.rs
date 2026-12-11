@@ -59,6 +59,20 @@ impl Compiler<'_> {
     /// because `pc` only ever increases. It is out of band — nothing in the
     /// instruction stream refers to it — so it costs nothing until an error
     /// needs a span (§12.3).
+    /// A method call by vtable `slot`, one result into `R[a]`: `CALLM`,
+    /// whose `C` is the slot, while the slot fits in eight bits; past
+    /// that `CALLM_MR` asking for one result, the slot in `EXTRAARG`. A
+    /// class of more than 255 methods (saule-wm's `Session`) pays the
+    /// extra word only on calls to its later methods.
+    pub fn emit_callm(&mut self, a: u8, b: u8, slot: u16, span: &Range<usize>) {
+        if let Ok(c) = u8::try_from(slot) {
+            self.emit(Instruction::abc(Op::CALLM, a, b, c), span);
+        } else {
+            self.emit(Instruction::abc(Op::CALLM_MR, a, b, 2), span);
+            self.emit(Instruction::ax_of(Op::EXTRAARG, u32::from(slot)), span);
+        }
+    }
+
     pub fn emit(&mut self, ins: Instruction, span: &Range<usize>) {
         let pc = self.f.code.len() as u32;
         let entry = LineEntry {

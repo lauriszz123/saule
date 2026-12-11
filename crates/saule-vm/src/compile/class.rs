@@ -532,10 +532,7 @@ impl Compiler<'_> {
             // one and no other: a small `init` is compiled right here, with
             // nothing to test (`compile::inline`).
             if !self.inline_method(class, slot, base, args.len() + 1, false, true, span)? {
-                self.emit(
-                    Instruction::abc(Op::CALLM, a, args.len() as u8 + 1, slot as u8),
-                    span,
-                );
+                self.emit_callm(a, args.len() as u8 + 1, slot as u16, span);
             }
             self.free_to(cm);
         }

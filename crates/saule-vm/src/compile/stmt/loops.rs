@@ -274,7 +274,7 @@ impl Compiler<'_> {
             // `CALLM` takes the receiver in `A` and writes its result there,
             // so the instance is replaced by the driver it returned.
             let da = self.reg8(d, span)?;
-            self.emit(Instruction::abc(Op::CALLM, da, 1, slot as u8), span);
+            self.emit_callm(da, 1, slot as u16, span);
         }
 
         let top = self.f.label_here();

@@ -158,27 +158,28 @@ impl Compiler<'_> {
     /// subclass's own `init`. Unbounded recursion, and only because the two
     /// happened to be numbered alike.
     ///
-    /// `EXTRAARG` carries 24 bits, split 8/16: 256 modules and 65 536 protos
-    /// each, both refused cleanly rather than wrapped.
+    /// `EXTRAARG` carries 24 bits, split 10/14 (`op::pack_call`): 1024
+    /// modules and 16 384 protos each, both refused cleanly rather than
+    /// wrapped.
     pub fn call_target(
         &self,
         module: usize,
         proto: u32,
         span: &Range<usize>,
     ) -> Result<u32, CompileError> {
-        if module > 0xFF {
+        if module >= crate::op::MAX_CALL_MODULES {
             return Err(CompileError::unsupported(
-                "a program with over 256 modules",
+                "a program with over 1024 modules",
                 span.clone(),
             ));
         }
-        if proto > 0xFFFF {
+        if proto >= crate::op::MAX_CALL_PROTOS {
             return Err(CompileError::unsupported(
-                "a module with over 65536 functions",
+                "a module with over 16384 functions",
                 span.clone(),
             ));
         }
-        Ok(((module as u32) << 16) | proto)
+        Ok(crate::op::pack_call(module as u32, proto))
     }
 
     /// [`Self::call_target`] for a proto of the module being compiled.

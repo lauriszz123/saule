@@ -52,7 +52,7 @@ impl Compiler<'_> {
             let base = self.alloc(span)?;
             self.expr_to(rhs, base)?;
             let a = self.reg8(base, span)?;
-            self.emit(Instruction::abc(Op::CALLM, a, 1, slot as u8), span);
+            self.emit_callm(a, 1, slot as u16, span);
             self.move_result(base, dst, span)?;
             self.free_to(m);
             return Ok(());
@@ -153,7 +153,7 @@ impl Compiler<'_> {
             self.expr_to(lhs, base)?;
             self.expr_to(rhs, base + 1)?;
             let a = self.reg8(base, span)?;
-            self.emit(Instruction::abc(Op::CALLM, a, 2, slot as u8), span);
+            self.emit_callm(a, 2, slot as u16, span);
 
             // Two contracts do not return the operator's answer directly,
             // and `ops::binary` post-processes both. Doing the same here is
