@@ -75,6 +75,9 @@ esac
         scratch.join("bin/curl"),
         r#"#!/bin/sh
 cat >/dev/null
+if [ -n "$FAKE_NOT_FOUND" ]; then
+    printf '%s\n' '{"message":"Not Found"}'; exit 22
+fi
 case " $* " in
     *'/releases '*) printf '%s\n' '{"message":"release permission denied"}'; exit 22 ;;
     *) printf '%s\n' '{"private":false,"permissions":{"push":true}}' ;;
@@ -86,7 +89,7 @@ esac
             .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
     )
     .unwrap();
-    let publish = |args: &[&str]| {
+    let publish_with = |args: &[&str], env: &[(&str, &str)]| {
         Command::new(saule)
             .arg("publish")
             .args(args)
@@ -95,9 +98,11 @@ esac
             .env("REAL_GIT", real_git.trim())
             .env("TEST_REMOTE", &remote)
             .env("GITHUB_TOKEN", "test_only")
+            .envs(env.iter().copied())
             .output()
             .unwrap()
     };
+    let publish = |args: &[&str]| publish_with(args, &[]);
 
     fs::write(project.join("untracked"), "dirty").unwrap();
     let out = publish(&["--no-release"]);
@@ -105,6 +110,18 @@ esac
     assert!(String::from_utf8_lossy(&out.stderr).contains("not clean"));
     fs::remove_file(project.join("untracked")).unwrap();
     assert!(ok(publish(&["--dry-run", "--no-release"])).contains("Would push v0.1.0"));
+    assert!(git(&project, &["tag", "--list"]).is_empty());
+    assert!(git(&remote, &["tag", "--list"]).is_empty());
+
+    // A repository GitHub cannot show (missing, or private) is named as
+    // such, before Git asks the remote for credentials it does not have.
+    let out = publish_with(&["--no-release"], &[("FAKE_NOT_FOUND", "1")]);
+    assert!(!out.status.success());
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        error.contains("example/demo was not found on GitHub, or is not public"),
+        "{error}"
+    );
     assert!(git(&project, &["tag", "--list"]).is_empty());
     assert!(git(&remote, &["tag", "--list"]).is_empty());
 

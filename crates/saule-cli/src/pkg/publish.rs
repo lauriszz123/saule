@@ -111,6 +111,35 @@ fn publish(args: PublishArgs) -> Result<(), String> {
     }
     let repo =
         github_repo(url).ok_or("the upstream push URL must point to a github.com repository")?;
+    // Ask GitHub about the repository before Git touches the remote: for a
+    // private or missing one, `git ls-remote` would stop at a credentials
+    // prompt and say nothing about why.
+    let token = if args.no_release {
+        None
+    } else {
+        Some(release_token(&root)?)
+    };
+    let endpoint = format!("https://api.github.com/repos/{repo}");
+    let metadata = github(&endpoint, token.as_deref(), None).map_err(|err| {
+        if err.ends_with(": Not Found") {
+            format!(
+                "{repo} was not found on GitHub, or is not public; Saule packages must be publicly installable"
+            )
+        } else {
+            err
+        }
+    })?;
+    if metadata["private"].as_bool() != Some(false) {
+        return Err(format!(
+            "{repo} is not public; Saule packages must be publicly installable"
+        ));
+    }
+    if token.is_some() && metadata["permissions"]["push"].as_bool() == Some(false) {
+        return Err(format!(
+            "the GitHub token does not have push access to {repo}"
+        ));
+    }
+
     let tag = format!("v{version}");
     let tag_ref = format!("refs/tags/{tag}");
     let duplicate =
@@ -146,23 +175,6 @@ fn publish(args: PublishArgs) -> Result<(), String> {
             .filter(|path| saule_project::is_source_file(path)),
     );
 
-    let token = if args.no_release {
-        None
-    } else {
-        Some(release_token(&root)?)
-    };
-    let endpoint = format!("https://api.github.com/repos/{repo}");
-    let metadata = github(&endpoint, token.as_deref(), None)?;
-    if metadata["private"].as_bool() != Some(false) {
-        return Err(format!(
-            "{repo} is not public; Saule packages must be publicly installable"
-        ));
-    }
-    if token.is_some() && metadata["permissions"]["push"].as_bool() == Some(false) {
-        return Err(format!(
-            "the GitHub token does not have push access to {repo}"
-        ));
-    }
     if args.dry_run {
         println!(
             "Validated {name} {version}. Would push {tag} to {repo}{}.",
