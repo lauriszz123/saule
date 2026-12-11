@@ -1,0 +1,8 @@
+-- A field read on its own line does nothing, as in Lua: only a call, a
+-- pipeline or a `match` can stand as a statement (#114).
+fn first(point: table<string, integer>) -> integer
+  point.x
+  return point.y
+end
+
+println(first({x: 1, y: 2}))

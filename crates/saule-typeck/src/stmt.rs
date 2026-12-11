@@ -345,7 +345,14 @@ pub(super) fn check_stmt(
             }
         }
 
-        Stmt::Expr(e) => check_expr(e, scope, errors),
+        Stmt::Expr(e) => {
+            check_expr(e, scope, errors);
+            if !does_something(&e.value) {
+                errors.push(TypeCheckError::StatementDoesNothing {
+                    span: to_source_span(e.span.clone()),
+                });
+            }
+        }
 
         Stmt::If {
             cond,
@@ -700,6 +707,50 @@ pub(super) fn check_stmt(
         }
 
         Stmt::Break | Stmt::Continue => {}
+    }
+}
+
+/// Whether an expression does anything as a statement, its value dropped.
+///
+/// A call, a pipeline and a `match` do; a name, a field, an index, a literal
+/// or an operator only compute a value, so `bar` alone on a line is a
+/// mistake, such as a view in a builder block that is never added (#114).
+/// `f()!` does what `f()` does. `Expr::Error` is a parse the author has not
+/// finished, which has its own error already.
+fn does_something(e: &Expr) -> bool {
+    match e {
+        Expr::Call { .. } | Expr::Pipe { .. } | Expr::Match { .. } | Expr::Error => true,
+        Expr::ForceUnwrap(inner) => does_something(&inner.value),
+        _ => false,
+    }
+}
+
+/// Check a statement whose value is kept: the last of a block-bodied
+/// `match` arm, or the last of a module's body, which is what the REPL
+/// prints and what `check_and_run` hands an embedder. A bare expression is
+/// the point there, not a mistake.
+pub(super) fn check_value_stmt(
+    s: &Spanned<Stmt>,
+    scope: &mut Scope,
+    errors: &mut Vec<TypeCheckError>,
+) {
+    match &s.value {
+        Stmt::Expr(e) => check_expr(e, scope, errors),
+        _ => check_stmt(s, scope, errors),
+    }
+}
+
+/// Check a module's top-level statements, the last of which is its value.
+pub(super) fn check_module_body(
+    stmts: &[Spanned<Stmt>],
+    scope: &mut Scope,
+    errors: &mut Vec<TypeCheckError>,
+) {
+    if let Some((last, rest)) = stmts.split_last() {
+        for s in rest {
+            check_stmt(s, scope, errors);
+        }
+        check_value_stmt(last, scope, errors);
     }
 }
 

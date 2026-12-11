@@ -61,6 +61,13 @@ explist  ::= exp {',' exp}
 An assignment target is parsed as a full expression; whether it is something
 that can actually be assigned to is decided later, by the semantic pass.
 
+An `exp` statement has to do something with its value dropped: it is a
+call, a `when(…):stage()` pipeline or a `match`, as in Lua. A name, a field,
+an index, a literal or an operator alone on a line is a compile error, `this
+statement does nothing`. Two places keep the value, so a bare expression is
+right there: the last statement of a block-bodied `match` arm, which is the
+arm's value, and the last line typed into the REPL, which it prints.
+
 ### Declarations
 
 ```ebnf

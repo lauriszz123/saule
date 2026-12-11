@@ -76,6 +76,14 @@ about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
   that will have entries cleared as `table<string, integer?>`; a
   `table<string, any>` accepts `nil` as before
   ([#50](https://github.com/lauriszz123/saule/issues/50)).
+- **A statement that does nothing is an error.** `bar` alone on a line in
+  a builder block was dropped without a word, and the view never appeared.
+  As in Lua, a statement is now a call, a `when(…)` pipeline or a `match`;
+  a name, a field, an index, a literal or an operator on its own is a
+  compile error, `this statement does nothing`. The last statement of a
+  block-bodied `match` arm, and the last line typed into the REPL, keep
+  their value as before
+  ([#114](https://github.com/lauriszz123/saule/issues/114)).
 
 ## 26.36
 
