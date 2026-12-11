@@ -506,6 +506,67 @@ fn a_change_reaches_files_that_only_import_it_indirectly() {
     assert!(!server.errors(&top).is_empty());
 }
 
+/// A project opened through a symlink: the editor names every file through
+/// the link, as VS Code does for one under `/var` or `/tmp` on macOS, which
+/// lead into `/private`. The server keys its files by their real paths, so a
+/// change on disk has to reach the open importer under the name the editor
+/// knows it by, and nothing may be published under the link's target, a
+/// file the editor never opened. When VS Code's own test failed here, this
+/// was where the bug was looked for first (#129).
+#[cfg(unix)]
+#[test]
+fn a_change_on_disk_reaches_importers_in_a_project_opened_through_a_symlink() {
+    const TOOLS: &str = "export fn twice(n: integer) -> integer\n  return n * 2\nend\n";
+    const USES: &str = "from \"tools\" import twice\nprintln(twice(21))\n";
+    // Laid out as `saule init` lays a project out, sources under `src/`.
+    let project = Project::new(&[]);
+    project.write(
+        "saule.config",
+        "name: \"t\"\nversion: \"0.1.0\"\nentry: \"src/main.sau\"\nsrc_dirs: [\"src\"]\n",
+    );
+    std::fs::create_dir_all(project.path("src")).unwrap();
+    project.write("src/tools.sau", TOOLS);
+    project.write("src/main.sau", USES);
+    let link = project.0.with_extension("link");
+    let _ = std::fs::remove_file(&link);
+    std::os::unix::fs::symlink(&project.0, &link).unwrap();
+    struct Unlink(PathBuf);
+    impl Drop for Unlink {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let _unlink = Unlink(link.clone());
+    let (tools, main) = (link.join("src/tools.sau"), link.join("src/main.sau"));
+
+    let mut server = Server::start(Some(&link));
+    server.open(&main);
+    assert_eq!(server.errors(&main), Vec::<String>::new());
+
+    project.write("src/tools.sau", &TOOLS.replace("twice", "thrice"));
+    server.disk_event(&tools, CHANGED);
+    let errors = server.errors(&main);
+    assert!(
+        errors.len() == 1 && errors[0].contains("`twice` is not exported"),
+        "{errors:?}"
+    );
+
+    project.write("src/tools.sau", TOOLS);
+    server.disk_event(&tools, CHANGED);
+    assert_eq!(server.errors(&main), Vec::<String>::new());
+
+    let elsewhere: Vec<&String> = server
+        .diagnostics
+        .iter()
+        .filter(|(uri, all)| !all.is_empty() && !uri.contains(".link/"))
+        .map(|(uri, _)| uri)
+        .collect();
+    assert!(
+        elsewhere.is_empty(),
+        "published past the link: {elsewhere:?}"
+    );
+}
+
 /// VS Code on Windows writes `file:///c%3A/...`, where the server would write
 /// `file:///C:/...`. Any client's spelling has to be the one that gets answered,
 /// or an open file is taken for a closed one: analysed from the disk instead of
