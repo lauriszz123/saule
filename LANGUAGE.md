@@ -4267,6 +4267,34 @@ and everything after the file is the program's, never an option of
 built it, and loads the program's native packages from its own home
 (`SAULE_HOME/native_packages`), so those are installed once beside it.
 
+### Publishing Packages
+
+Use `saule publish --dry-run` to check a package without editing files, creating
+any tags, or pushing. The project must be at the root of a clean Git worktree,
+on a branch with an upstream on a public GitHub repository. Set a valid import
+`name` and a SemVer `version` such as `1.2.0` in `saule.config`. Use package
+references instead of local path dependencies. Formatting and missing optional
+metadata (`repo`, `description`, `license`) produce warnings; type errors and
+existing version tags stop the command.
+
+```sh
+saule publish --dry-run
+saule publish
+```
+
+The command creates and pushes an annotated `v<version>` tag on the checked
+commit, then creates a GitHub Release. Tagging and pushing require Git and its
+normal remote credentials. GitHub requests use `curl`; release creation uses
+`GITHUB_TOKEN` or the credentials from `gh auth token`. Pass `--no-release`
+to stop after pushing the tag; no API token is needed for a public repository
+in that mode. If `name` is missing, `saule publish <name>` sets it and stops:
+commit the config change before publishing it.
+
+If release creation fails after the push, create the release for the existing
+tag rather than republishing the version. To yank a version, delete its Release
+and remote tag. This removes the version from tag-based discovery; consumers
+already pinned to its commit in `saule.lock` are not repinned.
+
 ### Tests
 
 `saule test` runs every top-level function named `test_...` that takes no

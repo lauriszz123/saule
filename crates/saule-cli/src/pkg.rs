@@ -33,6 +33,7 @@ mod lock;
 #[cfg(target_os = "macos")]
 mod macho;
 mod native;
+pub(crate) mod publish;
 
 /// Exit after printing `message` as an error, the way every other command
 /// in this binary reports one.
