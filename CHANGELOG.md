@@ -69,6 +69,11 @@ about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
   determine the type of this expression", and every other use of such a
   call went unchecked. The checker now knows an enum's methods as it knows
   a class's ([#110](https://github.com/lauriszz123/saule/issues/110)).
+- **A numeric `for` over floats has a `float` variable.** `for x = 0.0,
+  1.0, 0.25` ran as a float loop, but the checker typed an untyped `x` as
+  `integer`: `f + x` was refused, and `local k: integer = x` was accepted.
+  The variable now has the loop's own type
+  ([#66](https://github.com/lauriszz123/saule/issues/66)).
 - **A table of non-nullable elements cannot hold `nil`.** `t[k] = nil` on
   a `table<string, integer>` was accepted, and a loop then handed the `nil`
   out as an `integer`. It is now a compile error, as `local n: integer =
