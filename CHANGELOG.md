@@ -47,6 +47,11 @@ about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
 
 ### Fixed
 
+- **A new project starts formatted.** What `saule init` wrote was indented
+  with four spaces where `saule fmt` uses two, so a project was out of
+  format the moment it was created, and a new library warned about it on
+  its first `saule publish`
+  ([#118](https://github.com/lauriszz123/saule/issues/118)).
 - **A safe method call checks its arguments.** `g?.twice("no")` against
   `fn twice(n: integer)` passed `saule check` and then stopped inside
   `twice` with an internal error. Its arguments are now checked the way a
