@@ -6,9 +6,20 @@ history.
 
 ## 26.37
 
+### Added
+
+- **Multi-line strings, `[[ … ]]`, as in Lua.** Help text, a template or
+  SQL is written as its lines, between `[[` and `]]`. The text is taken as
+  written, with no escapes; a line break straight after `[[` is dropped, and
+  every line break is a `\n`. `[==[ … ]==]` ends only at `]==]`, for text
+  that holds a `]]`. `saule fmt` keeps the literal exactly as written, and
+  the editors' grammars and the playground colour it
+  ([#47](https://github.com/lauriszz123/saule/issues/47)).
+
 ### Changed
 
-Nothing in the language changes; these are the same programs in less time.
+Nothing else in the language changes; these are the same programs in less
+time.
 
 - **`Table.insert(t, v)` as a statement is the push itself**, where the
   compiler knows `t` is a table. It was a call that built a list of one

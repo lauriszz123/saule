@@ -106,15 +106,12 @@ impl<'a> Printer<'a> {
             }
             Expr::SafeIndex { obj, index } => {
                 self.expr(obj, MAX_PREC);
-                self.write("?[");
-                self.expr(index, 0);
-                self.write("]");
+                self.write("?");
+                self.bracketed(index);
             }
             Expr::Index { obj, index } => {
                 self.expr(obj, MAX_PREC);
-                self.write("[");
-                self.expr(index, 0);
-                self.write("]");
+                self.bracketed(index);
             }
             Expr::Call {
                 callee,
@@ -455,11 +452,14 @@ impl<'a> Printer<'a> {
                         .source
                         .get(..key.span.start)
                         .is_some_and(|before| before.trim_end().ends_with('['));
-                    if is_ident(s) && self.source_quote(&key.span).is_none() {
+                    let long = self
+                        .source
+                        .get(key.span.clone())
+                        .is_some_and(is_long_string);
+                    if is_ident(s) && self.source_quote(&key.span).is_none() && !long {
                         self.write(s);
                     } else if bracketed {
-                        let lit = self.str_lit(s, &key.span);
-                        self.writef(format_args!("[{lit}]"));
+                        self.bracketed(key);
                     } else {
                         let lit = self.str_lit(s, &key.span);
                         self.write(&lit);
@@ -469,9 +469,7 @@ impl<'a> Printer<'a> {
                     // expression bare would turn `{ [k]: v }` into
                     // `{ k: v }` — the literal key `"k"` rather than
                     // whatever `k` holds, which is a different table.
-                    self.write("[");
-                    self.expr(key, 0);
-                    self.write("]");
+                    self.bracketed(key);
                 }
                 self.write(": ");
                 self.expr(value, 0);
@@ -581,6 +579,16 @@ impl<'a> Printer<'a> {
         }
     }
 
+    /// `[e]`: an index, or a computed table key. Spaced as `[ e ]` when `e`
+    /// starts with a `[[ … ]]` string, whose opening would otherwise run
+    /// into the bracket and read as `[[[`.
+    pub(crate) fn bracketed(&mut self, e: &Spanned<Expr>) {
+        let long = self.source.get(e.span.start..).is_some_and(is_long_string);
+        self.write(if long { "[ " } else { "[" });
+        self.expr(e, 0);
+        self.write(if long { " ]" } else { "]" });
+    }
+
     /// Render a string literal, keeping whichever quote style it was written
     /// with.
     ///
@@ -593,8 +601,15 @@ impl<'a> Printer<'a> {
     /// Falls back to picking a delimiter when there is no source to consult
     /// (`format_module`) or when the span isn't a quoted literal at all — a
     /// `{ key: value }` table entry parses to `Expr::Str` whose span covers a
-    /// bare identifier.
+    /// bare identifier. A `[[ … ]]` string is kept as written, whole.
     pub(crate) fn str_lit(&self, s: &str, span: &Range<usize>) -> String {
+        // A `[[ … ]]` string is its lines as written: reprinting it quoted
+        // would fold them into `\n`s, and reindenting it would change them.
+        if let Some(written) = self.source.get(span.clone())
+            && is_long_string(written)
+        {
+            return written.to_string();
+        }
         if let Some(quote) = self.source_quote(span)
             && let Some(written) = self.source.get(span.clone())
             && written.len() >= 2
@@ -687,6 +702,15 @@ impl<'a> Printer<'a> {
             (None, None) => None,
         }
     }
+}
+
+/// Whether `written`, a literal's source text, is a `[[ … ]]` or `[==[ … ]==]`
+/// string.
+fn is_long_string(written: &str) -> bool {
+    let Some(rest) = written.strip_prefix('[') else {
+        return false;
+    };
+    rest.trim_start_matches('=').starts_with('[')
 }
 
 /// How many `)` in `text` close a `(` opened before it, and how many `(` stay

@@ -2,7 +2,7 @@
 //!
 //! ## Error recovery
 //!
-//! Lexing never stops at the first problem. Each of the five ways a character
+//! Lexing never stops at the first problem. Each of the six ways a character
 //! run can be wrong has a repair that keeps the token stream shaped like the
 //! code the author is writing:
 //!
@@ -10,6 +10,7 @@
 //! |---------|--------|
 //! | Unexpected character | dropped; no token emitted |
 //! | Unterminated string  | closed at the end of its line — see [`Lexer::string`] |
+//! | Unterminated `[[` string | closed at end of file |
 //! | Bad escape (`"\q"`)  | the character is kept literally |
 //! | Unterminated block comment | closed at end of file |
 //! | Malformed number     | becomes `0`, keeping its span |
@@ -281,6 +282,11 @@ impl<'src> Lexer<'src> {
                 _ if dot_starts_float => Some(self.number(start)),
                 'a'..='z' | 'A'..='Z' | '_' => Some(self.ident_or_keyword(start)),
                 '"' | '\'' => Some(self.string(start, c)),
+                // `[[` can open nothing else: no expression starts with `[`,
+                // and a type's array suffix is `[]`.
+                '[' if let Some(level) = self.long_open(start) => {
+                    Some(self.long_string(start, level))
+                }
                 // The only repair that emits nothing: an unexpected character
                 // stands for no token at all, so dropping it is exactly right
                 // and leaves the tokens on either side adjacent.
@@ -797,6 +803,60 @@ impl<'src> Lexer<'src> {
         });
         Spanned {
             value: Token::String(s),
+            span: start..end,
+            id: saule_ast::NodeId::NONE,
+        }
+    }
+
+    /// The number of `=` in a long bracket opening at `at`: `[[` is 0,
+    /// `[==[` is 2. `None` when the `[` at `at` opens no long bracket.
+    fn long_open(&self, at: usize) -> Option<usize> {
+        let rest = self.source.as_bytes().get(at + 1..)?;
+        let level = rest.iter().take_while(|&&b| b == b'=').count();
+        (rest.get(level) == Some(&b'[')).then_some(level)
+    }
+
+    /// Lex a multi-line string, `[[ … ]]`, as Lua writes one.
+    ///
+    /// The text is taken as written: no escapes are read, so a `\` is a
+    /// backslash, which is what help text, a regex or a Windows path wants.
+    /// A line break straight after the opening bracket is dropped, so the
+    /// text can start on the next line, and every line break becomes a
+    /// `\n`, so a file checked out with CRLF holds the same string.
+    ///
+    /// `[==[ … ]==]`, with any number of `=`, closes only at the bracket with
+    /// as many, so the text can hold a `]]`.
+    ///
+    /// ## Recovery
+    ///
+    /// An unclosed one runs to the end of the file, like a block comment:
+    /// it is meant to span lines, and there is no better guess.
+    fn long_string(&mut self, start: usize, level: usize) -> Spanned<Token> {
+        let body_start = start + level + 2;
+        let close = format!("]{}]", "=".repeat(level));
+        let (body_end, end) = match self.source[body_start..].find(&close) {
+            Some(i) => (body_start + i, body_start + i + close.len()),
+            None => {
+                self.error(LexerError::UnterminatedLongString {
+                    span: start..self.source.len(),
+                    close,
+                });
+                (self.source.len(), self.source.len())
+            }
+        };
+        while matches!(self.chars.peek(), Some(&(i, _)) if i < end) {
+            self.chars.next();
+        }
+
+        let body = &self.source[body_start..body_end];
+        let body = body
+            .strip_prefix("\r\n")
+            .or_else(|| body.strip_prefix('\n'))
+            .or_else(|| body.strip_prefix('\r'))
+            .unwrap_or(body);
+        let text = body.replace("\r\n", "\n").replace('\r', "\n");
+        Spanned {
+            value: Token::String(text),
             span: start..end,
             id: saule_ast::NodeId::NONE,
         }

@@ -374,6 +374,24 @@ keyword	local
 name	saule
 op	=
 string	"saulė ☀"
+keyword	local
+name	lines
+op	=
+string	[[\ntwo lines, no \\escapes, an end, a "quote" and -- inside]]
+keyword	local
+name	level
+op	=
+string	[==[holds ]] and [[ ]==]
+keyword	local
+name	key
+op	=
+op	{
+op	[
+string	[[k]]
+op	]
+op	:
+integer	1
+op	}
 keyword	end
 keyword	fn
 name	operators

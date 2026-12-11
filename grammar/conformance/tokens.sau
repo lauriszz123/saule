@@ -87,6 +87,10 @@ fn strings()
   local dashes = "a -- b is not a comment"
   local quote = 'a "double" inside'
   local saule = "saulė ☀"
+  local lines = [[
+two lines, no \escapes, an end, a "quote" and -- inside]]
+  local level = [==[holds ]] and [[ ]==]
+  local key = {[ [[k]] ]: 1}
 end
 
 fn operators(a: integer, b: integer, s: string?, t: integer[])

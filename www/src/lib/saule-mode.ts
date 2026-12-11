@@ -63,6 +63,11 @@ interface State {
 	/** True while inside a `--[[ … ]]` block comment. */
 	inComment: boolean;
 	/**
+	 * While inside a `[[ … ]]` string that spans lines, what closes it: `]]`,
+	 * or `]==]` after a `[==[`. `null` outside one.
+	 */
+	longClose: string | null;
+	/**
 	 * Nesting depth of the `<...>` type-argument list we're inside, 0 when
 	 * outside. Tracked so the angle brackets colour as brackets rather than
 	 * comparisons, and — the part that actually shows — so the `>>` closing
@@ -86,11 +91,27 @@ interface State {
 	afterDot: boolean;
 }
 
+/**
+ * Read a `[[ … ]]` string up to `close`, or to the end of the line when it
+ * goes on past it, remembering then what will close it.
+ */
+function longStringRest(stream: StringStream, state: State, close: string): void {
+	const at = stream.string.indexOf(close, stream.pos);
+	if (at >= 0) {
+		stream.pos = at + close.length;
+		state.longClose = null;
+	} else {
+		stream.skipToEnd();
+		state.longClose = close;
+	}
+}
+
 const sauleStream = StreamLanguage.define<State>({
 	name: 'saule',
 
 	startState: () => ({
 		inComment: false,
+		longClose: null,
 		angleDepth: 0,
 		expectTypeArgs: false,
 		afterFn: false,
@@ -111,6 +132,11 @@ const sauleStream = StreamLanguage.define<State>({
 			if (stream.match(/^.*?\]\]/)) state.inComment = false;
 			else stream.skipToEnd();
 			return 'comment';
+		}
+		// So do `[[ … ]]` strings.
+		if (state.longClose !== null) {
+			longStringRest(stream, state, state.longClose);
+			return 'string';
 		}
 
 		if (stream.eatSpace()) {
@@ -136,6 +162,14 @@ const sauleStream = StreamLanguage.define<State>({
 		if (stream.match('--')) {
 			stream.skipToEnd();
 			return 'comment';
+		}
+
+		// `[[ … ]]` and `[==[ … ]==]`: the text as written, to the bracket with
+		// as many `=`, as `Lexer::long_string` reads it.
+		const long = stream.match(/^\[(=*)\[/) as RegExpMatchArray | null;
+		if (long) {
+			longStringRest(stream, state, ']' + long[1] + ']');
+			return 'string';
 		}
 
 		// Strings, in either quote style, with backslash escapes. Only the
