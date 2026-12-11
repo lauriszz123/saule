@@ -61,6 +61,14 @@ explist  ::= exp {',' exp}
 An assignment target is parsed as a full expression; whether it is something
 that can actually be assigned to is decided later, by the semantic pass.
 
+An `exp` statement has to do something with its value dropped: it is a
+call, a `when(…):stage()` pipeline or a `match`, as in Lua. A name, a field,
+an index, a literal or an operator alone on a line is a compile error, `this
+statement does nothing`. Two places keep the value, so a bare expression is
+right there: the last statement of a block-bodied `match` arm, which is the
+arm's value, and the last top-level statement of a module, which the REPL
+prints and an embedder gets back from running it.
+
 ### Declarations
 
 ```ebnf
@@ -244,10 +252,13 @@ exponent::= ('e' | 'E') ['+' | '-'] digit {digit}
 fSuffix ::= 'f' | 'F'
 String  ::= '"' {stringChar | escape} '"'
           | "'" {stringChar | escape} "'"
+          | longOpen {any} longClose   -- closed by the first longClose with as many '='
 escape  ::= '\n' | '\t' | '\r' | '\0' | '\\' | '\"' | "\'"
           | '\x' hexDigit hexDigit
           | '\u' '{' hexDigit {hexDigit} '}'
-comment ::= '--' {any} newline | '--[[' {any} ']]'
+longOpen  ::= '[' {'='} '['
+longClose ::= ']' {'='} ']'
+comment ::= '--' {any} newline | '--' longOpen {any} longClose
 ```
 
 `Name` is ASCII only, and excludes the keywords:

@@ -210,6 +210,45 @@ and unescapes the ones that are perfectly readable, so `"\x41"` comes back as
 source, so formatting never rewrites `'hello'` into `"hello"` — in a string
 literal, a pattern, a table key or an import path.
 
+#### Multi-line Strings
+
+Text of several lines — help text, a template, SQL, shader source, test
+input — is written between `[[` and `]]`, as in Lua:
+
+```luau
+local help: string = [[
+usage: tool [options] <file>
+  -o <path>   write the result to <path>
+  -v          say what is being done
+]]
+```
+
+It is an ordinary `string`, and the text between the brackets is taken as
+written:
+
+- **No escapes.** `[[C:\new\table]]` is those twelve characters, backslashes
+  and all, and a `"` or a `'` needs nothing either.
+- **A line break straight after `[[` is dropped**, so the text can start on
+  the next line, as above. `help` starts with `usage`, and ends with the line
+  break before `]]`.
+- **Every line break is a `\n`**, whether the file was saved with `\n` or
+  `\r\n`, so a checkout on Windows holds the same string.
+
+The text ends at the first `]]`. To hold one, put the same number of `=`
+between both pairs of brackets: `[==[ … ]==]` ends only at `]==]`.
+
+```luau
+local nested: string = [==[a table of tables: t[i[1]]]==]
+```
+
+Block comments take levels the same way: `--[[ … ]]` ends at the first `]]`,
+and `--[==[ … ]==]` only at `]==]`, so code holding a `]]` can be commented
+out whole.
+
+`saule fmt` prints the literal exactly as it was written, indentation inside
+included. As a key or an index, put a space after the `[`, since `[[[`
+would open a string: `t[ [[key]] ]`.
+
 ### Integer Division
 
 `/` on two integers is **integer division** (Lua / C semantics) — the result is the truncated quotient, never a float:
@@ -1980,6 +2019,11 @@ end
 Only a call can carry a trailing block. `view do ... end` is an error — write
 `view() do ... end`.
 
+A trailing block runs its statements; it does not collect the values on its
+lines. A view held in a local is added the way the library adds one, such as
+`show(bar)` in uikit, and `bar` alone on a line is an error, `this statement
+does nothing`, rather than a view silently left out.
+
 #### Why Blocks and Not Tables
 
 A trailing block holds statements, so ordinary control flow works inside it.
@@ -3225,7 +3269,7 @@ end
 println(priceFor(Tier.Pro))     -- 9
 ```
 
-If used as a statement, the result is simply discarded — same rule as any other expression.
+If used as a statement, the result is simply discarded, as a call's is.
 
 ---
 
@@ -4609,6 +4653,14 @@ explist  ::= exp {',' exp}
 An assignment target is parsed as a full expression; whether it is something
 that can actually be assigned to is decided later, by the semantic pass.
 
+An `exp` statement has to do something with its value dropped: it is a
+call, a `when(…):stage()` pipeline or a `match`, as in Lua. A name, a field,
+an index, a literal or an operator alone on a line is a compile error, `this
+statement does nothing`. Two places keep the value, so a bare expression is
+right there: the last statement of a block-bodied `match` arm, which is the
+arm's value, and the last top-level statement of a module, which the REPL
+prints and an embedder gets back from running it.
+
 ### Declarations
 
 ```ebnf
@@ -4792,10 +4844,13 @@ exponent::= ('e' | 'E') ['+' | '-'] digit {digit}
 fSuffix ::= 'f' | 'F'
 String  ::= '"' {stringChar | escape} '"'
           | "'" {stringChar | escape} "'"
+          | longOpen {any} longClose   -- closed by the first longClose with as many '='
 escape  ::= '\n' | '\t' | '\r' | '\0' | '\\' | '\"' | "\'"
           | '\x' hexDigit hexDigit
           | '\u' '{' hexDigit {hexDigit} '}'
-comment ::= '--' {any} newline | '--[[' {any} ']]'
+longOpen  ::= '[' {'='} '['
+longClose ::= ']' {'='} ']'
+comment ::= '--' {any} newline | '--' longOpen {any} longClose
 ```
 
 `Name` is ASCII only, and excludes the keywords:

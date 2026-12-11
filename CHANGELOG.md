@@ -16,10 +16,19 @@ history.
   argument, or a table that may be `nil` is a compile error. It reaches
   functions, methods, statics, a constructor's `init` and the built-ins
   ([#54](https://github.com/lauriszz123/saule/issues/54)).
+- **Multi-line strings, `[[ … ]]`, as in Lua.** Help text, a template or
+  SQL is written as its lines, between `[[` and `]]`. The text is taken as
+  written, with no escapes; a line break straight after `[[` is dropped, and
+  every line break is a `\n`. `[==[ … ]==]` ends only at `]==]`, for text
+  that holds a `]]`, and block comments take the same levels: `--[==[ …
+  ]==]`. `saule fmt` keeps the literal exactly as written, and the editors'
+  grammars and the playground colour both
+  ([#47](https://github.com/lauriszz123/saule/issues/47)).
 
 ### Changed
 
-Nothing in the language changes; these are the same programs in less time.
+Nothing else in the language changes; these are the same programs in less
+time.
 
 - **`Table.insert(t, v)` as a statement is the push itself**, where the
   compiler knows `t` is a table. It was a call that built a list of one
@@ -80,6 +89,11 @@ about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
   determine the type of this expression", and every other use of such a
   call went unchecked. The checker now knows an enum's methods as it knows
   a class's ([#110](https://github.com/lauriszz123/saule/issues/110)).
+- **A numeric `for` over floats has a `float` variable.** `for x = 0.0,
+  1.0, 0.25` ran as a float loop, but the checker typed an untyped `x` as
+  `integer`: `f + x` was refused, and `local k: integer = x` was accepted.
+  The variable now has the loop's own type
+  ([#66](https://github.com/lauriszz123/saule/issues/66)).
 - **A table of non-nullable elements cannot hold `nil`.** `t[k] = nil` on
   a `table<string, integer>` was accepted, and a loop then handed the `nil`
   out as an `integer`. It is now a compile error, as `local n: integer =
@@ -92,6 +106,14 @@ about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
   body a "table of strings" holding a number and a boolean. Each argument
   is now checked against the parameter's type, for a function, a method
   and a constructor alike.
+- **A statement that does nothing is an error.** `bar` alone on a line in
+  a builder block was dropped without a word, and the view never appeared.
+  As in Lua, a statement is now a call, a `when(…)` pipeline or a `match`;
+  a name, a field, an index, a literal or an operator on its own is a
+  compile error, `this statement does nothing`. The last statement of a
+  block-bodied `match` arm, and the last top-level statement of a module,
+  which the REPL prints and an embedder gets back, keep their value as
+  before ([#114](https://github.com/lauriszz123/saule/issues/114)).
 
 ## 26.36
 

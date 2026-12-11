@@ -1,0 +1,32 @@
+-- `[[ … ]]` is a string of several lines, as in Lua (#47): the text as
+-- written, no escapes, the line break straight after `[[` dropped, and
+-- `[==[ … ]==]` for text holding a `]]`.
+local help: string = [[
+usage: tool [options] <file>
+  -o <path>   write the result to <path>
+  -v          say what is being done
+]]
+assert(help == "usage: tool [options] <file>\n  -o <path>   write the result to <path>\n  -v          say what is being done\n")
+
+-- No escapes: a backslash is a backslash, and quotes need nothing.
+local raw = [[C:\new\table, "double" and 'single']]
+assert(raw == "C:\\new\\table, \"double\" and 'single'")
+
+-- Only the first line break goes; a blank first line is kept.
+assert([[
+
+two]] == "\ntwo")
+assert([[]] == "")
+
+-- A level closes only at its own bracket.
+assert([==[t[i[1]] and ]=] stay]==] == "t[i[1]] and ]=] stay")
+
+-- An ordinary string: concatenated, measured, used as a key and an index.
+local sql = [[SELECT *]] .. " FROM t"
+assert(sql == "SELECT * FROM t")
+assert(#[[abc]] == 3)
+local t: table<string, integer> = {[ [[k]] ]: 1}
+assert(t[ [[k]] ] == 1)
+assert(String.upper([[shout]]) == "SHOUT")
+
+println(help)

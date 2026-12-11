@@ -6,6 +6,8 @@ comment	-- carries a copy of both files and checks its own tokenizer against the
 comment	-- This is not a program to run: it only has to lex.
 comment	--- A doc comment is a line comment with a third dash.
 comment	--[[ A block comment\n     over two lines: an end, a "string" and a -- inside change nothing ]]
+comment	--[==[ A block comment with a level holds a ]] and ends at its own ]==]
+comment	--[ is a line comment, and so is --[=x
 keyword	from
 string	"kit"
 keyword	import
@@ -374,6 +376,24 @@ keyword	local
 name	saule
 op	=
 string	"saulė ☀"
+keyword	local
+name	lines
+op	=
+string	[[\ntwo lines, no \\escapes, an end, a "quote" and -- inside]]
+keyword	local
+name	level
+op	=
+string	[==[holds ]] and [[ ]==]
+keyword	local
+name	key
+op	=
+op	{
+op	[
+string	[[k]]
+op	]
+op	:
+integer	1
+op	}
 keyword	end
 keyword	fn
 name	operators

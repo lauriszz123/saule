@@ -186,6 +186,18 @@ pub enum TypeCheckError {
         span: miette::SourceSpan,
     },
 
+    /// A statement that only computes a value and drops it: a bare `bar`,
+    /// `t.a` or `x + 1`. Only a call, a pipeline or a `match` does anything
+    /// as a statement, as in Lua (#114).
+    #[error("this statement does nothing")]
+    #[diagnostic(help(
+        "use the value: assign it (`local v = …`), pass it to a call, or `return` it"
+    ))]
+    StatementDoesNothing {
+        #[label("its value is never used")]
+        span: miette::SourceSpan,
+    },
+
     /// `...xs` somewhere other than the last argument of a call with only
     /// positional arguments (#54).
     #[error("`...` can only spread a table into the last argument of a call")]
