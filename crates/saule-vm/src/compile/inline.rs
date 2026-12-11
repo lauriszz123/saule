@@ -236,7 +236,7 @@ impl Compiler<'_> {
             self.emit(Instruction::ax_of(Op::EXTRAARG, class), span);
             self.emit(Instruction::abc(Op::TEST, ready, 0, 1), span);
             let to_body = self.emit_jump(Op::JMP, 0, span);
-            self.emit_callm(recv, n_args as u8, slot as u16, span);
+            self.emit_callm(recv, n_args as u8, slot, span);
             to_end.push(self.emit_jump(Op::JMP, 0, span));
             self.patch_here(to_body)?;
         }

@@ -844,7 +844,7 @@ impl Compiler<'_> {
             // a test of the receiver's class: see `compile::inline`.
             let wanted = want != Want::Fixed(0);
             if !self.inline_method(class, slot, base, args.len() + 1, wanted, false, span)? {
-                self.emit_callm(a, args.len() as u8 + 1, slot as u16, span);
+                self.emit_callm(a, args.len() as u8 + 1, slot, span);
             }
         } else {
             self.emit(

@@ -293,7 +293,7 @@ impl Compiler<'_> {
     ) {
         match dispatch {
             SafeCall::Vtable(slot) if c == 2 => {
-                self.emit_callm(recv, n_args + 1, slot as u16, span);
+                self.emit_callm(recv, n_args + 1, slot, span);
             }
             SafeCall::Vtable(slot) => {
                 self.emit(Instruction::abc(Op::CALLM_MR, recv, n_args + 1, c), span);
