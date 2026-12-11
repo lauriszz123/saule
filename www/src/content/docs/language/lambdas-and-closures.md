@@ -263,10 +263,10 @@ menuItem("Open") do         -- block fills `onSelected`; `enabled` defaults
 end
 ```
 
-Only *free* slots are candidates. If something else already filled the callback
+Only _free_ slots are candidates. If something else already filled the callback
 parameter, the block falls through to the last parameter and the result is the type
 error that was asked for rather than a silently misplaced argument — which is also
-how supplying the callback *and* a trailing block reads as a duplicate-argument
+how supplying the callback _and_ a trailing block reads as a duplicate-argument
 error:
 
 ```saule

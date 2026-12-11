@@ -9,18 +9,18 @@ sidebar:
 
 Saule has 10 primitive types, inherited from Lua's type system but statically declared. Lua's single `number` type is split into two distinct types in Saule, and Lua's single `string` type is likewise split into text and bytes:
 
-| Type | Description |
-|---|---|
-| `integer` | Whole numbers, no decimal component. 64-bit signed; [overflow wraps](/saule/language/types/#integer-overflow) |
-| `float` | Decimal numbers, 64-bit precision |
-| `byte` | An `integer` restricted to `0..=255`. Widens to `integer` for free; narrowing needs a checked [`as byte`](/saule/language/types/#the-byte-type) |
-| `string` | Immutable text, always valid UTF-8. Measured and indexed in **codepoints** |
-| `bytes` | Immutable buffer of arbitrary bytes, no encoding promised. Measured and indexed in **bytes** — see [`bytes` vs `string`](/saule/language/types/#bytes-vs-string) |
-| `boolean` | `true` or `false` |
-| `nil` | Absence of value |
-| `fn(A, B) -> R` | First-class function values, typed by [signature](/saule/language/types/#function-types) |
-| `table<T>` | The only data structure, typed generically. Also written `T[]` — see [Array Suffixes](/saule/language/tables/#array-suffixes) |
-| `any` | A value of unknown type. Anything may be assigned **to** an `any`; getting a value back **out** requires a checked [`as` cast](/saule/language/types/#escaping-any-with-as) |
+| Type            | Description                                                                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `integer`       | Whole numbers, no decimal component. 64-bit signed; [overflow wraps](/saule/language/types/#integer-overflow)                                                               |
+| `float`         | Decimal numbers, 64-bit precision                                                                                                                     |
+| `byte`          | An `integer` restricted to `0..=255`. Widens to `integer` for free; narrowing needs a checked [`as byte`](/saule/language/types/#the-byte-type)                             |
+| `string`        | Immutable text, always valid UTF-8. Measured and indexed in **codepoints**                                                                            |
+| `bytes`         | Immutable buffer of arbitrary bytes, no encoding promised. Measured and indexed in **bytes** — see [`bytes` vs `string`](/saule/language/types/#bytes-vs-string)            |
+| `boolean`       | `true` or `false`                                                                                                                                     |
+| `nil`           | Absence of value                                                                                                                                      |
+| `fn(A, B) -> R` | First-class function values, typed by [signature](/saule/language/types/#function-types)                                                                                    |
+| `table<T>`      | The only data structure, typed generically. Also written `T[]` — see [Array Suffixes](/saule/language/tables/#array-suffixes)                                                |
+| `any`           | A value of unknown type. Anything may be assigned **to** an `any`; getting a value back **out** requires a checked [`as` cast](/saule/language/types/#escaping-any-with-as) |
 
 Parameters and fields must declare their type; on a local or a return type the annotation is optional and inferred from what was written. A variable cannot be `nil` unless its type is marked nullable with `?`.
 
@@ -48,7 +48,7 @@ Saule never auto-promotes — the checker catches this at compile time, so a hid
 ### Float Literals
 
 Because the two types never mix implicitly, a whole number that belongs in a
-`float` has to *say* it is one. There are three ways to write it:
+`float` has to _say_ it is one. There are three ways to write it:
 
 ```saule
 local ratio: float = 0.75
@@ -86,7 +86,7 @@ local half: float = .5e2          -- 50.0, leading dot and exponent together
 
 An exponent always makes a **float**, with or without a fractional part in the
 mantissa. `1e9` is `1000000000.0`, not the `integer` `1000000000` — the
-notation is for real numbers, and letting the *value* decide the type would
+notation is for real numbers, and letting the _value_ decide the type would
 mean `1e9` and `1.0e9` were different types. Lua 5.3 draws the line in the
 same place, as Saule already does for `/` and `^`.
 
@@ -129,16 +129,16 @@ local possessive: string = "it's fine"
 These escapes are recognised, and both quote escapes work in either style, so
 moving a literal between them never invalidates one:
 
-| Escape | Meaning |
-|---|---|
-| `\n` | Newline |
-| `\t` | Tab |
-| `\r` | Carriage return |
-| `\0` | NUL |
-| `\\` | Backslash |
-| `\"` | Double quote |
-| `\'` | Single quote |
-| `\xHH` | The codepoint with that two-digit hex value: `\x41` is `A` |
+| Escape    | Meaning                                                               |
+| --------- | --------------------------------------------------------------------- |
+| `\n`      | Newline                                                               |
+| `\t`      | Tab                                                                   |
+| `\r`      | Carriage return                                                       |
+| `\0`      | NUL                                                                   |
+| `\\`      | Backslash                                                             |
+| `\"`      | Double quote                                                          |
+| `\'`      | Single quote                                                          |
+| `\xHH`    | The codepoint with that two-digit hex value: `\x41` is `A`            |
 | `\u{...}` | The codepoint with that one-to-six-digit hex value: `\u{1F600}` is 😀 |
 
 Anything else after a backslash is a lex error. A literal newline inside a
@@ -217,14 +217,14 @@ local bad: integer = 2 ^ -1         -- ERROR: negative exponent on integers
 
 Six operators work on the bits of an `integer`, spelled as in Lua 5.3:
 
-| Operator | Meaning |
-|---|---|
-| `a & b` | and |
-| `a \| b` | or |
-| `a ~ b` | xor |
-| `~a` | complement (one's complement) |
-| `a << b` | left shift |
-| `a >> b` | right shift |
+| Operator | Meaning                       |
+| -------- | ----------------------------- |
+| `a & b`  | and                           |
+| `a \| b` | or                            |
+| `a ~ b`  | xor                           |
+| `~a`     | complement (one's complement) |
+| `a << b` | left shift                    |
+| `a >> b` | right shift                   |
 
 `~` carries xor because `^` is already exponentiation — the same trade Lua 5.3 made. It is unary complement in prefix position and binary xor in infix position, told apart by where it appears, exactly as `-` already is.
 
@@ -245,7 +245,7 @@ local bad: integer = f & 1               -- ERROR: `&` expects `integer`
 local ok: integer = (f as integer) & 1   -- 0
 ```
 
-**Shifts fill with zeros in both directions**, which is Lua's rule and means `>>` is a *logical* shift, not an arithmetic one — the sign bit is not replicated. A negative shift count shifts the other way, and shifting by 64 or more shifts every bit out:
+**Shifts fill with zeros in both directions**, which is Lua's rule and means `>>` is a _logical_ shift, not an arithmetic one — the sign bit is not replicated. A negative shift count shifts the other way, and shifting by 64 or more shifts every bit out:
 
 ```saule
 local logical: integer = -1 >> 63        -- 1, not -1
@@ -313,7 +313,7 @@ class TextField
 end
 ```
 
-The payoff is that anonymous functions assigned into such a slot are checked against it — arity, parameter types, and return type — instead of being accepted on the grounds that they are *some* function:
+The payoff is that anonymous functions assigned into such a slot are checked against it — arity, parameter types, and return type — instead of being accepted on the grounds that they are _some_ function:
 
 ```saule
 class TextField
@@ -376,7 +376,7 @@ local time: Seconds = distance      -- fine: both are `float`
 local plain: float = time
 ```
 
-That is the difference from a class. To make `Metres` and `Seconds` *refuse* each other, wrap the value in a class; an alias only names.
+That is the difference from a class. To make `Metres` and `Seconds` _refuse_ each other, wrap the value in a class; an alias only names.
 
 An alias can stand anywhere a type can: an annotation, a parameter, a field, a result, between `<` and `>`, after `as` and `is`, in a `catch`.
 
@@ -442,7 +442,7 @@ end
 Bus().on("tap", greet)
 ```
 
-An alias is written out *in the module that declares it*. `Bus.on` takes a `Handler`, a name only `events.sau` knows; `main.sau` is checked against what it stands for, and may have a `Handler` of its own that means something else.
+An alias is written out _in the module that declares it_. `Bus.on` takes a `Handler`, a name only `events.sau` knows; `main.sau` is checked against what it stands for, and may have a `Handler` of its own that means something else.
 
 The rules, briefly:
 
@@ -466,21 +466,21 @@ local precise: float = (health as float) - dmg      -- health promoted to 100.0
 
 The pairs `as` converts, and nothing else:
 
-| Cast | Result | Rule |
-| --- | --- | --- |
-| `float as integer` | `integer` | truncates toward zero, no rounding |
-| `integer as float` | `float` | always safe, no precision loss |
-| `integer` / `float` / `byte` / `boolean` `as string` | `string` | the text `tostring` gives |
-| `string as integer` / `as float` | `integer?` / `float?` | parses; `nil` when the text is not a number |
-| `integer` / `float` `as byte` | `byte?` | range-checks `0..=255`; `nil` outside it, never a wrap or a clamp. A `float` truncates first |
-| `byte as integer` / `as float` | `integer` / `float` | always safe — a `byte` already is an `integer` |
+| Cast                                                 | Result                | Rule                                                                                         |
+| ---------------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------- |
+| `float as integer`                                   | `integer`             | truncates toward zero, no rounding                                                           |
+| `integer as float`                                   | `float`               | always safe, no precision loss                                                               |
+| `integer` / `float` / `byte` / `boolean` `as string` | `string`              | the text `tostring` gives                                                                    |
+| `string as integer` / `as float`                     | `integer?` / `float?` | parses; `nil` when the text is not a number                                                  |
+| `integer` / `float` `as byte`                        | `byte?`               | range-checks `0..=255`; `nil` outside it, never a wrap or a clamp. A `float` truncates first |
+| `byte as integer` / `as float`                       | `integer` / `float`   | always safe — a `byte` already is an `integer`                                               |
 
 Two rules keep a cast from ever being decoration:
 
 - **A cast to the type the value already has is an error**, not a no-op.
   `n as integer` on an `integer` does nothing, so the compiler says so.
 - **A pair not in the table is an error too.** There is no `integer as
-  boolean`: which of `0` and `""` counts as false is a convention, not a
+boolean`: which of `0` and `""` counts as false is a convention, not a
   fact, so the language requires the one that is meant to be written out.
 
 A cast off a nullable value converts the payload and passes `nil` through,
@@ -490,7 +490,7 @@ so `maybeFloat as integer` is `integer?` — nil in, nil out.
 
 The same keyword does a second job, and which one it is depends on what is
 on the left. On a value whose type is known it converts, as above. On an
-`any` there is nothing to convert *from*, so it **tests** instead.
+`any` there is nothing to convert _from_, so it **tests** instead.
 
 `any` is the one type the checker cannot see through, so it is the one type
 that needs a way out. `x as T` there is a **checked** cast: it tests the
@@ -613,17 +613,17 @@ end
 
 What can stand after `is`:
 
-| Test | True when |
-| --- | --- |
-| `v is integer`, `float`, `string`, `boolean`, `bytes` | the value is exactly that; `1` is not a `float` and `"1"` is not an `integer` |
-| `v is table` | it is any table |
-| `v is table<T>`, `table<K, V>` | every entry fits — checked **elementwise**, so it is O(n); an empty table fits any |
-| `v is SomeClass` | it is an instance of that class or of a subclass |
-| `v is SomeInterface` | its class, or one above it, implements the interface |
-| `v is SomeEnum` | it is a variant of that enum |
-| `v is fn(A) -> R` | it can be called; the signature is the checker's to hold and is not recorded on the value |
-| `v is T?` | it is a `T`, or nil |
-| `v is any` | always |
+| Test                                                  | True when                                                                                 |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `v is integer`, `float`, `string`, `boolean`, `bytes` | the value is exactly that; `1` is not a `float` and `"1"` is not an `integer`             |
+| `v is table`                                          | it is any table                                                                           |
+| `v is table<T>`, `table<K, V>`                        | every entry fits — checked **elementwise**, so it is O(n); an empty table fits any        |
+| `v is SomeClass`                                      | it is an instance of that class or of a subclass                                          |
+| `v is SomeInterface`                                  | its class, or one above it, implements the interface                                      |
+| `v is SomeEnum`                                       | it is a variant of that enum                                                              |
+| `v is fn(A) -> R`                                     | it can be called; the signature is the checker's to hold and is not recorded on the value |
+| `v is T?`                                             | it is a `T`, or nil                                                                       |
+| `v is any`                                            | always                                                                                    |
 
 And what cannot:
 
@@ -633,7 +633,7 @@ And what cannot:
 
 `is` sits with the comparisons: looser than arithmetic, `..` and `??`, tighter than `==`, `and` and `or`. So `a + b is integer` tests the sum, and `v is string and #v > 0` is two conditions — the second already sees `v` as a string.
 
-For the *name* of a value's type as text — in a message, or to ask whether two values are the same kind of thing — there is [`typeof(v)`](/saule/stdlib/prelude-always-in-scope/).
+For the _name_ of a value's type as text — in a message, or to ask whether two values are the same kind of thing — there is [`typeof(v)`](/saule/stdlib/prelude-always-in-scope/).
 
 ### `bytes` vs `string`
 
@@ -709,7 +709,7 @@ and then has to fit.
 
 A literal needs no cast because its range is visible where it is written, so
 `local b: byte = 200` is fine and `local b: byte = 300` is a compile error at
-the literal. A *computed* integer always needs the cast: nothing at the type
+the literal. A _computed_ integer always needs the cast: nothing at the type
 level can know what it holds.
 
 **Arithmetic widens to `integer`.** `200 + 100` is 300, which is not a byte, so

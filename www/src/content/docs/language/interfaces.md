@@ -283,34 +283,34 @@ The loop also accepts raw step closures and plain `table` values directly — `I
 
 `Iterable` isn't the only built-in contract. A family of `Op*` interfaces lets a class define what the operators mean for its own instances — Saule's answer to Lua's `__add`, `__sub`, `__concat`, … metamethods, with one interface per operator so a class opts into exactly what it can support.
 
-| Interface | Operator | Method |
-|---|---|---|
-| `OpAdd<T, R>` | `a + b` | `fn add(other: T) -> R` |
-| `OpSub<T, R>` | `a - b` | `fn sub(other: T) -> R` |
-| `OpMul<T, R>` | `a * b` | `fn mul(other: T) -> R` |
-| `OpDiv<T, R>` | `a / b` | `fn div(other: T) -> R` |
-| `OpMod<T, R>` | `a % b` | `fn mod(other: T) -> R` |
-| `OpPow<T, R>` | `a ^ b` | `fn pow(other: T) -> R` |
-| `OpBAnd<T, R>` | `a & b` | `fn band(other: T) -> R` |
-| `OpBOr<T, R>` | `a \| b` | `fn bor(other: T) -> R` |
-| `OpBXor<T, R>` | `a ~ b` | `fn bxor(other: T) -> R` |
-| `OpShl<T, R>` | `a << b` | `fn shl(other: T) -> R` |
-| `OpShr<T, R>` | `a >> b` | `fn shr(other: T) -> R` |
-| `OpNeg<R>` | `-a` | `fn neg() -> R` |
-| `OpBNot<R>` | `~a` | `fn bnot() -> R` |
-| `OpLen` | `#a` | `fn len() -> integer` |
-| `OpConcat<T, R>` | `a .. b` | `fn concat(other: T) -> R` |
-| `OpEq<T>` | `a == b`, `a != b` | `fn equals(other: T) -> boolean` |
-| `OpCompare<T>` | `<`, `<=`, `>`, `>=` | `fn compare(other: T) -> integer` |
-| `OpToString` | `tostring(a)`, `print(a)` | `fn toString() -> string` |
+| Interface        | Operator                  | Method                            |
+| ---------------- | ------------------------- | --------------------------------- |
+| `OpAdd<T, R>`    | `a + b`                   | `fn add(other: T) -> R`           |
+| `OpSub<T, R>`    | `a - b`                   | `fn sub(other: T) -> R`           |
+| `OpMul<T, R>`    | `a * b`                   | `fn mul(other: T) -> R`           |
+| `OpDiv<T, R>`    | `a / b`                   | `fn div(other: T) -> R`           |
+| `OpMod<T, R>`    | `a % b`                   | `fn mod(other: T) -> R`           |
+| `OpPow<T, R>`    | `a ^ b`                   | `fn pow(other: T) -> R`           |
+| `OpBAnd<T, R>`   | `a & b`                   | `fn band(other: T) -> R`          |
+| `OpBOr<T, R>`    | `a \| b`                  | `fn bor(other: T) -> R`           |
+| `OpBXor<T, R>`   | `a ~ b`                   | `fn bxor(other: T) -> R`          |
+| `OpShl<T, R>`    | `a << b`                  | `fn shl(other: T) -> R`           |
+| `OpShr<T, R>`    | `a >> b`                  | `fn shr(other: T) -> R`           |
+| `OpNeg<R>`       | `-a`                      | `fn neg() -> R`                   |
+| `OpBNot<R>`      | `~a`                      | `fn bnot() -> R`                  |
+| `OpLen`          | `#a`                      | `fn len() -> integer`             |
+| `OpConcat<T, R>` | `a .. b`                  | `fn concat(other: T) -> R`        |
+| `OpEq<T>`        | `a == b`, `a != b`        | `fn equals(other: T) -> boolean`  |
+| `OpCompare<T>`   | `<`, `<=`, `>`, `>=`      | `fn compare(other: T) -> integer` |
+| `OpToString`     | `tostring(a)`, `print(a)` | `fn toString() -> string`         |
 
 Four more are **behaviour** contracts rather than operators — no symbol triggers them:
 
-| Interface | Fires on | Method |
-|---|---|---|
-| `OpIndex<K, V>` | `a[k]` | `fn index(key: K) -> V` |
-| `OpNewIndex<K, V>` | `a[k] = v` | `fn newIndex(key: K, value: V) -> nil` |
-| `Assignable<T>` | `local a: C = t` | `static fn of(value: T) -> C` |
+| Interface          | Fires on         | Method                                 |
+| ------------------ | ---------------- | -------------------------------------- |
+| `OpIndex<K, V>`    | `a[k]`           | `fn index(key: K) -> V`                |
+| `OpNewIndex<K, V>` | `a[k] = v`       | `fn newIndex(key: K, value: V) -> nil` |
+| `Assignable<T>`    | `local a: C = t` | `static fn of(value: T) -> C`          |
 
 They are always in scope — no import needed, like `Iterable`.
 
@@ -395,7 +395,6 @@ print(new >= old)    -- true
 
 **Overloads are inherited.** A subclass gets its parent's operators, and can override any of them by redefining the method.
 
-
 ### Wrapper Types
 
 Two more contracts cover what Lua does with `__index` and `__newindex`, plus
@@ -406,7 +405,7 @@ typechecker can still see through.
 
 Saule's `__index` / `__newindex`, with one deliberate difference from Lua's:
 they are **not** miss handlers over a stored key space. A class instance has
-no keys of its own, so the method *is* the lookup and runs on every access.
+no keys of its own, so the method _is_ the lookup and runs on every access.
 
 ```saule
 class Settings implements OpIndex<string, string>, OpNewIndex<string, string>
@@ -463,7 +462,7 @@ The method is **static** — there is no instance yet to call it on — and it
 is named `of`, which is the one name the compiler looks for: a class that
 declares `Assignable<T>` without it converts nothing.
 
-The annotation picks the target, so this is *target-typed*: there is never a
+The annotation picks the target, so this is _target-typed_: there is never a
 question of which class a bare value should become, only whether the one
 asked for accepts it.
 

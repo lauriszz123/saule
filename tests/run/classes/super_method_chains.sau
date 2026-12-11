@@ -1,0 +1,71 @@
+-- `self.super.method()` is resolved where it is written, not on the instance:
+-- each level of a chain reaches the level above its own class, so a
+-- three-level chain runs each implementation once, in order.
+class A
+	fn greet(name: string = "world") -> string
+		return "A:" .. name
+	end
+
+	fn pair() -> (integer, integer)
+		return 1, 2
+	end
+end
+
+class B extends A
+	fn greet(name: string = "b") -> string
+		return "B+" .. self.super.greet(name)
+	end
+
+	-- From a closure made inside the method, on the same instance.
+	fn later() -> string
+		local f = fn() -> string
+			return self.super.greet()
+		end
+		return f()
+	end
+
+	-- Every value the parent returns.
+	fn sum() -> integer
+		local a, b = self.super.pair()
+		return a + b
+	end
+end
+
+class C extends B
+	fn greet(name: string = "c") -> string
+		return "C+" .. self.super.greet(name)
+	end
+end
+
+assert(B().greet() == "B+A:b")
+assert(C().greet() == "C+B+A:c")
+assert(C().greet("z") == "C+B+A:z")
+-- The parent's own default, not the caller's.
+assert(B().later() == "A:world")
+assert(C().later() == "A:world")
+assert(B().sum() == 3)
+
+-- A parent method the child does not override is reached the same way.
+class Base
+	fn label() -> string
+		return "base"
+	end
+
+	fn shout() -> string
+		return self.label() .. "!"
+	end
+end
+
+class Leaf extends Base
+	fn label() -> string
+		return "leaf"
+	end
+
+	fn both() -> string
+		-- The parent's `shout` still dispatches `label` on the instance.
+		return self.super.shout() .. " " .. self.super.label()
+	end
+end
+
+assert(Leaf().both() == "leaf! base")
+println("ok")

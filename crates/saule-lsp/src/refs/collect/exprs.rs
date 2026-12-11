@@ -2,6 +2,7 @@
 //! (including the bindings a pattern introduces).
 
 use crate::refs::Symbol;
+use crate::refs::module_scope::static_field_owner;
 use crate::refs::util::{
     LocalBind, field_owner, inferred_type_of, locate_word_in, member_name_span, method_owner,
     static_method_owner, strip_nullable,
@@ -49,6 +50,22 @@ impl<'a> CollectCx<'a> {
                         .enclosing_class
                         .as_deref()
                         .and_then(|c| static_method_owner(c, name))
+                        .as_deref()
+                        == Some(tc.as_str()) =>
+                {
+                    self.push(e.span.clone(), false);
+                }
+                // Bare use of an enclosing class's static field, as the
+                // cursor resolver reads `count` inside the class.
+                Symbol::Field {
+                    class: tc,
+                    name: tn,
+                } if name == tn
+                    && self.lookup_local(name).is_none()
+                    && self
+                        .enclosing_class
+                        .as_deref()
+                        .and_then(|c| static_field_owner(c, name))
                         .as_deref()
                         == Some(tc.as_str()) =>
                 {

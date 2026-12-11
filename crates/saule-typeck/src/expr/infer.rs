@@ -364,6 +364,12 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
             {
                 return semantic_method_return(&sig, args, scope);
             }
+            if let Expr::Member { obj, name } = &callee.value
+                && obj.value.super_receiver().is_some()
+            {
+                let (_, sig) = receiver_method(obj, name, scope)?;
+                return semantic_method_return(&sig, args, scope);
+            }
             // `Class.method(args)` — receiver is the class itself.
             if let Expr::Member { obj, name } = &callee.value
                 && let Expr::Ident(class_name) = &obj.value
@@ -693,6 +699,12 @@ pub(crate) fn receiver_method(
     name: &str,
     scope: &Scope,
 ) -> Option<(String, saule_semantic::MethodSig)> {
+    if obj.value.super_receiver().is_some() {
+        if !scope.has_instance_self {
+            return None;
+        }
+        return saule_semantic::super_method_target(&current_class()?, name);
+    }
     if let Expr::Ident(iface) = &obj.value
         && scope.lookup(iface).is_none()
         && let Some(sig) = crate::extern_iface::extern_static(iface, name)

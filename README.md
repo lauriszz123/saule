@@ -45,7 +45,7 @@ saule --version
 
 The installer picks the right build for the machine, verifies it against the
 release's `SHA256SUMS`, and installs `saule` and `saule-lsp` into `~/.saule/bin`.
-Running it again upgrades in place.
+`saule upgrade`, or running it again, upgrades in place.
 
 That installs the **stable** channel. For the newest build of all, give the
 installer `SAULE_CHANNEL=latest`, on the `sh` after the pipe (before `curl`
@@ -125,6 +125,7 @@ matching, generics, error handling and the module system.
 | Command | What it does |
 |---|---|
 | `saule run <file\|project>` | Run a script or a project |
+| `saule repl [file\|project]` | Start an interactive REPL session |
 | `saule build` | Build a project into one executable |
 | `saule check` | Typecheck without executing |
 | `saule test` | Run every `fn test_*` in `tests/` and `*_test.sau` |
@@ -167,6 +168,25 @@ All three use `saule-lsp`, which the installer puts on the `PATH`, and give
 diagnostics, hover, go-to-definition, references, symbols, inlay hints,
 signature help, completion and formatting.
 
+## Built with Saule
+
+- **[Saule Linux](https://github.com/lauriszz123/saule-linux)**: a minimal
+  Linux distribution that boots straight into Saule, for netbooks and
+  tablets. Its desktop is Saule too:
+  [saule-wm](https://github.com/lauriszz123/saule-wm), the display server
+  and window manager (a Mac's desktop on a computer, an iPad's on a
+  tablet), and
+  [saule-linux-apps](https://github.com/lauriszz123/saule-linux-apps), the
+  apps it ships with: Files, Settings, Terminal, a web browser and more.
+- **[saule-uikit](https://github.com/lauriszz123/saule-uikit)**: a
+  declarative, SwiftUI-flavoured view toolkit, the one those apps are
+  written in.
+- **[saule-shine](https://github.com/lauriszz123/saule-shine)**: a
+  Love2D-style 2D engine as a native package: windows, graphics on the
+  CPU or the GPU, input and sound.
+- **[saule-accel](https://github.com/lauriszz123/saule-accel)**:
+  accelerated n-dimensional arrays, the native kernels behind numsol.
+
 ## Status
 
 Saule is young and still changing. **Do not build something that cannot easily
@@ -180,7 +200,8 @@ string functions), up to about a third slower on others (coroutines, some
 of the larger programs). There is no JIT.
 
 What is planned, and what is known to be missing, is in the
-[roadmap](./ROADMAP.md).
+[issues](https://github.com/lauriszz123/saule/issues), and the road to 1.0
+is [discussion #104](https://github.com/lauriszz123/saule/discussions/104).
 
 ## Contributing
 

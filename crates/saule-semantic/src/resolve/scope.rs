@@ -78,6 +78,13 @@ pub(crate) fn type_only_names(module: &Module) -> HashSet<String> {
     if names.is_empty() {
         return names;
     }
+    // A value the module was seeded with is a value too — an imported
+    // function, or one an earlier REPL turn declared. The registries hold
+    // the module's own and the seed's alike by the time names are resolved.
+    names.retain(|n| {
+        !crate::registry::with_functions(|f| f.contains_key(n))
+            && !crate::registry::with_variables(|v| v.contains_key(n))
+    });
     for s in &module.stmts {
         match &s.value {
             Stmt::Local { name, .. } => {

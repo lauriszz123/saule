@@ -393,7 +393,7 @@ impl Vm {
         // The bytecode case reads the register **in place** and clones only
         // the handle. It used to `Value::clone` the whole register first, and
         // `Value`'s clone sends every heap variant to an `#[inline(never)]`
-        // `clone_heap` — so a dynamic call paid an out-of-line function call
+        // `retain` — so a dynamic call paid an out-of-line function call
         // to bump one refcount, on the one path where the tag is already
         // known to be `VmFunction`. The native arm still clones, and has to:
         // `call_native` takes `&Value` and `&mut self`, so it cannot borrow
@@ -608,6 +608,10 @@ impl Vm {
         site: &Site<'_>,
     ) -> Result<(), RuntimeError> {
         self.sample_point();
+        // A chain of tail calls is a loop that never jumps back.
+        if self.interrupted() {
+            return Err(Vm::interruption(site.span()));
+        }
         let cl = Closure::from_handle(&handle).ok_or_else(|| RuntimeError::Internal {
             message: "internal: frame handle is not a bytecode closure".into(),
             span: site.span(),
@@ -704,11 +708,8 @@ impl Vm {
         n_ret: u8,
         site: &Site<'_>,
     ) -> Result<(), RuntimeError> {
-        if self.frames.len() >= self.shared.max_frames {
-            return Err(RuntimeError::StackOverflow {
-                limit: self.shared.max_frames as u32,
-                span: site.span(),
-            });
+        if self.frames.len() >= self.shared.max_frames || self.interrupted() {
+            return Err(self.stack_overflow(site));
         }
         let (proto, chunk) = {
             let cl = Closure::from_handle(&func).ok_or_else(|| RuntimeError::Internal {
@@ -759,10 +760,15 @@ impl Vm {
         Ok(())
     }
 
-    /// The error a call past `max_frames` raises.
+    /// The error a call [`push_frame_raw`](Self::push_frame_raw) refused
+    /// raises: one past `max_frames`, or any once the program has been
+    /// asked to stop.
     #[cold]
     #[inline(never)]
     pub(crate) fn stack_overflow(&self, site: &Site<'_>) -> RuntimeError {
+        if self.interrupted() {
+            return Vm::interruption(site.span());
+        }
         RuntimeError::StackOverflow {
             limit: self.shared.max_frames as u32,
             span: site.span(),
@@ -790,7 +796,10 @@ impl Vm {
         n_ret: u8,
     ) -> bool {
         self.sample_point();
-        if self.frames.len() >= self.shared.max_frames {
+        // A program asked to stop is refused its next call too: a recursion
+        // need not loop to run for ever. `stack_overflow` tells the two
+        // apart, out of line.
+        if self.frames.len() >= self.shared.max_frames || self.interrupted() {
             return true;
         }
         let pdata = &*proto;
@@ -922,7 +931,18 @@ impl Vm {
         };
         self.ensure_stack(dst + wanted);
         if wanted > 0 {
-            self.stack[dst] = v;
+            // A number or a string by its parts, as `store_owned` below
+            // does it and for its reason: `v` has just been put together
+            // by the native, a tag and a payload, and moved whole it is
+            // read back in one load that waits on both
+            // (`Value::clone_parts`). A string is what `String.sub`
+            // answers with, once per character of a scan.
+            match v {
+                Value::Int(n) => self.set_reg(dst, Value::Int(n)),
+                Value::Float(f) => self.set_reg(dst, Value::Float(f)),
+                Value::Str(s) => self.set_reg(dst, Value::Str(s)),
+                v => self.set_reg(dst, v),
+            }
             for i in 1..wanted {
                 self.stack[dst + i] = Value::Nil;
             }

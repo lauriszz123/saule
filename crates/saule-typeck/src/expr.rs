@@ -23,7 +23,7 @@ use saule_ast::{CallArg, Expr, LambdaBody, Param, Spanned, TableEntry, Type};
 
 use super::TypeCheckError;
 use super::matches::check_match;
-use super::state::{Scope, current_class, set_return_ty, with_classes};
+use super::state::{Scope, current_class, set_init_of, set_return_ty, with_classes};
 use super::stmt::{check_stmt, seed_params};
 use super::to_source_span;
 
@@ -35,6 +35,12 @@ use super::to_source_span;
 pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<TypeCheckError>) {
     match &expr.value {
         Expr::Member { obj, name } => {
+            if expr.value.super_receiver().is_some() {
+                errors.push(TypeCheckError::InvalidSuperReceiver {
+                    span: to_source_span(expr.span.clone()),
+                });
+                return;
+            }
             check_expr(obj, scope, errors);
             report_if_nullable_receiver(obj, name, scope, errors);
             report_if_private(obj, name, scope, errors);
@@ -49,12 +55,34 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
             // `obj.method(args)` is parsed as Call(Member { obj, name }, args)
             // — same nullable-receiver rule applies.
             if let Expr::Member { obj, name } = &callee.value {
-                check_expr(obj, scope, errors);
-                report_if_nullable_receiver(obj, name, scope, errors);
-                report_if_private(obj, name, scope, errors);
-                report_if_unknown_member(obj, name, scope, errors);
-                crate::receivers::check_member(obj, name, scope, errors);
-                report_if_enum_variant_arity(obj, name, args, errors, expr.span.clone());
+                if obj.value.super_receiver().is_some() {
+                    let span = to_source_span(callee.span.clone());
+                    if !scope.has_instance_self {
+                        errors.push(TypeCheckError::InvalidSuperReceiver { span });
+                    } else {
+                        match receiver_method(obj, name, scope) {
+                            None => errors.push(TypeCheckError::UnknownSuperMethod {
+                                member: name.clone(),
+                                span,
+                            }),
+                            Some((class, sig)) if sig.is_private => {
+                                errors.push(TypeCheckError::PrivateMemberAccess {
+                                    class,
+                                    member: name.clone(),
+                                    span,
+                                });
+                            }
+                            _ => {}
+                        }
+                    }
+                } else {
+                    check_expr(obj, scope, errors);
+                    report_if_nullable_receiver(obj, name, scope, errors);
+                    report_if_private(obj, name, scope, errors);
+                    report_if_unknown_member(obj, name, scope, errors);
+                    crate::receivers::check_member(obj, name, scope, errors);
+                    report_if_enum_variant_arity(obj, name, args, errors, expr.span.clone());
+                }
             } else {
                 check_expr(callee, scope, errors);
                 crate::receivers::check_call(callee, scope, errors);
@@ -191,27 +219,35 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
             // (§21.1 0.5). Inferring it here records the type; no diagnostic
             // is produced, so `check` and `check_with_types` still agree
             // byte for byte.
-            if let Expr::SafeMember { obj, .. } = &callee.value {
-                let _ = infer(obj, scope);
-            }
-            // User-defined class methods: `Class.method(args)` (static) or
-            // `instance.method(args)` (instance). The native-sig path above
-            // never matches these because they aren't registered as natives.
             //
-            // The receiver may be generic — `box.put(x)` on a `Box<integer>`
-            // — in which case its type arguments are already substituted
-            // into `sig`, so `put` is checked as taking an `integer`.
-            if let Expr::Member { obj, name } = &callee.value
-                && let Some((class_name, sig)) = receiver_method(obj, name, scope)
-            {
-                check_user_method_args(
-                    &format!("{class_name}.{name}"),
-                    &sig,
-                    args,
-                    scope,
-                    errors,
-                    expr.span.clone(),
-                );
+            // The arguments go through the same receiver lookup as a plain
+            // `obj.method(args)`: a safe call used to skip it, so
+            // `g?.twice("no")` passed `check` and trapped inside `twice`.
+            let receiver_call = match &callee.value {
+                Expr::Member { obj, name } | Expr::SafeMember { obj, name } => Some((obj, name)),
+                _ => None,
+            };
+            if let Some((obj, name)) = receiver_call {
+                if matches!(callee.value, Expr::SafeMember { .. }) {
+                    let _ = infer(obj, scope);
+                }
+                // User-defined class methods: `Class.method(args)` (static) or
+                // `instance.method(args)` (instance). The native-sig path above
+                // never matches these because they aren't registered as natives.
+                //
+                // The receiver may be generic — `box.put(x)` on a `Box<integer>`
+                // — in which case its type arguments are already substituted
+                // into `sig`, so `put` is checked as taking an `integer`.
+                if let Some((class_name, sig)) = receiver_method(obj, name, scope) {
+                    check_user_method_args(
+                        &format!("{class_name}.{name}"),
+                        &sig,
+                        args,
+                        scope,
+                        errors,
+                        expr.span.clone(),
+                    );
+                }
             }
         }
         // `t[k]?.name`: the `?.` is there for the `nil`.
@@ -398,6 +434,9 @@ fn check_lambda_body(
     // the enclosing function's would check these returns against a signature
     // they have nothing to do with.
     let prev_ret = set_return_ty(expected_ret.cloned());
+    // A lambda written in `init` can run after the object is built, so its
+    // body is not `init`'s: a `const` field is not assignable there.
+    let prev_init = set_init_of(None);
     match body {
         LambdaBody::Expr(e) => {
             check_expr(e, &lscope, errors);
@@ -412,6 +451,7 @@ fn check_lambda_body(
             }
         }
     }
+    set_init_of(prev_init);
     set_return_ty(prev_ret);
 }
 

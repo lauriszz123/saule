@@ -10,8 +10,19 @@ use std::ops::Range;
 use super::*;
 
 impl<'a> CollectCx<'a> {
+    /// Mirrors `ResolveCx::lookup_local`, module variables included.
     pub(crate) fn lookup_local(&self, name: &str) -> Option<&LocalBind> {
-        self.locals.iter().rev().find(|l| l.name == name)
+        self.locals
+            .iter()
+            .rev()
+            .find(|l| l.name == name)
+            .or_else(|| {
+                crate::refs::module_scope::module_binding(
+                    &self.module_locals,
+                    self.enclosing_class.as_deref(),
+                    name,
+                )
+            })
     }
 
     pub(crate) fn receiver_class(&self, obj: &Expr) -> Option<String> {

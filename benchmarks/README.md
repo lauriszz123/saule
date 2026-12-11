@@ -1,6 +1,6 @@
 # Benchmarks
 
-Thirty-two small programs, each written twice: `sau/NAME.sau` and
+Thirty-three small programs, each written twice: `sau/NAME.sau` and
 `lua/NAME.lua`, line for line the same algorithm producing the same output.
 Lua is the reference because Saule borrows its runtime model, so the two are
 directly comparable and any gap is a gap in the implementation rather than in
@@ -104,6 +104,7 @@ The shape everyday code actually takes, where no single mechanism dominates.
 | `wordfreq` | string slicing, map update, then a comparator sort |
 | `json` | a branchy recursive-descent scanner over 1MB of text |
 | `interp` | a stack machine dispatched by `match` on an enum |
+| `tween` | the tweening library from saule-uikit, unchanged: a method call, a `match` over 22 enum cases, a static call and float math per step |
 
 ### Control
 

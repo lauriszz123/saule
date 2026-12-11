@@ -161,12 +161,24 @@ impl<'a> CollectCx<'a> {
                 }
                 self.collect_type_name_refs_in(ty, ty_span);
             }
-            Decl::Import { path, quoted, .. } => {
+            Decl::Import {
+                names,
+                path,
+                quoted,
+                ..
+            } => {
                 if let Symbol::ImportPath(target) = self.symbol
                     && target == path
                     && let Some(span) = locate_import_path(self.source, &d.span, path, *quoted)
                 {
                     self.push(span, false);
+                }
+                for (span, symbol) in
+                    crate::refs::module_scope::import_list_names(self.source, &d.span, names)
+                {
+                    if &symbol == self.symbol {
+                        self.push(span, false);
+                    }
                 }
             }
         }

@@ -1220,6 +1220,7 @@ pub fn builtin_registries() -> (
         members: Default::default(),
         field_types: Default::default(),
         static_fields: Default::default(),
+        const_fields: Default::default(),
         methods: Default::default(),
         native_module: None,
     };

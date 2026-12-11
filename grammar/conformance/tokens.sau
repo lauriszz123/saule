@@ -14,6 +14,8 @@ export from shapes import *
 
 type Id = integer
 type Handler = fn(string, integer?) -> nil
+const LIMIT: integer = 8
+export const NAME = "rows"
 
 interface Named
   fn name() -> string
@@ -28,6 +30,8 @@ end
 
 export class Row<T> extends Base implements Named
   static local count: integer = 0
+  static const max: integer = 4
+  const id: integer = 0
   local tags: string[]
   local grid: integer[][]
   items: table<string, table<integer>>

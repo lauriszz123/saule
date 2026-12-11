@@ -1,7 +1,7 @@
 //! Saule's register-based bytecode compiler and virtual machine.
 //!
-//! The full design is `VM_DESIGN.md` at the repository root; the phased task
-//! list is `VM_TASKS.md`. This crate is how Saule programs run.
+//! The full design is `docs/internal/VM_DESIGN.md`. This crate is how Saule
+//! programs run.
 //!
 //! ```text
 //!   saule-parser ─► saule-semantic ─► saule-typeck ─► saule-vm (compile → execute)
@@ -31,7 +31,7 @@
 //!   compile/      AST → chunk, in four passes (§17)
 //!   vm/           the register machine that executes one (§5.3, §6)
 //!   program.rs    resolving an import graph into a runnable set of chunks
-//!   repl.rs       incremental REPL session over a persistent VM
+//!   repl/         incremental REPL session over a persistent VM
 //!   disasm.rs     reading a chunk back as text
 //!   profile.rs    opt-in bytecode profiling (§16), off in shipped binaries
 //!   sampling.rs   `--profile`: which Saule functions the time goes to

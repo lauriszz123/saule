@@ -2555,6 +2555,47 @@ end
     );
 }
 
+/// A safe call checks its arguments the way a plain one does. Before this,
+/// the `Call` arm only inferred the `SafeMember` receiver, so nothing
+/// compared `"no"` with the declared `integer` and the program reached the
+/// VM, which trapped inside the method.
+#[test]
+fn rejects_a_wrong_argument_to_a_safe_method_call() {
+    rejects(
+        "\
+class G
+  fn twice(n: integer) -> integer
+    return n * 2
+  end
+end
+
+fn go(g: G?)
+  local n: integer? = g?.twice(\"no\")
+end
+",
+        "string",
+    );
+}
+
+/// The control for the above: the declared type is accepted, so the new
+/// check rejects the wrong argument and not the safe call itself.
+#[test]
+fn accepts_the_declared_argument_type_in_a_safe_method_call() {
+    accepts(
+        "\
+class G
+  fn twice(n: integer) -> integer
+    return n * 2
+  end
+end
+
+fn go(g: G?)
+  local n: integer? = g?.twice(2)
+end
+",
+    );
+}
+
 /// A top-level `fn` is inferred the same way, and an unannotated one whose
 /// body returns a constructor call really does produce that class.
 #[test]

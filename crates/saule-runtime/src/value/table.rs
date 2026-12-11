@@ -134,6 +134,50 @@ impl<'a> Borrow<dyn AsTableKeyRef + 'a> for TableKey {
     }
 }
 
+/// A [`SauleStr`] as the map key it would be, to look it up with, without
+/// taking a share of it.
+///
+/// A string key goes into the map as `TableKey::Str`, so the direct way to
+/// ask for one is with a `&TableKey` — which a caller holding a `&SauleStr`
+/// does not have, and making one means a clone: a reference count up, and
+/// down again when the question is answered. The other way was the
+/// borrowed [`TableKeyRef`], which costs no count and goes through
+/// `dyn AsTableKeyRef`: a virtual call for the hash, and for every
+/// candidate an out-of-line comparison that makes two more and then a
+/// `memcmp` — even when the candidate *is* the string asked about.
+/// `counts[w]` in `benchmarks/sau/wordfreq.sau` is that lookup, and it
+/// took more than twice what Lua's takes.
+///
+/// This is the first way without its cost: the key is the string's own
+/// pointer, read out and never dropped. The map then hashes and compares
+/// it as it does a stored key — `TableKey`'s own `Hash`, which reads the
+/// cached hash, and `SauleStr`'s own `==`, which starts with the pointer —
+/// with nothing virtual and nothing out of line.
+struct Probe<'a> {
+    key: std::mem::ManuallyDrop<TableKey>,
+    /// The borrow the pointer in `key` is good for.
+    of: std::marker::PhantomData<&'a SauleStr>,
+}
+
+impl<'a> Probe<'a> {
+    #[inline(always)]
+    fn new(s: &'a SauleStr) -> Self {
+        Probe {
+            // SAFETY: a second handle to the allocation `s` refers to,
+            // which the borrow of `s` keeps alive for `'a`. It is never
+            // dropped (`ManuallyDrop`) and never cloned (it is only handed
+            // out by reference, below), so the count is what it was.
+            key: std::mem::ManuallyDrop::new(TableKey::Str(unsafe { std::ptr::read(s) })),
+            of: std::marker::PhantomData,
+        }
+    }
+
+    #[inline(always)]
+    fn key(&self) -> &TableKey {
+        &self.key
+    }
+}
+
 /// **The** iteration order of a table's map part, for both engines.
 ///
 /// `for k, v in t` yields the array part and then the map part *sorted*, so
@@ -374,13 +418,12 @@ impl TableObject {
             return self.array[(*i as usize) - 1].clone();
         }
         if let Value::Str(s) = key {
-            // Straight to the cached hash — `get_str` would take the `&str`
-            // path and hash the bytes again.
-            return self
-                .map
-                .get(&TableKeyRef::Str(s, s.hash32()) as &dyn AsTableKeyRef)
-                .cloned()
-                .unwrap_or(Value::Nil);
+            // By the string itself: its cached hash, and its pointer
+            // before its bytes. See `Probe`.
+            return match self.map.get(Probe::new(s).key()) {
+                Some(v) => v.clone(),
+                None => Value::Nil,
+            };
         }
         match TableKey::from_value(key) {
             Some(k) => self.map.get(&k).cloned().unwrap_or(Value::Nil),
@@ -550,5 +593,60 @@ mod lease_tests {
         let fresh = t.array.lease();
         assert!(RefCell::borrow(&fresh).array.is_empty());
         assert_eq!(t.array.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod string_key_tests {
+    use super::*;
+    use crate::value::SauleStr;
+
+    fn key(text: &str) -> Value {
+        Value::Str(SauleStr::new(text.to_string()))
+    }
+
+    #[test]
+    fn a_string_key_is_found_by_its_text_whichever_string_asks() {
+        // The lookup starts with the pointer and must not end there: the
+        // string asked with is rarely the one the key was stored as.
+        let mut t = TableObject::new();
+        let stored = key("alpha");
+        t.set(&stored, Value::Int(1)).unwrap();
+        t.set(&key("beta"), Value::Int(2)).unwrap();
+
+        assert!(matches!(t.get(&stored), Value::Int(1)), "the same string");
+        assert!(matches!(t.get(&key("alpha")), Value::Int(1)), "another");
+        assert!(matches!(t.get(&key("beta")), Value::Int(2)));
+        assert!(matches!(t.get(&key("gamma")), Value::Nil), "not a key");
+        assert!(matches!(t.get(&key("alph")), Value::Nil), "a prefix");
+        assert!(matches!(t.get(&key("")), Value::Nil), "the empty string");
+        // And the borrowed lookup, by text alone, agrees.
+        assert!(matches!(t.get_str("alpha"), Value::Int(1)));
+        assert!(matches!(t.get_str("gamma"), Value::Nil));
+    }
+
+    #[test]
+    fn looking_a_string_key_up_takes_no_share_of_it() {
+        // `Probe` reads the string's pointer out and never drops it. Were
+        // it dropped, each lookup would give back a share nobody took,
+        // and the string would be freed while the caller still held it.
+        let mut t = TableObject::new();
+        let Value::Str(stored) = key("alpha") else {
+            unreachable!()
+        };
+        t.set(&Value::Str(stored.clone()), Value::Int(1)).unwrap();
+        let asking = Value::Str(stored.clone());
+        let Value::Str(other) = key("alpha") else {
+            unreachable!()
+        };
+        let shares = |s: &SauleStr| s.share_count();
+        let (before, other_before) = (shares(&stored), shares(&other));
+        for _ in 0..100 {
+            assert!(matches!(t.get(&asking), Value::Int(1)));
+            assert!(matches!(t.get(&Value::Str(other.clone())), Value::Int(1)));
+            assert!(matches!(t.get(&key("missing")), Value::Nil));
+        }
+        assert_eq!(shares(&stored), before);
+        assert_eq!(shares(&other), other_before);
     }
 }

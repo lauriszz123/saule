@@ -484,9 +484,7 @@ pub enum TypeCheckError {
     },
 
     #[error("`throw` takes an `Error`, and this is `{ty}`")]
-    #[diagnostic(help(
-        "throw `Error(\"...\")`, or an instance of a class that extends `Error`"
-    ))]
+    #[diagnostic(help("throw `Error(\"...\")`, or an instance of a class that extends `Error`"))]
     ThrowNotAnError {
         ty: String,
         #[label("not an `Error`")]
@@ -568,6 +566,27 @@ pub enum TypeCheckError {
         span: miette::SourceSpan,
     },
 
+    #[error("`self.super` must be used to call a parent method from an instance method")]
+    #[diagnostic(help(
+        "inside a method that is not `static`, write `self.super.name(...)` to run the parent's \
+         `name`; a field is read as `self.field`"
+    ))]
+    InvalidSuperReceiver {
+        #[label("invalid parent method receiver")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("no parent instance method `{member}`")]
+    #[diagnostic(help(
+        "`self.super` reaches only the instance methods a parent class declares; a method this \
+         class adds is called as `self.{member}(...)`, and a static one through its class"
+    ))]
+    UnknownSuperMethod {
+        member: String,
+        #[label("no ancestor declares this instance method")]
+        span: miette::SourceSpan,
+    },
+
     #[error("no member `{member}` on `{receiver}`")]
     #[diagnostic(help(
         "check the spelling, or add `{member}` as a field / method to `{receiver}`"
@@ -587,6 +606,43 @@ pub enum TypeCheckError {
         receiver: String,
         member: String,
         #[label("not a class or instance")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("cannot assign to constant field `{class}.{field}`")]
+    #[diagnostic(help(
+        "a `const` field is set by its default or by `self.{field} = ...` in `{class}`'s own `init`, and never after; if it needs to change, declare it without `const`"
+    ))]
+    AssignToConstField {
+        class: String,
+        field: String,
+        /// Why this write is not the one allowed: outside `init`, inside a
+        /// function written in `init`, on another object, or in a subclass.
+        reason: String,
+        #[label("{reason}")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("`{class}.{field}` redeclares the constant field `{parent}.{field}` without `const`")]
+    #[diagnostic(help(
+        "a redeclared field is the same field, so it stays constant: write `const {field}: ...`, or give `{class}`'s field another name"
+    ))]
+    ConstFieldRedeclared {
+        class: String,
+        parent: String,
+        field: String,
+        #[label("`{parent}` declares `{field}` as `const`")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("cannot assign to static constant `{class}.{field}`")]
+    #[diagnostic(help(
+        "a `static const` keeps the value it was declared with; if `{field}` needs to change, declare it without `const`"
+    ))]
+    AssignToStaticConst {
+        class: String,
+        field: String,
+        #[label("`{class}.{field}` is a constant")]
         span: miette::SourceSpan,
     },
 

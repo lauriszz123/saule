@@ -1,0 +1,14 @@
+-- A static method has no instance, so it has no parent's method to call.
+class Parent
+	fn hi() -> string
+		return "hi"
+	end
+end
+
+class Child extends Parent
+	static fn make() -> string
+		return self.super.hi()
+	end
+end
+
+println(Child.make())

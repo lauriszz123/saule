@@ -21,10 +21,12 @@ use rustyline::hint::Hinter;
 use rustyline::history::DefaultHistory;
 use rustyline::validate::Validator;
 use rustyline::{Context, Editor, Helper};
-use saule_vm::repl::{ReplError, ReplSession, format_value, is_incomplete};
+use saule_vm::repl::{EnvKind, ReplError, ReplSession, format_value, is_incomplete};
 
 use crate::cli::ReplArgs;
 use crate::run::print_stack_trace;
+
+mod ctrl_c;
 
 /// Saule keywords (from `saule-lexer`) plus primitive type names, offered by
 /// Tab completion alongside live session bindings and prelude globals.
@@ -37,6 +39,7 @@ const KEYWORDS: &[&str] = &[
     "case",
     "catch",
     "class",
+    "const",
     "continue",
     "do",
     "else",
@@ -98,16 +101,10 @@ pub(crate) fn cmd_repl(args: ReplArgs) {
             process::exit(1);
         }
     };
+    ctrl_c::install(session.interrupt_flag());
 
     if let Some(file) = preload {
-        match session.load_file(&file) {
-            Ok(outcome) => {
-                if let Some(val) = outcome.value {
-                    println!("{}", format_value(&val));
-                }
-            }
-            Err(err) => print_repl_error(err),
-        }
+        load(&mut session, &file);
     }
 
     if io::stdin().is_terminal() {
@@ -206,6 +203,7 @@ fn run_interactive(session: &mut ReplSession) {
                     }
                     if trimmed.starts_with(':') {
                         let _ = editor.add_history_entry(&line);
+                        save_history(&mut editor, &history_path);
                         match handle_meta_command(trimmed, session) {
                             MetaAction::Continue => {
                                 *completions.borrow_mut() = session.completion_names();
@@ -227,6 +225,10 @@ fn run_interactive(session: &mut ReplSession) {
 
                 let input = std::mem::take(&mut buffer);
                 let _ = editor.add_history_entry(&input);
+                // Before running it: a program stuck where Ctrl-C cannot stop
+                // it is ended with a second Ctrl-C, which ends the REPL
+                // (`ctrl_c`), and the session's history would go with it.
+                save_history(&mut editor, &history_path);
                 eval_and_print(session, &input);
                 *completions.borrow_mut() = session.completion_names();
             }
@@ -299,8 +301,27 @@ fn run_piped(session: &mut ReplSession) {
     }
 }
 
+/// Run a file into the session. Only what the program prints is shown: a
+/// file is a program, so the value of its last line is not echoed the way
+/// a line typed at the prompt is — `saule run` would not show it either.
+fn load(session: &mut ReplSession, path: &Path) {
+    let ran = {
+        let _running = ctrl_c::running();
+        session.load_file(path)
+    };
+    if let Err(err) = ran {
+        print_repl_error(err);
+    }
+}
+
 fn eval_and_print(session: &mut ReplSession, source: &str) {
-    match session.eval(source) {
+    // Not around the printing: a value too big to print quickly is stopped
+    // the old way, with the REPL.
+    let ran = {
+        let _running = ctrl_c::running();
+        session.eval(source)
+    };
+    match ran {
         Ok(outcome) => {
             if let Some(val) = outcome.value {
                 println!("{}", format_value(&val));
@@ -360,7 +381,13 @@ fn handle_meta_command(line: &str, session: &mut ReplSession) -> MetaAction {
                 println!("(no bindings in session)");
             } else {
                 for entry in entries {
-                    println!("{} {}: {}", entry.kind.label(), entry.name, entry.detail);
+                    match entry.kind {
+                        // The detail is the declaration again: `class Point`.
+                        EnvKind::Class | EnvKind::Enum | EnvKind::Interface => {
+                            println!("{} {}", entry.kind.label(), entry.name)
+                        }
+                        _ => println!("{} {}: {}", entry.kind.label(), entry.name, entry.detail),
+                    }
                 }
             }
             MetaAction::Continue
@@ -372,14 +399,7 @@ fn handle_meta_command(line: &str, session: &mut ReplSession) -> MetaAction {
             }
             let raw = strip_matching_quotes(rest);
             let path = resolve_load_path(raw, session.working_dir());
-            match session.load_file(&path) {
-                Ok(outcome) => {
-                    if let Some(val) = outcome.value {
-                        println!("{}", format_value(&val));
-                    }
-                }
-                Err(err) => print_repl_error(err),
-            }
+            load(session, &path);
             MetaAction::Continue
         }
         other => {
@@ -399,7 +419,13 @@ Commands:
   :load <file>, :l  Execute a .sau file into the current session
   :reset            Clear all session bindings and start fresh
   :clear            Clear the terminal screen
-  :quit, :q         Exit the REPL"
+  :quit, :q         Exit the REPL
+
+Keys:
+  Ctrl-C            Stop the line that is running; the session keeps
+                    what earlier lines defined. At the prompt, drop the
+                    line being typed
+  Ctrl-D            Exit the REPL"
     );
 }
 

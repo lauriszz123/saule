@@ -193,10 +193,14 @@ impl<'a> Printer<'a> {
                 name,
                 ty,
                 value,
+                is_const,
                 ..
             } => {
                 if *exported {
                     self.write("export ");
+                }
+                if *is_const {
+                    self.write("const ");
                 }
                 self.write(name);
                 if let Some(t) = ty {
@@ -309,6 +313,7 @@ impl<'a> Printer<'a> {
             ClassMember::Field {
                 is_static,
                 is_private,
+                is_const,
                 name,
                 ty,
                 default,
@@ -318,6 +323,9 @@ impl<'a> Printer<'a> {
                 }
                 if *is_private {
                     self.write("local ");
+                }
+                if *is_const {
+                    self.write("const ");
                 }
                 self.write(name);
                 self.write(": ");

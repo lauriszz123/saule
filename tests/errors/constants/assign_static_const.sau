@@ -1,0 +1,8 @@
+-- A `static const` keeps the value it is declared with.
+-- A compile error: cannot assign to static constant `Config.maxPlayers`.
+
+class Config
+	static const maxPlayers: integer = 8
+end
+
+Config.maxPlayers = 0

@@ -1,0 +1,17 @@
+-- A subclass's `init` runs after its parent's has set the field, so it
+-- cannot set it again.
+-- A compile error: cannot assign to constant field `Shape.sides`, assigned in
+-- `Square`'s `init`.
+
+class Shape
+	const sides: integer = 0
+end
+
+class Square extends Shape
+	fn init()
+		self.super()
+		self.sides = 4
+	end
+end
+
+Square()

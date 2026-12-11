@@ -1,0 +1,11 @@
+-- A closure cannot assign a constant it captured.
+-- A compile error: cannot assign to constant `count`.
+
+fn make() -> fn() -> nil
+	const count = 0
+	return fn()
+		count = count + 1
+	end
+end
+
+make()()

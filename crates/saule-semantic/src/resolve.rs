@@ -8,6 +8,9 @@
 //!   an imported name, and isn't in the prelude.
 //! * [`SemanticError::AssignToUndeclared`] — an assignment whose LHS
 //!   ident isn't in scope (the runtime previously caught these).
+//! * [`SemanticError::AssignToConstant`] /
+//!   [`SemanticError::ConstantRedeclared`] — a write to a `const`, or a
+//!   second top-level declaration of one's name. See [`consts`].
 //! * [`SemanticError::SelfOutsideClass`] — `self` referenced outside any
 //!   method body.
 //! * [`SemanticError::SuperOutsideClass`] — `super.x` or `super(...)` used
@@ -73,8 +76,12 @@
 //!   still walk the AST for the other diagnostics, but ident lookups
 //!   that would otherwise fail are silently accepted.
 
+mod consts;
 mod decls;
 mod exprs;
+mod lookup;
+
+pub use consts::module_constants;
 
 mod scope;
 
@@ -85,9 +92,8 @@ use std::rc::Rc;
 
 use saule_ast::{Expr, Module, NodeId, Spanned, Stmt};
 
-use crate::binding::{Binding, Bindings, FunctionInfo, UpvalRef};
+use crate::binding::{Bindings, FunctionInfo, UpvalRef};
 use crate::error::SemanticError;
-use crate::prelude;
 use crate::to_source_span;
 
 /// One function's worth of scope: the block frames inside it, its slot
@@ -100,8 +106,9 @@ use crate::to_source_span;
 /// is both cheaper and simpler than threading it through a capture chain.
 #[derive(Default)]
 struct FuncState {
-    /// Block scopes, innermost last. Each is `name -> slot`.
-    blocks: Vec<Vec<(Rc<str>, u16)>>,
+    /// Block scopes, innermost last. Each is `name -> slot`, and whether the
+    /// binding is a `const`.
+    blocks: Vec<Vec<(Rc<str>, u16, bool)>>,
     /// Next free slot in this frame.
     next_slot: u16,
     /// High-water mark — the frame size.
@@ -114,6 +121,8 @@ struct FuncState {
     /// Statics of the enclosing class, visible by bare name inside its
     /// methods. Held apart from `blocks` because they are not slots.
     statics: HashSet<Rc<str>>,
+    /// The `static const` ones among [`Self::statics`].
+    static_consts: HashSet<Rc<str>>,
     class: Option<Rc<str>>,
     /// Set when this function, or anything nested in it, mentions `self`.
     captures_self: bool,
@@ -127,6 +136,8 @@ struct Resolver {
     /// Module-level names in declaration order — index is the module slot.
     module_slots: Vec<Rc<str>>,
     module_index: HashMap<Rc<str>, u16>,
+    /// The module slots that hold constants. See [`consts`].
+    module_consts: HashSet<Rc<str>>,
     /// Class context for `self` / `super` validity. `None` at module scope.
     in_class: Option<String>,
     /// Are we currently inside the `init` constructor body of a class?
@@ -153,9 +164,11 @@ struct Resolver {
 pub(crate) fn check(
     module: &Module,
     wildcard_names: Option<&HashSet<String>>,
+    seed_constants: &HashSet<String>,
     errors: &mut Vec<SemanticError>,
     collect: bool,
 ) -> Option<Bindings> {
+    consts::check_redeclared(module, errors);
     let mut module_slots = collect_module_scope(module);
     if let Some(names) = wildcard_names {
         // Deterministic order: a `HashSet` iterates arbitrarily, and module
@@ -181,6 +194,7 @@ pub(crate) fn check(
         }],
         module_slots,
         module_index,
+        module_consts: consts::constant_module_slots(module, seed_constants),
         in_class: None,
         in_init: false,
         in_method: false,
@@ -251,6 +265,12 @@ impl Resolver {
     }
 
     fn declare(&mut self, name: &str) {
+        self.declare_binding(name, false);
+    }
+
+    /// Declare `name`, as a constant when `is_const`. A top-level constant
+    /// was flagged before the walk began; see [`consts`].
+    fn declare_binding(&mut self, name: &str, is_const: bool) {
         let name: Rc<str> = Rc::from(name);
         let level = self.funcs.len() - 1;
         // A *top-level* declaration is a module slot: visible file-wide,
@@ -271,7 +291,10 @@ impl Resolver {
         let slot = f.next_slot;
         f.next_slot += 1;
         f.n_slots = f.n_slots.max(f.next_slot);
-        f.blocks.last_mut().expect("block scope").push((name, slot));
+        f.blocks
+            .last_mut()
+            .expect("block scope")
+            .push((name, slot, is_const));
     }
 
     fn declare_param(&mut self, name: &str) {
@@ -280,120 +303,12 @@ impl Resolver {
         f.n_params += 1;
     }
 
-    fn declare_static(&mut self, name: &str) {
+    fn declare_static(&mut self, name: &str, is_const: bool) {
         let name: Rc<str> = Rc::from(name);
+        if is_const {
+            self.func().static_consts.insert(Rc::clone(&name));
+        }
         self.func().statics.insert(name);
-    }
-
-    /// Find `name` among the block scopes of function level `level`.
-    fn local_in(&self, level: usize, name: &str) -> Option<u16> {
-        self.funcs[level]
-            .blocks
-            .iter()
-            .rev()
-            .find_map(|b| b.iter().rev().find(|(n, _)| n.as_ref() == name))
-            .map(|(_, s)| *s)
-    }
-
-    /// Make `name` reachable from function `level` as an upvalue, adding a
-    /// link to every function between it and the one that owns the variable.
-    ///
-    /// This is the exact free-variable analysis: a name becomes an upvalue
-    /// only because the body actually mentioned it, and the chain records
-    /// precisely which frame it came from.
-    fn capture(&mut self, level: usize, name: &str) -> Option<u16> {
-        if level == 0 {
-            return None;
-        }
-        // Note the chain *does* reach level 0's block scopes. A top-level
-        // `local` is a module slot and is found by name later, but one
-        // declared inside a block at top level is an ordinary local of the
-        // module body, and a closure written next to it captures it like any
-        // other.
-        let parent = level - 1;
-        let source = match self.local_in(parent, name) {
-            Some(slot) => UpvalRef::ParentLocal { slot },
-            None => UpvalRef::ParentUpvalue {
-                index: self.capture(parent, name)?,
-            },
-        };
-        Some(self.add_upvalue(level, name, source))
-    }
-
-    fn add_upvalue(&mut self, level: usize, name: &str, source: UpvalRef) -> u16 {
-        let key: Rc<str> = Rc::from(name);
-        if let Some(i) = self.funcs[level].upval_index.get(&key) {
-            return *i;
-        }
-        let f = &mut self.funcs[level];
-        let index = f.upvals.len() as u16;
-        f.upvals.push(source);
-        f.upval_names.push(Rc::clone(&key));
-        f.upval_index.insert(key, index);
-        index
-    }
-
-    /// Resolve `name`, adding capture links as a side effect.
-    fn resolve_binding(&mut self, name: &str) -> Option<Binding> {
-        let level = self.funcs.len() - 1;
-
-        if let Some(slot) = self.local_in(level, name) {
-            return Some(Binding::Local { slot });
-        }
-        if let Some(index) = self.capture(level, name) {
-            return Some(Binding::Upvalue { index });
-        }
-        // A static of the enclosing class, visible by bare name. Checked
-        // after locals so a parameter of the same name still shadows it.
-        for f in self.funcs[1..].iter().rev() {
-            if f.statics.contains(name) {
-                return Some(Binding::ClassStatic {
-                    class: f.class.clone().unwrap_or_else(|| Rc::from("")),
-                    name: Rc::from(name),
-                });
-            }
-        }
-        if let Some(slot) = self.module_index.get(name) {
-            return Some(Binding::Module { slot: *slot });
-        }
-        if prelude::contains(name) {
-            return Some(Binding::Prelude {
-                name: Rc::from(name),
-            });
-        }
-        None
-    }
-
-    /// Resolve `name` and record the answer against `id`.
-    ///
-    /// Returns whether it resolved, which is what the `UndefinedName` and
-    /// `AssignToUndeclared` diagnostics are asking. The wildcard fallback is
-    /// applied here so both the diagnostic and the table agree about it.
-    fn resolve_at(&mut self, id: NodeId, name: &str) -> bool {
-        match self.resolve_binding(name) {
-            Some(b) => {
-                self.record(id, b);
-                true
-            }
-            None if self.has_opaque_wildcard_import => {
-                self.record(id, Binding::WildcardImport);
-                true
-            }
-            None => false,
-        }
-    }
-
-    fn record(&mut self, id: NodeId, b: Binding) {
-        if id.is_none() {
-            return;
-        }
-        if let Some(t) = self.bindings.as_mut() {
-            t.names.insert(id, b);
-        }
-    }
-
-    fn resolved(&mut self, name: &str) -> bool {
-        self.resolve_at(NodeId::NONE, name)
     }
 
     /// Record which class's methods we are inside, so a bare-name static
@@ -419,7 +334,12 @@ impl Resolver {
     fn stmt(&mut self, stmt: &Spanned<Stmt>) {
         match &stmt.value {
             Stmt::Error => {}
-            Stmt::Local { name, value, .. } => {
+            Stmt::Local {
+                name,
+                value,
+                is_const,
+                ..
+            } => {
                 // A lambda initializer sees the name being bound, so a local
                 // function can call itself: `local fact = fn(n) … fact(n-1) …`.
                 // Declaring first is scoped to that one shape deliberately —
@@ -429,13 +349,13 @@ impl Resolver {
                 let recursive =
                     matches!(value.as_ref().map(|v| &v.value), Some(Expr::Lambda { .. }));
                 if recursive {
-                    self.declare(name);
+                    self.declare_binding(name, *is_const);
                 }
                 if let Some(v) = value {
                     self.expr(v);
                 }
                 if !recursive {
-                    self.declare(name);
+                    self.declare_binding(name, *is_const);
                 }
             }
             Stmt::LocalMulti { names, values } => {
@@ -458,12 +378,12 @@ impl Resolver {
                         name: name.clone(),
                         span: to_source_span(target.span.clone()),
                     });
+                } else if let Expr::Ident(name) = &target.value {
+                    self.check_write(name, target.span.clone());
                 } else {
                     // Targets other than plain idents go through `expr`
                     // for member/index resolution.
-                    if !matches!(target.value, Expr::Ident(_)) {
-                        self.expr(target);
-                    }
+                    self.expr(target);
                 }
                 self.expr(value);
             }
@@ -478,6 +398,8 @@ impl Resolver {
                                 name: name.clone(),
                                 span: to_source_span(t.span.clone()),
                             });
+                        } else {
+                            self.check_write(name, t.span.clone());
                         }
                     } else {
                         self.expr(t);

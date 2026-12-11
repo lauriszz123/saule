@@ -1,0 +1,14 @@
+-- A parent's `local fn` is private to the parent, `self.super` included.
+class Parent
+	local fn secret() -> string
+		return "s"
+	end
+end
+
+class Child extends Parent
+	fn peek() -> string
+		return self.super.secret()
+	end
+end
+
+println(Child().peek())

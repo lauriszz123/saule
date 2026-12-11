@@ -640,6 +640,7 @@ impl Parser {
                 Token::Fn
                     | Token::Static
                     | Token::Local
+                    | Token::Const
                     | Token::Identifier(_)
                     | Token::End
                     | Token::Class
@@ -692,6 +693,7 @@ fn starts_statement(t: &Token) -> bool {
     matches!(
         t,
         Token::Local
+            | Token::Const
             | Token::If
             | Token::While
             | Token::Repeat

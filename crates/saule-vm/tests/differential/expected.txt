@@ -618,3 +618,17 @@ e4fd3f68d03bc39a	V integer:21
 9a85d695cad543c5	V string:caught Error: bang
 b04e1499dcba0fd6	V integer:-7
 4306e2d04e525071	V string:caughtok
+4b3666949db9feb6	V string:5/e/ell//llo/104/-1/3/té
+7ddf378ff6e86d35	V string:5/1/25
+f953ce9bb07f3c4e	V string:9/3
+93b09999a2e98ec9	V string:1/0
+1c2bb957c051a6f5	V integer:3
+3363170388cf787d	V string:11/1
+98cc7ddd0f62d066	V string:00111001
+42d4e6a93d77fa69	V integer:3
+bb261bfa6f905fcd	V string:10
+a1179c91ce131d94	V string:000=00000 001=10001 010=00001 011=11101 100=01001 101=11111 110=11011 111=11111 
+e3609957dd72ee37	V string:3/6/outinout
+acfc213167f5d92b	V string:42/82/2.5/false/texttext/3/7
+8c64fbecc0809fd8	E force-unwrapped a `nil` value
+1df80626b56c6f63	V string:1698/1:6162 6:6364 11:6566 /-1/-1/65662d/0

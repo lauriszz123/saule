@@ -4,6 +4,127 @@ Newest first. Releases not listed here had no notes written for them; see
 [GitHub Releases](https://github.com/lauriszz123/saule/releases) and the commit
 history.
 
+## 26.37
+
+### Changed
+
+Nothing in the language changes; these are the same programs in less time.
+
+- **`Table.insert(t, v)` as a statement is the push itself**, where the
+  compiler knows `t` is a table. It was a call that built a list of one
+  `nil` to return and throw away. Filling an array this way takes about
+  two fifths less time, and it is most of what building a long string out
+  of pieces spends.
+- **`a or b` as a condition** of an `if`, a `while` or a `match` guard is
+  two tests and no value, as `a and b` already was. The left side leaves
+  for the body when it holds, and a comparison on either side is compiled
+  as the branch it is: `done or String.sub(s, i, i) == " "` tests `done`
+  where it is and the character against the constant in one instruction.
+  It was seven. The right side is still not evaluated when the left holds.
+- **A local tested by `if` or `while`** is read where it is and not copied
+  first.
+- **`String.sub`, `String.len` and `String.byte`** are called by a shorter
+  path, and a string remembers whether it is ASCII, which is what lets a
+  slice be taken by bytes. A loop over `String.sub(s, i, i)` takes about a
+  tenth less time.
+- **A read of a table by a string key** compares hashes and pointers
+  without a call through a trait object, and **a string read out of an
+  array** (`words[i]!`) is copied in place.
+- **A copy of a string, a table or an object** between registers no longer
+  waits on the copy being written to memory and read back.
+- **A comparison kept in a local and tested at once**, in a loop of
+  arithmetic, is tested on the two integers it compared.
+- **`Bytes.byte`, `Bytes.len`, `Bytes.indexOf` and `Bytes.sub`** are called
+  by the shorter path too, and no `Bytes` function takes a share of the
+  buffer to read it. `Bytes.indexOf` looks for the needle's first byte and
+  compares the rest only there: a scan for a two-byte marker takes about
+  a third less time.
+- **`x!` on a local** tests it where it is.
+
+On the benchmark suite: `array` and `tablelib` about 0.6 of the time they
+took, `wordfreq` 0.7 (now level with Lua 5.4), `json`, `match` and `sort`
+about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
+
+### Fixed
+
+- **A safe method call checks its arguments.** `g?.twice("no")` against
+  `fn twice(n: integer)` passed `saule check` and then stopped inside
+  `twice` with an internal error. Its arguments are now checked the way a
+  plain `g.twice(...)` call's are: their types, their number, and the names
+  of named arguments ([#72](https://github.com/lauriszz123/saule/issues/72),
+  thanks @juanjopolo25).
+- **An enum's own methods have the types they declare.** `local w: string
+  = k.word()`, with `word` declared in `k`'s enum, was refused as "cannot
+  determine the type of this expression", and every other use of such a
+  call went unchecked. The checker now knows an enum's methods as it knows
+  a class's ([#110](https://github.com/lauriszz123/saule/issues/110)).
+
+## 26.36
+
+### Added
+
+- **`const`: names and fields that are never assigned again.** `const MAX:
+  integer = 8` takes its value where it is declared, and every later write
+  is a compile error, from a function declared above it, a closure that
+  captured it, or a `+=`. `export const` stays constant in every module
+  that imports it. A `const` field is set by its default or in its class's
+  own `init`; a `static const` only where it is declared. Only the binding
+  is fixed: a table behind a constant can still change. The editor marks
+  each write, hovers say `const`, and completion offers the keyword
+  ([#48](https://github.com/lauriszz123/saule/issues/48)).
+- **`saule upgrade` installs the newest release over the running saule.**
+  It runs the same installer as installing by hand, on the channel the
+  install was made from, and says so when there is nothing newer.
+  `--check` reports without installing (exit 1 when behind), `--channel`
+  moves to the other channel, and `--version 26.35` installs that release,
+  older ones included. A `saule` the installer did not put in
+  `~/.saule/bin`, such as a `cargo build`, is explained and replaced only
+  when the answer to "Overwrite it?" is yes, or with `--yes`.
+- **`SAULE_RESOLVE_ONLY=1`** makes `install.sh` and `install.ps1` print the
+  version they would install and stop, without downloading anything.
+- **`saule repl`, an interactive session.** Each line is checked and run
+  against one program that stays alive, so variables, functions, classes,
+  enums, interfaces, imports and coroutines carry over from line to line. A
+  line that fails keeps none of its own declarations and leaves the earlier
+  ones as they were. `saule repl <file>` loads a file first, `saule repl
+  <dir>` picks up its `saule.config`, and `:type`, `:env`, `:load` and
+  `:reset` inspect and change the session. At a terminal it has line
+  editing, Tab completion and history.
+- **Ctrl-C stops the line that is running** and keeps the session, wherever
+  the program is: a loop, a recursion, a callback, a coroutine. No `catch`
+  can take it. Pressed again while the program waits on the operating
+  system, in `Os.sleep` or a read, it ends the REPL.
+- **`self.super.name(...)` calls the parent's `name`** from an overriding
+  method, so an override can extend the method it replaces. It runs the
+  nearest ancestor's implementation on the same instance, through any
+  number of levels and across modules. `saule check` accepted the call
+  before, and the compiler then refused it.
+
+### Fixed
+
+- **The editor follows a top-level variable into the functions that read
+  it.** Go to definition, find references, highlights and hover lost a
+  module's `local`s and `const`s inside every function body, and completion
+  left out the ones declared further down the file. A bare `count` in a
+  method of the class that declares `static count` now navigates to that
+  field, and the names on a `from … import` line go to their declarations
+  and appear in their references.
+- **Completion offers what an import brings in:** an imported function or
+  variable by its bare name, the `ns` of `import path as ns`, and a module's
+  exported variables after `ns.` and in `from path import`.
+- **An interface with type parameters can be imported.** `implements
+  Box<integer>` refused an imported `Box<T>` as an interface declaring no
+  type parameters.
+- **A callback's failure in an imported module keeps its message.**
+  `Table.sort`'s "comparator failed" and a coroutine's `error()` said only
+  "runtime error in `lib.sau`" when the callback was declared in another
+  file.
+- **An uncaught `throw` in an imported module shows its line.** The report
+  read the `throw`'s position out of the file that was run, and printed
+  "Failed to read contents for label" in place of the code.
+- **A child process's unread output stops at 8 MiB exactly.** The last
+  read before the limit could carry it up to 8 KiB past.
+
 ## 26.35
 
 ### Added

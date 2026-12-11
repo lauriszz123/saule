@@ -13,11 +13,11 @@ Tables are Saule's only data structure — same model as Lua. A single table hol
 
 A table type is written in one of two forms:
 
-| Form | Meaning |
-|---|---|
-| `table<V>` | Array: integer keys, `V` values |
+| Form          | Meaning                                           |
+| ------------- | ------------------------------------------------- |
+| `table<V>`    | Array: integer keys, `V` values                   |
 | `table<K, V>` | Map: `K` keys (`integer` or `string`), `V` values |
-| `table` | Any table — element types unknown |
+| `table`       | Any table — element types unknown                 |
 
 `table<V>` and `table<integer, V>` are the **same type**; the array form just
 leaves the implicit integer key unwritten.
@@ -47,15 +47,15 @@ spellings, so they are mutually assignable, and all three print as
 
 Each suffix wraps the type once, so they stack:
 
-| Written | Means |
-|---|---|
-| `T[]` | `table<integer, T>` |
-| `T[][]` | `table<integer, table<integer, T>>` |
-| `T[,]` | `table<integer, table<integer, T>>` — a comma is another dimension |
-| `T[,,]` | three levels, the same as `T[][][]` |
+| Written | Means                                                              |
+| ------- | ------------------------------------------------------------------ |
+| `T[]`   | `table<integer, T>`                                                |
+| `T[][]` | `table<integer, table<integer, T>>`                                |
+| `T[,]`  | `table<integer, table<integer, T>>` — a comma is another dimension |
+| `T[,,]` | three levels, the same as `T[][][]`                                |
 
 `T[,]` and `T[][]` are the same type. Saule's tables nest rather than being
-rectangular, so there is nothing for a comma to mean *other* than another
+rectangular, so there is nothing for a comma to mean _other_ than another
 level, and no dimension is checked: a `T[,]` can hold rows of different
 lengths.
 
@@ -144,7 +144,7 @@ local byId: table<integer, string> = { [1 + 1]: "two", [3]: "three" }
 ```
 
 The brackets are what distinguishes the two meanings: a bare `name:` is sugar
-for the string key `"name"`, so a key that should be *computed* has to say so —
+for the string key `"name"`, so a key that should be _computed_ has to say so —
 `{ field: "Ada" }` keys by the text `"field"`, `{ [field]: "Ada" }` by what
 `field` holds. `["name"]` and `name:` are the same key written two ways, and a
 computed key is checked against the table's declared key type exactly as
@@ -199,16 +199,16 @@ where it would have come in, not wherever it happened to be used later.
 
 A read answers `nil` instead, with no error, wherever a `nil` is an answer:
 
-| Written | Meaning |
-|---|---|
-| `t[k] ?? d` | The element, or `d` when it is not there |
-| `t[k] == nil`, `t[k] != nil` | Whether it is there |
-| `t[k]!` | The element; a missing one is the force-unwrap error |
-| `t[k]?.name`, `t?[k]` | Safe access through it |
-| `if seen[k] then`, `not seen[k]` | A condition: `nil` counts as `false` |
-| `local v: V? = t[k]` | Kept as a `nil` in a nullable local, field, parameter or return value |
-| `match t[k] case nil then …` | A `match` with an arm for `nil` |
-| `println(t[k])` | Passed to a parameter of type `any`, which takes whatever it is handed |
+| Written                          | Meaning                                                                |
+| -------------------------------- | ---------------------------------------------------------------------- |
+| `t[k] ?? d`                      | The element, or `d` when it is not there                               |
+| `t[k] == nil`, `t[k] != nil`     | Whether it is there                                                    |
+| `t[k]!`                          | The element; a missing one is the force-unwrap error                   |
+| `t[k]?.name`, `t?[k]`            | Safe access through it                                                 |
+| `if seen[k] then`, `not seen[k]` | A condition: `nil` counts as `false`                                   |
+| `local v: V? = t[k]`             | Kept as a `nil` in a nullable local, field, parameter or return value  |
+| `match t[k] case nil then …`     | A `match` with an arm for `nil`                                        |
+| `println(t[k])`                  | Passed to a parameter of type `any`, which takes whatever it is handed |
 
 ```saule
 local ages: table<string, integer> = { alice: 30 }

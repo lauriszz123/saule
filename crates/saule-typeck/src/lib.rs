@@ -149,11 +149,21 @@ pub fn check_and_resolve_with_types(module: &mut Module) -> (Vec<TypeCheckError>
 
 /// [`check_and_resolve_with_types`], plus the top-level `local` types and the
 /// final expression statement's inferred type for the incremental REPL.
-pub fn check_and_resolve_for_repl(module: &mut Module) -> ReplCheck {
+///
+/// `session` is the variables earlier turns declared, with their declared
+/// types. They start the turn bound in its scope, as a file's own top-level
+/// locals are, so a turn is checked as the same lines would be in a file:
+/// `if x != nil then` narrows an earlier turn's `x` just as it narrows a
+/// local. What does not carry over is narrowing *between* turns — each turn
+/// starts from the declared type, since a value is not a proof.
+pub fn check_and_resolve_for_repl(
+    module: &mut Module,
+    session: &HashMap<String, Type>,
+) -> ReplCheck {
     saule_semantic::aliases::expand_installed(module);
     let prev_casts = casts::begin();
     let prev_types = table::begin();
-    let (errors, locals, last_expr_ty) = check_inner_repl(module);
+    let (errors, locals, last_expr_ty) = check_inner_repl(module, session);
     let types = table::end(prev_types);
     stamp_casts(module, casts::end(prev_casts));
     ReplCheck {
@@ -204,7 +214,10 @@ fn check_inner(module: &Module) -> Vec<TypeCheckError> {
     errors
 }
 
-fn check_inner_repl(module: &Module) -> (Vec<TypeCheckError>, HashMap<String, Type>, Option<Type>) {
+fn check_inner_repl(
+    module: &Module,
+    session: &HashMap<String, Type>,
+) -> (Vec<TypeCheckError>, HashMap<String, Type>, Option<Type>) {
     let _restore = state::set_current_class(None);
     funcs::install(module);
     vars::install(module);
@@ -212,6 +225,9 @@ fn check_inner_repl(module: &Module) -> (Vec<TypeCheckError>, HashMap<String, Ty
 
     let mut errors = Vec::new();
     let mut scope = state::Scope::default();
+    for (name, ty) in session {
+        scope.bind(name.clone(), ty.clone());
+    }
     for s in &module.stmts {
         stmt::check_stmt(s, &mut scope, &mut errors);
     }

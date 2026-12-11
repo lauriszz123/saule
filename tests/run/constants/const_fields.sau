@@ -1,0 +1,67 @@
+-- A `const` field is set by its default or in its class's own `init`, and
+-- never after. A `static const` keeps the value it is declared with.
+
+class Player
+	static const maxHealth: integer = 100
+	static local const secretKey: string = "k"
+	const id: integer
+	const tags: table<string> = {}
+	local const created: integer = 1
+	health: integer = 0
+
+	fn init(id: integer)
+		-- `init` may set it, on any path and more than once.
+		self.id = 0
+		if id > 0 then
+			self.id = id
+		end
+		self.id += 1000
+		self.health = maxHealth
+	end
+
+	fn tag(t: string)
+		-- What a constant field holds can still change.
+		Table.insert(self.tags, t)
+	end
+
+	fn describe() -> string
+		return tostring(self.id) .. ":" .. tostring(self.health) .. ":" .. tostring(#self.tags)
+	end
+
+	static fn key() -> string
+		return secretKey
+	end
+
+	fn age() -> integer
+		return self.created
+	end
+end
+
+local p = Player(7)
+p.tag("new")
+p.health -= 10
+assert(p.id == 1007)
+assert(Player.maxHealth == 100)
+assert(Player.key() == "k")
+assert(p.age() == 1)
+println(p.describe())
+
+-- A subclass inherits the field; its own `init` hands it on through
+-- `self.super`, and it may redeclare the field as `const` with a new default.
+class Admin extends Player
+	fn init(id: integer)
+		self.super(id)
+	end
+end
+
+class Guest extends Player
+	const id: integer = -1
+
+	fn init()
+		self.super(0)
+	end
+end
+
+assert(Admin(2).id == 1002)
+assert(Guest().id == 1000)
+println(Admin(2).describe(), Guest().describe())

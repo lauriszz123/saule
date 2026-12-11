@@ -211,6 +211,25 @@ impl Compiler<'_> {
         let Some(kind) = kind else {
             return self.constant_compare_jump(*op, lhs, rhs, &cond.span);
         };
+        self.numeric_compare_jump(*op, kind, lhs, rhs, &cond.span)
+    }
+
+    /// [`fused_compare_jump`](Self::fused_compare_jump) once both operands
+    /// are proved the numeric `kind`: the `J*` for `op`, then the jump.
+    ///
+    /// Its own function so that a condition can be asked for with the
+    /// *opposite* comparison (see
+    /// [`inverted_compare_jump`](Self::inverted_compare_jump)), which has
+    /// no `cond` to hand over, only the operator it wants.
+    fn numeric_compare_jump(
+        &mut self,
+        op: saule_ast::BinOp,
+        kind: crate::compile::ctx::Num,
+        lhs: &Spanned<Expr>,
+        rhs: &Spanned<Expr>,
+        span: &std::ops::Range<usize>,
+    ) -> Result<Option<crate::compile::ctx::Label>, CompileError> {
+        use saule_ast::BinOp::*;
         // Float `==` / `!=` have no fused form; `JEQ`/`JNE` are
         // `values_equal`, which is right but is not what `EQF` does for a
         // proved float pair. Leave those on the materialising path rather
@@ -235,7 +254,7 @@ impl Compiler<'_> {
         // before the register path for the same reason `immediate_arith` is:
         // it either applies or declines, and declining costs one `i8`
         // conversion.
-        if let Some(label) = self.immediate_compare_jump(*op, kind, lhs, rhs, &cond.span)? {
+        if let Some(label) = self.immediate_compare_jump(op, kind, lhs, rhs, span)? {
             return Ok(Some(label));
         }
 
@@ -243,15 +262,63 @@ impl Compiler<'_> {
         let m = self.mark();
         let l = self.operand_to_reg(lhs, in_place)?;
         let r = self.operand_to_reg(rhs, in_place)?;
-        let (la, rb) = (self.reg8(l, &cond.span)?, self.reg8(r, &cond.span)?);
+        let (la, rb) = (self.reg8(l, span)?, self.reg8(r, span)?);
         // Every `J*` skips the next instruction when the comparison holds,
         // and the next instruction is the jump to the false branch — the
         // same convention `TEST` follows, which is why no operand order
         // changes here.
-        self.emit(Instruction::abc(o, la, rb, 0), &cond.span);
-        let label = self.emit_jump(Op::JMP, 0, &cond.span);
+        self.emit(Instruction::abc(o, la, rb, 0), span);
+        let label = self.emit_jump(Op::JMP, 0, span);
         self.free_to(m);
         Ok(Some(label))
+    }
+
+    /// A comparison feeding a branch that is taken when it **holds**: the
+    /// fused form of the *opposite* comparison, whose jump — taken when the
+    /// opposite fails — is then a jump taken when `cond` is true.
+    ///
+    /// This is what the left side of an `or` needs (see
+    /// [`cond_jumps_if_true`](Self::cond_jumps_if_true)), and it is only
+    /// offered where the opposite comparison is the exact negation:
+    ///
+    /// * **A nil test.** `x == nil` and `x != nil` are each other's
+    ///   negation for every value: `JNIL` and `JNOTNIL` read one tag.
+    /// * **Two proved integers.** `!(a < b)` is `a >= b` on integers, with
+    ///   no third answer.
+    ///
+    /// **Not floats.** `!(a < b)` is true when either side is NaN and
+    /// `a >= b` is false, so the opposite comparison would take the other
+    /// branch. And not a comparison against a constant, which has `JEQK`
+    /// and no opposite of it. Both answer `None` and the caller takes the
+    /// plain form, a jump after the fused test.
+    fn inverted_compare_jump(
+        &mut self,
+        cond: &Spanned<Expr>,
+    ) -> Result<Option<crate::compile::ctx::Label>, CompileError> {
+        use crate::compile::ctx::Num;
+        use saule_ast::BinOp::*;
+        let Expr::Binary { op, lhs, rhs } = &cond.value else {
+            return Ok(None);
+        };
+        let opposite = match op {
+            Lt => GtEq,
+            LtEq => Gt,
+            Gt => LtEq,
+            GtEq => Lt,
+            Eq => NotEq,
+            NotEq => Eq,
+            _ => return Ok(None),
+        };
+        if let Some(label) = self.nil_compare_jump(opposite, lhs, rhs, &cond.span)? {
+            return Ok(Some(label));
+        }
+        if !matches!(
+            (self.num_of_node(lhs), self.num_of_node(rhs)),
+            (Some(Num::Int), Some(Num::Int))
+        ) {
+            return Ok(None);
+        }
+        self.numeric_compare_jump(opposite, Num::Int, lhs, rhs, &cond.span)
     }
 
     /// `x == nil` / `x != nil` feeding a branch — `JNIL` / `JNOTNIL` (§15.12).
@@ -544,31 +611,127 @@ impl Compiler<'_> {
     /// the jump out of `a` is emitted *before* `b`'s code, so a false `a`
     /// leaves without evaluating `b`.
     ///
-    /// **`or` is deliberately not split, and it is not symmetry for its own
-    /// sake that stops it.** `a or b` needs a jump taken when `a` is
-    /// **true**, and the fused comparisons only jump on the predicate they
-    /// name. Inverting them at the `BinOp` level — `<` to `>=` — is sound
-    /// for integers and **wrong for floats**: `!(a < b)` is true when either
-    /// side is NaN and `a >= b` is false, so an `or` over float comparisons
-    /// would silently take the wrong branch. That is a real path (`JLTF` is
-    /// emitted), so the true-polarity form has to decline floats, and no
-    /// profile has asked for any of it: `or` does not appear in a hot pair
-    /// table in any benchmark. It keeps the materialising path, unchanged.
+    /// **`or` is split too**, the other way round: `a or b` leaves for the
+    /// *body* when `a` is true and only then tests `b`, whose jumps are the
+    /// false ones:
+    ///
+    /// ```text
+    ///   if a or b then BODY end
+    ///
+    ///     <test a>   -> body
+    ///     <test b>   -> false
+    ///   body:
+    ///     BODY
+    ///   false:
+    /// ```
+    ///
+    /// It was left on the materialising path while no profile asked for it,
+    /// and `benchmarks/sau/wordfreq.sau` does: its scan is
+    /// `if atEnd or String.sub(doc, i, i) == " "`, once per character, and
+    /// as a value that was `MOVE` + `TEST` + `JMP` for the left side, then
+    /// `LOADK` + `EQV` for the right and a second `TEST` + `JMP` for the
+    /// result — where the split form is a `TEST` and a `JEQK`.
+    ///
+    /// A jump taken when `a` is **true** is what
+    /// [`cond_jumps_if_true`](Self::cond_jumps_if_true) emits, and it is
+    /// where the care about floats lives: the fused comparisons only jump
+    /// when the predicate they name *fails*, and naming the opposite
+    /// predicate is sound for integers and wrong for a NaN.
     pub(crate) fn cond_jumps_if_false(
         &mut self,
         cond: &Spanned<Expr>,
     ) -> Result<Vec<crate::compile::ctx::Label>, CompileError> {
-        if let Expr::Binary {
-            op: saule_ast::BinOp::And,
-            lhs,
-            rhs,
-        } = &cond.value
-        {
-            let mut out = self.cond_jumps_if_false(lhs)?;
-            out.extend(self.cond_jumps_if_false(rhs)?);
-            return Ok(out);
+        match &cond.value {
+            Expr::Binary {
+                op: saule_ast::BinOp::And,
+                lhs,
+                rhs,
+            } => {
+                let mut out = self.cond_jumps_if_false(lhs)?;
+                out.extend(self.cond_jumps_if_false(rhs)?);
+                Ok(out)
+            }
+            Expr::Binary {
+                op: saule_ast::BinOp::Or,
+                lhs,
+                rhs,
+            } => {
+                let hits = self.cond_jumps_if_true(lhs)?;
+                let out = self.cond_jumps_if_false(rhs)?;
+                // Where a true `lhs` goes: past `rhs`'s tests, which is
+                // where every caller puts what runs when `cond` holds.
+                for hit in hits {
+                    self.patch_here(hit)?;
+                }
+                Ok(out)
+            }
+            _ => Ok(vec![self.cond_jump_if_false(cond)?]),
         }
-        Ok(vec![self.cond_jump_if_false(cond)?])
+    }
+
+    /// Every jump that leaves `cond` because it is **true**, for the caller
+    /// to patch where a true condition goes; a false one falls through.
+    ///
+    /// The mirror of [`cond_jumps_if_false`](Self::cond_jumps_if_false),
+    /// and `and` and `or` swap roles in it: every disjunct of an `or` jumps
+    /// out when true, and an `and` only gets to its right side when the
+    /// left was true, so the left's *false* jumps land just past it.
+    ///
+    /// One test takes one of three forms, the first that applies:
+    ///
+    /// 1. the fused opposite comparison
+    ///    ([`inverted_compare_jump`](Self::inverted_compare_jump)), a nil
+    ///    test or two integers;
+    /// 2. any other fused comparison, followed by a second jump: the fused
+    ///    one skips it when the comparison fails and it is taken when the
+    ///    comparison holds — a float pair, or `c == "{"`;
+    /// 3. a value in a register and `TEST` with `C = 1`, which skips the
+    ///    jump when the value is falsy.
+    fn cond_jumps_if_true(
+        &mut self,
+        cond: &Spanned<Expr>,
+    ) -> Result<Vec<crate::compile::ctx::Label>, CompileError> {
+        match &cond.value {
+            Expr::Binary {
+                op: saule_ast::BinOp::Or,
+                lhs,
+                rhs,
+            } => {
+                let mut out = self.cond_jumps_if_true(lhs)?;
+                out.extend(self.cond_jumps_if_true(rhs)?);
+                return Ok(out);
+            }
+            Expr::Binary {
+                op: saule_ast::BinOp::And,
+                lhs,
+                rhs,
+            } => {
+                let fails = self.cond_jumps_if_false(lhs)?;
+                let out = self.cond_jumps_if_true(rhs)?;
+                for fail in fails {
+                    self.patch_here(fail)?;
+                }
+                return Ok(out);
+            }
+            _ => {}
+        }
+        if let Some(hit) = self.inverted_compare_jump(cond)? {
+            return Ok(vec![hit]);
+        }
+        if let Some(fail) = self.fused_compare_jump(cond)? {
+            let hit = self.emit_jump(Op::JMP, 0, &cond.span);
+            self.patch_here(fail)?;
+            return Ok(vec![hit]);
+        }
+        let m = self.mark();
+        let r = self.operand_to_reg(cond, self.operand_is_pure(cond))?;
+        let a = self.reg8(r, &cond.span)?;
+        // `C = 1`: skip the jump when the value is falsy, take it when it
+        // is truthy. The opposite of `cond_jump_if_false`'s `TEST`.
+        self.emit(Instruction::abc(Op::TEST, a, 0, 1), &cond.span);
+        let hit = self.emit_jump(Op::JMP, 0, &cond.span);
+        self.free_to(m);
+        Ok(vec![hit])
     }
 
     /// Emit a test of `cond` plus a jump taken when it is **false**.
@@ -584,7 +747,10 @@ impl Compiler<'_> {
             return Ok(label);
         }
         let m = self.mark();
-        let r = self.expr_tmp(cond)?;
+        // A local is tested where it is: `if atEnd then` copied `atEnd`
+        // into a temporary to read it once. Nothing runs between this
+        // read and the `TEST`, which is all the in-place rule asks.
+        let r = self.operand_to_reg(cond, self.operand_is_pure(cond))?;
         let a = self.reg8(r, &cond.span)?;
         // `TEST` skips the next instruction when truthiness *matches* `C`.
         // The next instruction is the jump-to-else, so `C = 0` means "skip
