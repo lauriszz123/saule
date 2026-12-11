@@ -443,10 +443,7 @@ pub(crate) fn bind_native_named_args(
         return None;
     };
 
-    let slots: Vec<saule_ast::ParamSlot<'_>> = params
-        .iter()
-        .map(|p| saule_ast::ParamSlot::new(&p.name, &p.ty))
-        .collect();
+    let slots: Vec<saule_ast::ParamSlot<'_>> = params.iter().map(saule_ast::ParamSlot::of).collect();
     let assigned = saule_ast::resolve_arg_slots(args, &slots);
 
     let mut filled: Vec<Option<&Spanned<Expr>>> = vec![None; params.len()];

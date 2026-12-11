@@ -288,12 +288,16 @@ impl CallArg {
 }
 
 /// One of the callee's parameters, in the shape slot resolution needs: the
-/// name a named argument matches on, and whether the declared type can hold
-/// a function — which is what the trailing-block rule targets.
+/// name a named argument matches on, whether the declared type can hold a
+/// function — which is what the trailing-block rule targets — and whether
+/// a call must fill it.
 #[derive(Debug, Clone, Copy)]
 pub struct ParamSlot<'a> {
     pub name: &'a str,
     pub takes_function: bool,
+    /// No default, not nullable, not variadic: a call that leaves it empty
+    /// is wrong. Only known for a declared parameter ([`ParamSlot::of`]).
+    pub required: bool,
 }
 
 impl<'a> ParamSlot<'a> {
@@ -301,6 +305,18 @@ impl<'a> ParamSlot<'a> {
         Self {
             name,
             takes_function: type_holds_function(ty),
+            required: false,
+        }
+    }
+
+    /// A declared parameter, with whether a call must fill it.
+    pub fn of(param: &'a Param) -> Self {
+        Self {
+            name: &param.name,
+            takes_function: type_holds_function(&param.ty),
+            required: param.default.is_none()
+                && !param.variadic
+                && !matches!(param.ty, Type::Nullable(_)),
         }
     }
 
@@ -310,16 +326,14 @@ impl<'a> ParamSlot<'a> {
         Self {
             name,
             takes_function: false,
+            required: false,
         }
     }
 }
 
 /// The slots of a declared parameter list, in declaration order.
 pub fn param_slots(params: &[Param]) -> Vec<ParamSlot<'_>> {
-    params
-        .iter()
-        .map(|p| ParamSlot::new(&p.name, &p.ty))
-        .collect()
+    params.iter().map(ParamSlot::of).collect()
 }
 
 /// Whether a declared type can hold a function value: `fn(…) -> R`, or that
@@ -437,7 +451,17 @@ pub fn resolve_arg_slots(args: &[CallArg], params: &[ParamSlot<'_>]) -> Vec<Opti
         .collect();
 
     if let Some(idx) = trailing {
-        slots[idx] = trailing_block_slot(params, |i| slots.contains(&Some(i)));
+        // The slot its position gives it, when that is a function the call
+        // must pass: `C("x", fn() … end)` against
+        // `fn init(label, onPressed: fn() -> nil, menu: (fn() -> …)? = nil)`
+        // fills `onPressed`. The rule below would bind `menu` and leave
+        // `onPressed` empty, so this only changes calls that were wrong.
+        let own = (next < params.len()
+            && params[next].required
+            && params[next].takes_function
+            && !slots.contains(&Some(next)))
+        .then_some(next);
+        slots[idx] = own.or_else(|| trailing_block_slot(params, |i| slots.contains(&Some(i))));
     }
     slots
 }
