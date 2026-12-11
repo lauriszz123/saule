@@ -188,7 +188,16 @@ fn a_program_of_more_than_256_modules_runs() {
         ),
     )
     .expect("write main");
-    let out = saule().arg("run").arg(&root).output().expect("run saule run");
+    let out = saule()
+        .arg("run")
+        .arg(&root)
+        .output()
+        .expect("run saule run");
     assert!(out.status.success(), "{}", said(&out));
-    assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{n}\n{last}\n"), "{}", said(&out));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("{n}\n{last}\n"),
+        "{}",
+        said(&out)
+    );
 }

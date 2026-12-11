@@ -80,7 +80,9 @@ fn start_server(services: &Path, dir: &Path, file: &str) -> Server {
 }
 
 fn run(services: &Path, dir: &Path, file: &str) -> Output {
-    saule(services, &["run", file], dir).output().expect("run the client")
+    saule(services, &["run", file], dir)
+        .output()
+        .expect("run the client")
 }
 
 /// Diagnostics with miette's line wrapping undone, for matching on words.
@@ -126,7 +128,10 @@ fn a_client_and_a_server_call_each_other() {
     let out = run(&services, &dir, "client.sau");
     let client = text(&out);
     let server = finish(server);
-    assert!(out.status.success(), "client failed:\n{client}\nserver:\n{server}");
+    assert!(
+        out.status.success(),
+        "client failed:\n{client}\nserver:\n{server}"
+    );
     assert_eq!(
         client,
         "client: screen 1024x600\n\
@@ -285,6 +290,12 @@ fn connect_and_publish_are_typed() {
         .output()
         .unwrap();
     let all = flat(&out);
-    assert!(all.contains("cannot assign value of type `Svc` to variable of type `string`"), "{all}");
-    assert!(all.contains("argument 1 of `Svc.publish` expects `string`, got `integer`"), "{all}");
+    assert!(
+        all.contains("cannot assign value of type `Svc` to variable of type `string`"),
+        "{all}"
+    );
+    assert!(
+        all.contains("argument 1 of `Svc.publish` expects `string`, got `integer`"),
+        "{all}"
+    );
 }

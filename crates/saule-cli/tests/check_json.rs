@@ -192,7 +192,10 @@ fn an_import_of_a_name_the_module_does_not_export_is_phase_import() {
         "export fn twice(n: integer) -> integer\n  return n * 2\nend\n\
          fn hidden() -> integer\n  return 1\nend\n",
     );
-    let clean = s.write("clean.sau", "from \"tools\" import twice\nprintln(twice(2))\n");
+    let clean = s.write(
+        "clean.sau",
+        "from \"tools\" import twice\nprintln(twice(2))\n",
+    );
     assert_eq!(check_json(&clean).json()["ok"], true);
 
     for name in ["hidden", "thrice"] {
@@ -269,6 +272,45 @@ fn project_mode_lists_every_file_checked() {
         "clean file should be listed: {paths:?}"
     );
     assert!(paths.iter().any(|p| p.ends_with("bad.sau")), "{paths:?}");
+    assert_eq!(run.status, Some(1));
+}
+
+/// Two files that import each other are refused by `saule run`, so `check`
+/// reports the cycle too: at each file's `import` that leads back, and not
+/// in a file that only imports into the cycle (lauriszz123/saule#139).
+#[test]
+fn an_import_cycle_is_phase_import_in_each_file_of_it() {
+    let s = Scratch::new("cycle");
+    s.write(
+        "saule.config",
+        "name: \"probe\"\nversion: \"0.1.0\"\nkind: \"library\"\nsrc_dirs: [\"src\"]\n",
+    );
+    s.write("src/a.sau", "from b import B\nexport class A\nend\n");
+    s.write("src/b.sau", "from a import A\nexport class B\nend\n");
+    s.write("src/user.sau", "from a import A\nexport class User\nend\n");
+
+    let run = check(&[&s.root], true);
+    let doc = run.json();
+
+    assert_eq!(doc["ok"], false);
+    assert_eq!(doc["summary"]["files_with_errors"], 2, "{doc}");
+    for file in doc["files"].as_array().unwrap() {
+        let path = file["path"].as_str().unwrap();
+        let diags = file["diagnostics"].as_array().unwrap();
+        if path.ends_with("user.sau") {
+            assert!(diags.is_empty(), "{diags:?}");
+            continue;
+        }
+        assert_eq!(diags.len(), 1, "{path}: {diags:?}");
+        assert_eq!(diags[0]["phase"], "import");
+        assert!(
+            diags[0]["message"]
+                .as_str()
+                .unwrap()
+                .contains("circular import"),
+            "{diags:?}"
+        );
+    }
     assert_eq!(run.status, Some(1));
 }
 

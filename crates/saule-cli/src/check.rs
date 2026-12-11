@@ -369,6 +369,23 @@ fn check_loaded(
         file.record(e, Phase::Import, make_src());
     }
 
+    // An import that leads back to this file: `run` refuses the program at
+    // the `import` that closes the cycle, so it is an error here too, at
+    // each of this file's imports that starts one.
+    for (span, target) in import_cycles(db, abs, &parsed.module) {
+        file.record(
+            saule_runtime::RuntimeError::ImportError {
+                message: format!(
+                    "circular import: `{}` imports this file back",
+                    saule_runtime::project::user_path(&target)
+                ),
+                span,
+            },
+            Phase::Import,
+            make_src(),
+        );
+    }
+
     let seed = (*db.seed(abs)).clone();
 
     // A name asked of a file that does not export it. `run` refuses the
@@ -378,10 +395,7 @@ fn check_loaded(
     for missing in &seed.unexported {
         file.record(
             saule_runtime::RuntimeError::ImportError {
-                message: format!(
-                    "`{}` is not exported from `{}`",
-                    missing.name, missing.from
-                ),
+                message: format!("`{}` is not exported from `{}`", missing.name, missing.from),
                 span: missing.span.clone(),
             },
             Phase::Import,
@@ -431,6 +445,67 @@ fn check_loaded(
     };
 
     file
+}
+
+/// Each `import` of `module` (the file at `abs`) whose module imports `abs`
+/// back, directly or through others: where it is, and the module it names.
+///
+/// Only the project's own files are followed: a dependency never imports
+/// the project that uses it, so no cycle through `abs` runs through one.
+fn import_cycles(
+    db: &mut saule_db::Db,
+    abs: &Path,
+    module: &saule_ast::Module,
+) -> Vec<(std::ops::Range<usize>, PathBuf)> {
+    let Some(root) =
+        saule_runtime::project::get().map(|info| info.root.canonicalize().unwrap_or(info.root))
+    else {
+        return Vec::new();
+    };
+    // What `file`'s imports name, as files of the project.
+    let local = |file: &Path, module: &saule_ast::Module| {
+        let dir = file.parent().unwrap_or(Path::new("."));
+        let mut found = Vec::new();
+        for stmt in &module.stmts {
+            let saule_ast::Stmt::Decl(d) = &stmt.value else {
+                continue;
+            };
+            let saule_ast::Decl::Import { path, .. } = &d.value else {
+                continue;
+            };
+            let Some(target) = saule_runtime::module::resolve_import_path(dir, path) else {
+                continue;
+            };
+            let target = target.canonicalize().unwrap_or(target);
+            if target.is_file() && target.starts_with(&root) {
+                found.push((d.span.clone(), target));
+            }
+        }
+        found
+    };
+    let mut cycles = Vec::new();
+    for (span, start) in local(abs, module) {
+        let mut seen = std::collections::HashSet::new();
+        let mut stack = vec![start.clone()];
+        let mut back = false;
+        while let Some(file) = stack.pop() {
+            if file == abs {
+                back = true;
+                break;
+            }
+            if !seen.insert(file.clone()) {
+                continue;
+            }
+            let parsed = db.parsed(&file);
+            for (_, next) in local(&file, &parsed.module) {
+                stack.push(next);
+            }
+        }
+        if back {
+            cycles.push((span, start));
+        }
+    }
+    cycles
 }
 
 /// Print per-file and total type coverage.

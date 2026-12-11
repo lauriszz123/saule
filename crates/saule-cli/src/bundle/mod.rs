@@ -394,7 +394,9 @@ fn runtime_for(given: &Path, exe: &Path) -> PathBuf {
     }
     // The shortest any system reads of that line.
     if first_line(&runtime).len() > 127 {
-        refuse(&format!("`{text}` is too long for the first line of a program"));
+        refuse(&format!(
+            "`{text}` is too long for the first line of a program"
+        ));
     }
     runtime
 }
