@@ -6,6 +6,17 @@ history.
 
 ## 26.37
 
+### Added
+
+- **`f(...xs)` passes a table's elements as arguments.** A wrapper hands
+  on what it was given: `fn warn(...parts: string)` calls `log("warn",
+  ...parts)`. A spread is the last argument of a call and fills the
+  callee's own `...` parameter, so its elements are checked against that
+  parameter's type; a callee with no `...`, a spread before another
+  argument, or a table that may be `nil` is a compile error. It reaches
+  functions, methods, statics, a constructor's `init` and the built-ins
+  ([#54](https://github.com/lauriszz123/saule/issues/54)).
+
 ### Changed
 
 Nothing in the language changes; these are the same programs in less time.
@@ -76,6 +87,11 @@ about 0.85, `interp` and `generic` about 0.9. Nothing measurably slower.
   that will have entries cleared as `table<string, integer?>`; a
   `table<string, any>` accepts `nil` as before
   ([#50](https://github.com/lauriszz123/saule/issues/50)).
+- **The arguments a `...` parameter takes are checked.** `log(1, true)`
+  against `fn log(...parts: string)` passed `saule check` and handed the
+  body a "table of strings" holding a number and a boolean. Each argument
+  is now checked against the parameter's type, for a function, a method
+  and a constructor alike.
 
 ## 26.36
 

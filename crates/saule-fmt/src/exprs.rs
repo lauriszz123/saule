@@ -166,6 +166,10 @@ impl<'a> Printer<'a> {
                 self.expr(inner, MAX_PREC);
                 self.write("!");
             }
+            Expr::Spread(inner) => {
+                self.write("...");
+                self.expr(inner, 0);
+            }
             Expr::Cast { value, ty, .. } => {
                 // `as` sits between the binary operators and the postfix
                 // chain, so it needs parentheses in a postfix context and

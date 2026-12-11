@@ -9,6 +9,7 @@ pub(crate) mod infer;
 mod narrow;
 mod operators;
 mod pipe;
+mod spread;
 pub(crate) mod type_test;
 
 pub(crate) use calls::*;
@@ -18,6 +19,7 @@ pub(crate) use infer::*;
 pub(crate) use narrow::*;
 pub(crate) use operators::*;
 pub(crate) use pipe::*;
+pub(crate) use spread::*;
 
 use saule_ast::{CallArg, Expr, LambdaBody, Param, Spanned, TableEntry, Type};
 
@@ -46,6 +48,9 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
             report_if_private(obj, name, scope, errors);
             report_if_unknown_member(obj, name, scope, errors);
             crate::receivers::check_member(obj, name, scope, errors);
+        }
+        Expr::Call { args, .. } if trailing_spread(args).is_some() => {
+            check_spread_call(expr, scope, errors);
         }
         Expr::Call {
             callee,
@@ -307,6 +312,14 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
         }
         Expr::ForceUnwrap(inner) => {
             crate::table::allow_nil(inner);
+            check_expr(inner, scope, errors)
+        }
+        // A call's trailing spread is checked with its call, so one met on
+        // its own is anywhere else.
+        Expr::Spread(inner) => {
+            errors.push(TypeCheckError::MisplacedSpread {
+                span: to_source_span(expr.span.clone()),
+            });
             check_expr(inner, scope, errors)
         }
         // `x as T` reads two ways, and `casts::resolve` picks which — a

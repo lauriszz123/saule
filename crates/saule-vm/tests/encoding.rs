@@ -220,10 +220,12 @@ fn opcode_numbering_is_stable() {
     assert_eq!(Op::GETIDXS as u8, 144);
     assert_eq!(Op::GETMAPKS as u8, 145);
     assert_eq!(Op::GETFIDXS as u8, 146);
+    // A spread argument, `f(...xs)`.
+    assert_eq!(Op::UNPACK as u8, 147);
     assert_eq!(
         Op::ALL.last().copied(),
-        Some(Op::GETFIDXS),
-        "a new opcode was appended after GETFIDXS — extend this assertion rather than \
+        Some(Op::UNPACK),
+        "a new opcode was appended after UNPACK — extend this assertion rather than \
          inserting one in the middle"
     );
 }

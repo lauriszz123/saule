@@ -175,6 +175,7 @@ suffix ::= '.' (Name | 'super')
 
 args ::= '(' [arg {',' arg}] ')'
 arg  ::= [Name ':'] exp
+       | '...' exp                  -- a spread: last, into a '...' parameter
 
 primary ::= Numeral | String | 'true' | 'false' | 'nil' | 'self'
           | Name

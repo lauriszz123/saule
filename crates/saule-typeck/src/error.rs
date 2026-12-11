@@ -186,6 +186,39 @@ pub enum TypeCheckError {
         span: miette::SourceSpan,
     },
 
+    /// `...xs` somewhere other than the last argument of a call with only
+    /// positional arguments (#54).
+    #[error("`...` can only spread a table into the last argument of a call")]
+    #[diagnostic(help(
+        "write it last, as in `log(\"warn\", ...parts)`, with no named argument or trailing block beside it"
+    ))]
+    MisplacedSpread {
+        #[label("spread here")]
+        span: miette::SourceSpan,
+    },
+
+    /// `f(...xs)` where `f` has no `...` parameter to take the elements.
+    #[error("`{callee}` has no `...` parameter for `...` to fill")]
+    #[diagnostic(help(
+        "a spread fills only a `...name: T` parameter; pass the elements one by one, as in `{callee}(xs[1], xs[2])`"
+    ))]
+    SpreadWithoutVariadic {
+        callee: String,
+        #[label("spread here")]
+        span: miette::SourceSpan,
+    },
+
+    /// `f(...xs)` where `xs` is not a list of what `f`'s `...` takes.
+    #[error("cannot spread `{found}` into `...{param}: {elem}`")]
+    #[diagnostic(help("a spread takes a `{elem}[]`: a table whose elements are each a `{elem}`"))]
+    SpreadTypeMismatch {
+        param: String,
+        elem: String,
+        found: String,
+        #[label("this is a `{found}`")]
+        span: miette::SourceSpan,
+    },
+
     #[error("table key of type `{found}` is incompatible with declared key type `{expected}`")]
     #[diagnostic(help(
         "this table is declared with key type `{expected}` — pass an index of that type"

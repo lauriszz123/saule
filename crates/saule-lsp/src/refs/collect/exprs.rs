@@ -154,7 +154,7 @@ impl<'a> CollectCx<'a> {
                 self.visit_expr(lhs);
                 self.visit_expr(rhs);
             }
-            Expr::ForceUnwrap(inner) => self.visit_expr(inner),
+            Expr::ForceUnwrap(inner) | Expr::Spread(inner) => self.visit_expr(inner),
             Expr::Table(entries) => {
                 for entry in entries {
                     match entry {

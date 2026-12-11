@@ -448,7 +448,7 @@ impl<F: FnMut(&mut Spanned<Expr>), G: FnMut(&mut Type, TypeSite<'_>)> Walk<F, G>
                     self.tys(&mut written.types, &at);
                 }
             }
-            Expr::ForceUnwrap(inner) => self.expr(inner),
+            Expr::ForceUnwrap(inner) | Expr::Spread(inner) => self.expr(inner),
             Expr::Cast { value, ty, .. } | Expr::Is { value, ty, .. } => {
                 self.expr(value);
                 self.ty(ty, &span);

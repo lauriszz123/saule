@@ -1,0 +1,8 @@
+-- The elements of a spread go into the `...` parameter, so each has to be
+-- what it takes (#54).
+fn log(level: string, ...parts: string)
+  println(level .. Table.concat(parts, " "))
+end
+
+local nums: integer[] = {1, 2}
+log("x", ...nums)

@@ -85,6 +85,81 @@ fn callee_signature_and_return(
     }
 }
 
+/// A callee's `...name: T` parameter: what a spread `f(...xs)` fills.
+pub(crate) struct VariadicSlot {
+    /// Its name, `""` for a native's.
+    pub name: String,
+    /// The type of each element, `T`.
+    pub elem: Type,
+    /// The callee's generic parameters, which `elem` may mention.
+    pub type_params: Vec<String>,
+}
+
+/// The `...` parameter of `callee`, resolved as [`callee_signature_and_return`]
+/// resolves it. `None` when the callee is not known, so nothing can be said;
+/// `Some(None)` when it is known and takes no `...`.
+pub(crate) fn variadic_slot(callee: &Expr, scope: &Scope) -> Option<Option<VariadicSlot>> {
+    let from_params = |params: &[saule_ast::Param], type_params: Vec<String>| {
+        params.last().filter(|p| p.variadic).map(|p| VariadicSlot {
+            name: p.name.clone(),
+            elem: p.ty.clone(),
+            type_params,
+        })
+    };
+    let from_native = |sig: crate::sigs::NativeSig| {
+        sig.variadic.map(|elem| VariadicSlot {
+            name: String::new(),
+            elem,
+            type_params: sig.type_params,
+        })
+    };
+    match callee {
+        Expr::Ident(name) => {
+            if with_classes(|r| r.contains_key(name))
+                && let Some(sig) = saule_semantic::lookup_method(name, "init")
+            {
+                let mut type_params = class_type_params(name);
+                type_params.extend(sig.type_params.iter().cloned());
+                return Some(from_params(&sig.params, type_params));
+            }
+            if let Some(class) = current_class()
+                && let Some(sig) = saule_semantic::lookup_method(&class, name)
+            {
+                return Some(from_params(&sig.params, sig.type_params));
+            }
+            if let Some(info) = funcs::lookup(name) {
+                return Some(from_params(&info.params, info.type_params.clone()));
+            }
+            if let Some(sig) = crate::sigs::lookup(name) {
+                return Some(from_native(sig));
+            }
+        }
+        Expr::Member { obj, name } => {
+            if name == "super"
+                && matches!(obj.value, Expr::Self_)
+                && let Some(class) = current_class()
+                && let Some((_, sig)) = saule_semantic::super_init_target(&class)
+            {
+                return Some(from_params(&sig.params, sig.type_params));
+            }
+            if let Some((_, sig)) = receiver_method(obj, name, scope) {
+                return Some(from_params(&sig.params, sig.type_params));
+            }
+            if let Some(qname) = native_callee_name(&Spanned::new(callee.clone(), 0..0), scope)
+                && let Some(sig) = crate::sigs::lookup(&qname)
+            {
+                return Some(from_native(sig));
+            }
+        }
+        _ => {}
+    }
+    // A function value: its type has no `...` to fill.
+    match infer(&Spanned::new(callee.clone(), 0..0), scope) {
+        Some(Type::Function { .. }) => Some(None),
+        _ => None,
+    }
+}
+
 thread_local! {
     /// The type the value of one particular call is headed for, keyed by
     /// the call's node — set by [`with_call_hint`] while that call is
@@ -661,7 +736,7 @@ pub(crate) fn check_user_method_args(
     // Positional args consume parameter slots left-to-right; a named arg
     // targets the slot that carries its name, so both forms get their type
     // checked (`Text(color: 3)` is as wrong as `Text(3)`).
-    for (arg, slot) in args.iter().zip(slots.iter()) {
+    for (pos, (arg, slot)) in args.iter().zip(slots.iter()).enumerate() {
         let (CallArg::Positional(value_expr)
         | CallArg::Named {
             value: value_expr, ..
@@ -677,9 +752,9 @@ pub(crate) fn check_user_method_args(
             }
             None => continue,
         };
-        if p.variadic {
-            continue;
-        }
+        // A `...name: T` slot is checked like any other: each argument it
+        // takes is a `T`, and is named by its own position, not the slot's.
+        let i = if p.variadic { pos } else { i };
         let expected = substitute(&fresh.rename(&p.ty), &subst, type_params);
         // As for a native: `nil` goes where the parameter takes it.
         if is_nullable(&expected) || is_any(&expected) {
@@ -1232,7 +1307,7 @@ pub(crate) fn report_if_user_function_arity(
     let param_slots = saule_ast::param_slots(&info.params);
     let slots = saule_ast::resolve_arg_slots(args, &param_slots);
 
-    for (arg, slot) in args.iter().zip(slots.iter()) {
+    for (pos, (arg, slot)) in args.iter().zip(slots.iter()).enumerate() {
         let Some((p, i)) = slot
             .and_then(|s| info.params.get(s).map(|p| (p, s)))
             .or_else(|| {
@@ -1246,9 +1321,9 @@ pub(crate) fn report_if_user_function_arity(
         else {
             break;
         };
-        if p.variadic {
-            continue;
-        }
+        // A `...name: T` slot is checked like any other: each argument it
+        // takes is a `T`, and is named by its own position, not the slot's.
+        let i = if p.variadic { pos } else { i };
         let CallArg::Positional(value_expr) = arg else {
             continue;
         };

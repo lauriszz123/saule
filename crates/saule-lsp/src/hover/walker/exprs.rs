@@ -77,7 +77,7 @@ impl<'a> Cx<'a> {
                     self.visit_call_arg_with_params(a, sig.as_ref(), want.as_ref());
                 }
             }
-            Expr::ForceUnwrap(inner) => self.visit_expr(inner),
+            Expr::ForceUnwrap(inner) | Expr::Spread(inner) => self.visit_expr(inner),
             Expr::Table(entries) => {
                 for entry in entries {
                     match entry {
