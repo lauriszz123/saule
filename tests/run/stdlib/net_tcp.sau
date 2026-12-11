@@ -1,0 +1,84 @@
+-- `Net` over TCP on loopback: a server whose tasks serve several clients
+-- at once, and the same calls outside every task, where each one waits.
+
+-- Tasks: an echo server, two clients talking to it at the same time.
+local server = Net.listen("127.0.0.1", 0)
+assert(server.port() > 0)
+local replies: string[] = {}
+
+Net.spawn(fn()
+  for n = 1, 2 do
+    local client = server.accept()
+    Net.spawn(fn()
+      local line = client.readLine()
+      while line != nil do
+        client.write("echo " .. line .. "\n")
+        line = client.readLine()
+      end
+      client.close()
+    end)
+  end
+  server.close()
+end)
+
+for name in {"first", "second"} do
+  Net.spawn(fn()
+    local conn = Net.connect("127.0.0.1", server.port())
+    assert(String.sub(conn.peer(), 1, 10) == "127.0.0.1:", conn.peer())
+    conn.write(name .. " hello\r\n" .. name .. " bye\n")
+    Table.insert(replies, conn.readLine()!)
+    Table.insert(replies, conn.readLine()!)
+    conn.close()
+  end)
+end
+Net.run()
+Table.sort(replies, fn(a: string, b: string) -> boolean
+  return a < b
+end)
+assert(
+  Table.concat(replies, "|") == "echo first bye|echo first hello|echo second bye|echo second hello",
+  Table.concat(replies, "|")
+)
+
+-- A write far bigger than the socket's buffers: it parks part-way and goes
+-- on where it stopped, while the reader drains it.
+local big = String.rep("0123456789", 200000)
+local bulk = Net.listen("127.0.0.1", 0)
+local received = 0
+Net.spawn(fn()
+  local c = bulk.accept()
+  c.write(big)
+  c.close()
+end)
+Net.spawn(fn()
+  local conn = Net.connect("127.0.0.1", bulk.port())
+  local head = conn.read(4)!
+  assert(Bytes.toString(head) == "0123", Bytes.toString(head) ?? "")
+  received = #head + #conn.readAll()
+  assert(conn.read() == nil, "nothing after the end")
+end)
+Net.run()
+assert(received == #big, tostring(received))
+
+-- No tasks: every call waits for its answer. The connection is taken by
+-- the listener's queue before `accept` is called.
+local plain = Net.listen("127.0.0.1", 0)
+local client = Net.connect("127.0.0.1", plain.port())
+local accepted = plain.accept()
+client.write(Bytes.fromString("ping\nlast line, no newline"))
+assert(accepted.readLine() == "ping")
+client.close()
+assert(accepted.readLine() == "last line, no newline")
+assert(accepted.readLine() == nil)
+assert(accepted.port() == plain.port())
+accepted.close()
+plain.close()
+
+-- A call on a closed socket is a `NetError` of kind "closed".
+try
+  accepted.write("x")
+  assert(false, "a write on a closed stream")
+catch e: NetError
+  assert(e.kind == "closed", e.kind)
+end
+println("tcp ok")

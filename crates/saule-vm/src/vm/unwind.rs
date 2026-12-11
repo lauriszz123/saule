@@ -277,6 +277,18 @@ impl Vm {
             .classes
             .get(crate::compile::builtin::RUNTIME_ERROR as usize)
             .filter(|c| c.name == errors::RUNTIME_ERROR)?;
+        // A native that described its failure as an instance of a class of
+        // its own (`NetError`) gets one, saying what a `RuntimeError` would.
+        if let Some(typed) = saule_runtime::call::take_typed_failure(&message) {
+            let mut inst = InstanceObject::new(typed_class(class, &typed));
+            if !inst.set_field(errors::MESSAGE, Value::Str(SauleStr::new(message))) {
+                return None;
+            }
+            for (name, value) in typed.fields {
+                inst.set_field(name, value);
+            }
+            return Some(Value::Instance(Rc::new(std::cell::RefCell::new(inst))));
+        }
         let mut inst = InstanceObject::new(Rc::clone(class));
         if !inst.set_field(errors::MESSAGE, Value::Str(SauleStr::new(message))) {
             return None;
@@ -361,4 +373,57 @@ impl Vm {
         }
         false
     }
+}
+
+thread_local! {
+    /// The classes [`typed_class`] made, by name. Each is below one
+    /// program's `RuntimeError`, and made again for another's.
+    static TYPED_CLASSES: std::cell::RefCell<
+        std::collections::HashMap<&'static str, Rc<saule_runtime::value::ClassObject>>,
+    > = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// The class a native's described failure arrives as: `typed.class`, below
+/// `runtime_error` — the program's own `RuntimeError` — with the fields
+/// `typed` names after the ones it inherits.
+///
+/// Not in the program's class table: no module declares it. A `catch e:
+/// NetError` finds it by name up the instance's chain, and `catch e:
+/// RuntimeError` or `e: Error` by the parent, which is the program's own.
+fn typed_class(
+    runtime_error: &Rc<saule_runtime::value::ClassObject>,
+    typed: &saule_runtime::call::TypedFailure,
+) -> Rc<saule_runtime::value::ClassObject> {
+    use saule_runtime::value::{ClassObject, FieldDef, FieldLayout};
+
+    TYPED_CLASSES.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some(class) = cache.get(typed.class)
+            && class
+                .parent
+                .as_ref()
+                .is_some_and(|p| Rc::ptr_eq(p, runtime_error))
+        {
+            return Rc::clone(class);
+        }
+        let own: Vec<FieldDef> = typed
+            .fields
+            .iter()
+            .map(|(name, _)| FieldDef {
+                name: (*name).to_string(),
+            })
+            .collect();
+        let class = Rc::new(ClassObject {
+            name: typed.class.to_string(),
+            parent: Some(Rc::clone(runtime_error)),
+            interfaces: Vec::new(),
+            layout: Rc::new(FieldLayout::build(Some(&runtime_error.layout), &own)),
+            methods: runtime_error.methods.clone(),
+            static_fields: Default::default(),
+            slot_statics: None,
+            static_methods: Default::default(),
+        });
+        cache.insert(typed.class, Rc::clone(&class));
+        class
+    })
 }

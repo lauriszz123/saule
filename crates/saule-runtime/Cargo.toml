@@ -41,6 +41,10 @@ libloading = { version = "0.8", optional = true }
 # elsewhere, wasm included.
 [target.'cfg(any(unix, windows))'.dependencies]
 saule-ipc = { path = "../saule-ipc" }
+# `Net` (`src/stdlib/net/`): non-blocking sockets, and one `Poll` per thread
+# that a task's wait and a plain blocking call both wait on. The event layer
+# `saule-ipc` already uses, so it costs no new dependency.
+mio = { version = "1", features = ["os-poll", "net"] }
 
 # `Pty` (`src/stdlib/pty.rs`): a pseudo-terminal through `openpty` on Unix,
 # and through ConPTY on Windows.

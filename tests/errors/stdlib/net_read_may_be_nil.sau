@@ -1,0 +1,6 @@
+-- `read` answers `nil` at the end of the stream, so its result cannot be
+-- used as `bytes` without saying what happens then.
+local server = Net.listen("127.0.0.1", 0)
+local conn = Net.connect("127.0.0.1", server.port())
+local data: bytes = conn.read()
+println(#data)

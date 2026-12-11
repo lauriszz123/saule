@@ -8,6 +8,15 @@ history.
 
 ### Added
 
+- **`Net`: TCP, UDP and name lookup.** `Net.connect`, `Net.listen` and
+  `Net.udp` make sockets, and `Net.resolve` looks up a host. `Net.spawn`
+  and `Net.run` run **tasks**: functions that take turns on one thread, so
+  one program serves many connections at once. A call that waits, such as
+  `readLine` or `accept`, lets the other tasks run while it does, and
+  outside a task it simply blocks. The same code works in both places, with
+  no `async`. A failure is a `NetError`, a `RuntimeError` whose `kind`
+  (`"refused"`, `"timeout"`, `"notFound"`, …) a program can decide on
+  ([#126](https://github.com/lauriszz123/saule/issues/126)).
 - **`f(...xs)` passes a table's elements as arguments.** A wrapper hands
   on what it was given: `fn warn(...parts: string)` calls `log("warn",
   ...parts)`. A spread is the last argument of a call and fills the

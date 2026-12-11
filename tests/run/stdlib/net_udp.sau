@@ -1,0 +1,50 @@
+-- `Net.udp` on loopback: datagrams sent and received whole, with where
+-- each came from; and `Net.resolve`.
+
+local a = Net.udp("127.0.0.1", 0)
+local b = Net.udp("127.0.0.1", 0)
+
+a.sendTo("ping", "127.0.0.1", b.port())
+local data, host, port = b.receive()
+assert(Bytes.toString(data) == "ping")
+assert(host == "127.0.0.1", host)
+assert(port == a.port())
+
+-- A reply to where it came from, as bytes, read no further than `max`.
+b.sendTo(Bytes.fromString("pong!"), host, port)
+local reply = a.receive(4)
+assert(#reply == 4)
+
+-- Nothing arrives: the wait ends at the timeout.
+b.setTimeout(0.05)
+try
+  b.receive()
+  assert(false, "nothing was sent")
+catch e: NetError
+  assert(e.kind == "timeout", e.kind)
+end
+
+-- In a task, a receive parks until the datagram is there.
+local got = ""
+Net.spawn(fn()
+  local d, _, _ = b.receive()
+  got = Bytes.toString(d) ?? ""
+end)
+Net.spawn(fn()
+  Net.sleep(0.01)
+  a.sendTo("late", "127.0.0.1", b.port())
+end)
+b.setTimeout(nil)
+Net.run()
+assert(got == "late", got)
+a.close()
+b.close()
+
+-- Unbound: any free port.
+local any = Net.udp()
+assert(any.port() > 0)
+any.close()
+
+local addrs = Net.resolve("127.0.0.1")
+assert(#addrs == 1 and addrs[1] == "127.0.0.1", Table.concat(addrs, ","))
+println("udp ok")
