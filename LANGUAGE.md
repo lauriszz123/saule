@@ -1982,6 +1982,11 @@ end
 Only a call can carry a trailing block. `view do ... end` is an error — write
 `view() do ... end`.
 
+A trailing block runs its statements; it does not collect the values on its
+lines. A view held in a local is added the way the library adds one, such as
+`show(bar)` in uikit, and `bar` alone on a line is an error, `this statement
+does nothing`, rather than a view silently left out.
+
 #### Why Blocks and Not Tables
 
 A trailing block holds statements, so ordinary control flow works inside it.
@@ -3227,7 +3232,7 @@ end
 println(priceFor(Tier.Pro))     -- 9
 ```
 
-If used as a statement, the result is simply discarded — same rule as any other expression.
+If used as a statement, the result is simply discarded, as a call's is.
 
 ---
 
@@ -4610,6 +4615,13 @@ explist  ::= exp {',' exp}
 
 An assignment target is parsed as a full expression; whether it is something
 that can actually be assigned to is decided later, by the semantic pass.
+
+An `exp` statement has to do something with its value dropped: it is a
+call, a `when(…):stage()` pipeline or a `match`, as in Lua. A name, a field,
+an index, a literal or an operator alone on a line is a compile error, `this
+statement does nothing`. Two places keep the value, so a bare expression is
+right there: the last statement of a block-bodied `match` arm, which is the
+arm's value, and the last line typed into the REPL, which it prints.
 
 ### Declarations
 

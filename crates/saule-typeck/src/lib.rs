@@ -204,9 +204,7 @@ fn check_inner(module: &Module) -> Vec<TypeCheckError> {
 
     let mut errors = Vec::new();
     let mut scope = state::Scope::default();
-    for s in &module.stmts {
-        stmt::check_stmt(s, &mut scope, &mut errors);
-    }
+    stmt::check_module_body(&module.stmts, &mut scope, &mut errors);
 
     funcs::clear();
     vars::clear();
@@ -228,9 +226,9 @@ fn check_inner_repl(
     for (name, ty) in session {
         scope.bind(name.clone(), ty.clone());
     }
-    for s in &module.stmts {
-        stmt::check_stmt(s, &mut scope, &mut errors);
-    }
+    // The last line is the turn's value, which the REPL prints: `x` alone
+    // is how a value is looked at there.
+    stmt::check_module_body(&module.stmts, &mut scope, &mut errors);
 
     let last_expr_ty = match module.stmts.last().map(|s| &s.value) {
         Some(Stmt::Expr(e)) => expr::infer(e, &scope),

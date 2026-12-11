@@ -13,7 +13,7 @@ use super::expr::{
     types_compatible,
 };
 use super::state::{Scope, is_type_param, with_enums};
-use super::stmt::check_stmt;
+use super::stmt::{check_stmt, check_value_stmt};
 use super::to_source_span;
 
 pub(super) fn check_match(
@@ -95,8 +95,12 @@ pub(super) fn check_match(
             }
             MatchBody::Block(stmts) => {
                 let mut bs = arm_scope.clone();
-                for s in stmts {
-                    check_stmt(s, &mut bs, errors);
+                // The last statement is the arm's value, kept as written.
+                if let Some((last, rest)) = stmts.split_last() {
+                    for s in rest {
+                        check_stmt(s, &mut bs, errors);
+                    }
+                    check_value_stmt(last, &mut bs, errors);
                 }
                 None
             }

@@ -1,0 +1,20 @@
+-- A name alone in a builder block was dropped without a word: the view was
+-- never added (#114). A statement that only computes a value does nothing,
+-- so it is an error; `show(bar)` is what adds it.
+local shown: string[] = {}
+
+fn show(view: string) -> string
+  Table.insert(shown, view)
+  return view
+end
+
+fn stack(build: fn() -> nil)
+  build()
+end
+
+local bar = "Bar"
+stack() do
+  bar
+  show("Body")
+end
+println(#shown)

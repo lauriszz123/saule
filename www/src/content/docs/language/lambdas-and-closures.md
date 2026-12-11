@@ -324,6 +324,11 @@ end
 Only a call can carry a trailing block. `view do ... end` is an error — write
 `view() do ... end`.
 
+A trailing block runs its statements; it does not collect the values on its
+lines. A view held in a local is added the way the library adds one, such as
+`show(bar)` in uikit, and `bar` alone on a line is an error, `this statement
+does nothing`, rather than a view silently left out.
+
 #### Why Blocks and Not Tables
 
 A trailing block holds statements, so ordinary control flow works inside it.

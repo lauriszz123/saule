@@ -1,0 +1,36 @@
+-- What can stand alone as a statement (#114): a call, a call through `!`,
+-- a `when(…):stage()` pipeline and a `match`. The last statement of a
+-- block-bodied `match` arm is the arm's value, so a bare expression is kept
+-- there.
+enum Shape
+  Dot,
+  Box
+end
+
+local log: string[] = {}
+
+fn note(s: string) -> string?
+  Table.insert(log, s)
+  return s
+end
+
+note("call")
+note("unwrapped")!
+when("piped"):note()
+
+local shape = Shape.Box
+match shape
+  case Shape.Dot then note("dot")
+  case Shape.Box then note("box")
+end
+
+local area = match shape
+  case Shape.Dot then 0
+  case Shape.Box then
+    local side = 3
+    side * side
+end
+assert(area == 9)
+
+assert(#log == 4)
+println(Table.concat(log, " "))
