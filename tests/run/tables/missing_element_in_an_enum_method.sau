@@ -1,0 +1,23 @@
+-- A table read under `??` answers `nil` for a missing key inside an enum's
+-- own method as it does anywhere else: the type checker walks enum method
+-- bodies, so the read is marked as allowed to answer `nil` (#140).
+
+enum Shelf
+	Empty
+	Stocked(counts: table<string, integer>)
+
+	fn count(name: string) -> integer
+		return match self
+			case Shelf.Stocked(counts) then counts[name] ?? 0
+			case _ then 0
+		end
+	end
+end
+
+local counts: table<string, integer> = {}
+counts["apples"] = 3
+local shelf = Shelf.Stocked(counts)
+
+assert(shelf.count("apples") == 3)
+assert(shelf.count("pears") == 0)
+assert(Shelf.Empty.count("apples") == 0)

@@ -69,7 +69,11 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                     ret: Box::new(info.return_ty?),
                 })
             }),
-        Expr::Self_ => current_class().map(Type::Named),
+        // In a class, the class. In an enum's method there is no current
+        // class, and `self` is what the method's scope bound it to: the enum.
+        Expr::Self_ => current_class()
+            .map(Type::Named)
+            .or_else(|| scope.lookup("self").cloned()),
         // `x as T` produces `T?` whenever the cast can fail — a type test
         // that finds the wrong type, or a parse that finds no number —
         // which is what keeps the escape from `any` sound: the caller has
@@ -720,7 +724,7 @@ pub(crate) fn receiver_method(
     }
     let (class, type_args) = match &obj.value {
         Expr::Ident(n) if with_classes(|r| r.contains_key(n)) => (n.clone(), Vec::new()),
-        Expr::Self_ => (current_class()?, Vec::new()),
+        Expr::Self_ if current_class().is_some() => (current_class()?, Vec::new()),
         _ => {
             let ty = infer(obj, scope)?;
             let (n, args) = named_head(&strip_nullable(ty))?;

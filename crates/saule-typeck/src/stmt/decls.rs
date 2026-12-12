@@ -272,9 +272,11 @@ pub(crate) fn check_decl(
             pop_generics(prev_generics);
         }
         Decl::Enum {
+            name,
             type_params,
             type_bounds,
             variants,
+            methods,
             ..
         } => {
             // `<T>` is in scope for the payload types: `Ok(value: T)` must
@@ -285,6 +287,15 @@ pub(crate) fn check_decl(
                 if let saule_ast::EnumVariant::Tuple { fields, .. } = &v.value {
                     check_param_types(fields, errors);
                 }
+            }
+            // Its methods are walked as a class's are: without it an error
+            // in one went unreported, and no table read in one was marked as
+            // allowed to answer `nil`, so `t[k] ?? d` there failed on a key
+            // the table did not have (#140). No current class is set: an
+            // enum has no private members to guard, and `self` takes its
+            // type from the scope `check_method` binds it in.
+            for m in methods {
+                check_method(name, m, errors);
             }
             pop_generics(prev_generics);
         }
@@ -531,34 +542,45 @@ pub(crate) fn check_class(
     let prev = set_current_class(Some(class_name.to_string()));
     for m in members {
         if let ClassMember::Method(meth) = &m.value {
-            // As for a top-level `fn`: the method's own `<T>` belong to its
-            // signature too. The class's are already in scope, pushed around
-            // this whole walk by the caller.
-            check_type_bounds(&meth.type_params, &meth.type_bounds, errors);
-            let prev_generics = push_generics(&meth.type_params, &meth.type_bounds);
-            check_param_types(&meth.params, errors);
-            if let Some(rt) = &meth.return_ty {
-                reject_unknown_types(rt, meth.span.clone(), errors);
-                reject_non_types(rt, meth.span.clone(), errors);
-            }
-            let mut scope = Scope::default();
-            // `self` resolves to the class itself in `static fn` and to an
-            // instance otherwise. Seed it as the class name so member-existence
-            // checks on `self.foo` consult the class registry.
-            scope.bind("self".to_string(), Type::Named(class_name.to_string()));
-            scope.has_instance_self = !meth.is_static;
-            check_default_params(&meth.params, &scope, errors);
-            seed_params(&mut scope, &meth.params);
-            let prev_ret = set_return_ty(meth.return_ty.clone());
-            let is_init = meth.name == "init" && !meth.is_static;
-            let prev_init = set_init_of(is_init.then(|| class_name.to_string()));
-            for s in &meth.body {
-                check_stmt(s, &mut scope, errors);
-            }
-            set_init_of(prev_init);
-            set_return_ty(prev_ret);
-            pop_generics(prev_generics);
+            check_method(class_name, meth, errors);
         }
     }
     set_current_class(prev);
+}
+
+/// Walk one method of `owner` (a class or an enum): its signature, its
+/// default parameters, and its body, in a scope seeded from its parameters
+/// and `self`. The caller has the owner's own `<T>` in scope, and, for a
+/// class, `CURRENT_CLASS` set to it.
+pub(crate) fn check_method(
+    owner: &str,
+    meth: &saule_ast::Method,
+    errors: &mut Vec<TypeCheckError>,
+) {
+    // As for a top-level `fn`: the method's own `<T>` belong to its
+    // signature too.
+    check_type_bounds(&meth.type_params, &meth.type_bounds, errors);
+    let prev_generics = push_generics(&meth.type_params, &meth.type_bounds);
+    check_param_types(&meth.params, errors);
+    if let Some(rt) = &meth.return_ty {
+        reject_unknown_types(rt, meth.span.clone(), errors);
+        reject_non_types(rt, meth.span.clone(), errors);
+    }
+    let mut scope = Scope::default();
+    // `self` resolves to the owner itself in `static fn` and to an
+    // instance otherwise. Seed it as the owner's name so member-existence
+    // checks on `self.foo` consult the registry.
+    scope.bind("self".to_string(), Type::Named(owner.to_string()));
+    scope.has_instance_self = !meth.is_static;
+    check_default_params(&meth.params, &scope, errors);
+    seed_params(&mut scope, &meth.params);
+    let prev_ret = set_return_ty(meth.return_ty.clone());
+    let is_init = meth.name == "init" && !meth.is_static;
+    let prev_init = set_init_of(is_init.then(|| owner.to_string()));
+    for s in &meth.body {
+        check_stmt(s, &mut scope, errors);
+    }
+    set_init_of(prev_init);
+    set_return_ty(prev_ret);
+    pop_generics(prev_generics);
 }
