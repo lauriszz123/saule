@@ -576,7 +576,8 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
         // widen an otherwise uniform `string` result to `any`.
         // Block-bodied arms aren't inferable today; they're skipped, but
         // their presence still widens the result to `any` rather than
-        // silently dropping a possibly-different branch.
+        // silently dropping a possibly-different branch. One that ends in
+        // `throw` has no value to drop, and leaves the result alone.
         Expr::Match { arms, .. } => {
             let mut any_nullable = false;
             let mut bases: Vec<Type> = Vec::new();
@@ -597,8 +598,15 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                         }
                         bases.push(strip_nullable(t));
                     }
-                    saule_ast::MatchBody::Block(_) => {
-                        had_block = true;
+                    // An arm that ends by throwing gives the match no
+                    // value, so the other arms alone decide its type (#141).
+                    saule_ast::MatchBody::Block(stmts) => {
+                        if !matches!(
+                            stmts.last().map(|s| &s.value),
+                            Some(saule_ast::Stmt::Throw(_))
+                        ) {
+                            had_block = true;
+                        }
                     }
                 }
             }

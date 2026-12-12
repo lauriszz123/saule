@@ -1,0 +1,22 @@
+-- An arm that ends in `throw` gives the match no value, so the other arms
+-- decide its type: this match is a `boolean`, not `any` (#141).
+
+fn closes(c: string) -> boolean
+	return match c
+		case "," then false
+		case "]" then true
+		case _ then
+			throw Error("unexpected ${c}")
+	end
+end
+
+assert(closes(",") == false)
+assert(closes("]") == true)
+
+local caught = ""
+try
+	closes("x")
+catch e: Error
+	caught = e.message
+end
+assert(caught == "unexpected x")
