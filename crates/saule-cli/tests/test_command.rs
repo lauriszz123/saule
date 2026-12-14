@@ -218,6 +218,32 @@ fn a_mock_stands_in_for_its_class_and_records_calls() {
 }
 
 #[test]
+fn fakes_last_one_test() {
+    let root = scratch("fakes");
+    project(&root);
+    write(
+        &root,
+        "tests/fakes_test.sau",
+        "test \"faked\" do\n\
+           Fake.clock(1000)\n  Os.sleep(30.0)\n  expect(Os.time()).toBe(1030)\n\
+           Fake.command(\"curl\", fn(args: table<string>) -> (integer, string)\n\
+             return 7, args[1]\n  end)\n\
+           local code, out, err = Os.capture(\"curl 'a b'\")\n\
+           expect(code).toBe(7)\n  expect(out).toBe(\"a b\")\n\
+           local home = Fake.home()\n  expect(Os.getenv(\"HOME\")).toBe(home)\n\
+         end\n\
+         test \"real again\" do\n\
+           expect(Os.time()).toBeGreaterThan(1030)\n\
+           expect(Os.getenv(\"HOME\") ?? \"\").not.toContain(\"saule-test-home\")\n\
+         end\n",
+    );
+    let out = saule(&root, &["test"]);
+    let shown = text(&out);
+    assert!(out.status.success(), "{shown}");
+    assert!(shown.contains("2 passed, 0 failed"), "{shown}");
+}
+
+#[test]
 fn a_folder_inside_the_project_runs_its_tests_only() {
     let root = scratch("folder");
     project(&root);

@@ -175,6 +175,12 @@ Stand-ins for classes in tests: `Mock.of(Class)`, then `Mock.stub`, `Mock.on`,
 `Mock.calls` and `Mock.reset`. See Mocks in the Tests section of
 `LANGUAGE.md`.
 
+#### `Fake`
+
+The clock, other programs and the home folder, faked for one test:
+`Fake.clock`, `Fake.advance`, `Fake.command`, `Fake.allow` and `Fake.home`.
+See Fakes in the Tests section of `LANGUAGE.md`.
+
 #### `expect<T>(value: T) -> Expectation<T>`
 
 The checks a test makes. Each fails the test, showing both values, when it

@@ -624,6 +624,13 @@ fn shell() -> (&'static str, &'static str) {
 
 fn os_execute(args: &[Value]) -> Result<Vec<Value>, String> {
     let cmd = expect_string("Os.execute", args, 0)?;
+    let (faked, words) = crate::stdlib::testing::fake::split_command(&cmd);
+    if let Some(ran) = crate::stdlib::testing::fake::run(&faked, &words) {
+        let ran = ran?;
+        print!("{}", ran.out);
+        eprint!("{}", ran.err);
+        return Ok(vec![Value::Int(ran.code)]);
+    }
     let (program, shell_flag) = shell();
     let status = std::process::Command::new(program)
         .arg(shell_flag)
@@ -676,6 +683,11 @@ fn os_spawn(args: &[Value]) -> Result<Vec<Value>, String> {
         }
     };
     let env = spawn_env(args)?;
+    if let Some(ran) = crate::stdlib::testing::fake::run(&program, &argv) {
+        let ran = ran?;
+        let handle = crate::value::ProcessHandle::finished(&program, ran.code, ran.out.as_bytes(), ran.err.as_bytes());
+        return Ok(vec![Value::Process(Rc::new(RefCell::new(handle)))]);
+    }
     match crate::value::ProcessHandle::spawn(&program, &argv, cwd.as_deref(), &env) {
         Ok(handle) => Ok(vec![Value::Process(Rc::new(RefCell::new(handle)))]),
         Err(_) => Ok(vec![Value::Nil]),
@@ -765,6 +777,11 @@ fn spawn_env(args: &[Value]) -> Result<Vec<(String, String)>, String> {
 /// matching what `Os.execute` already answers in that case.
 fn os_capture(args: &[Value]) -> Result<Vec<Value>, String> {
     let cmd = expect_string("Os.capture", args, 0)?;
+    let (faked, words) = crate::stdlib::testing::fake::split_command(&cmd);
+    if let Some(ran) = crate::stdlib::testing::fake::run(&faked, &words) {
+        let ran = ran?;
+        return Ok(vec![Value::Int(ran.code), str_value(ran.out), str_value(ran.err)]);
+    }
     let (program, shell_flag) = shell();
     let output = std::process::Command::new(program)
         .arg(shell_flag)

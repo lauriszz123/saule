@@ -194,6 +194,7 @@ pub fn run_tests(
     let mut vm = load_program(program)?;
     for name in names {
         vm::trace::clear();
+        saule_runtime::stdlib::testing::set_running(true);
         let result = match vm.call_top_level(entry, name) {
             Some(r) => r.map(|_| ()),
             None => Err(RuntimeError::fault(
@@ -205,6 +206,7 @@ pub fn run_tests(
         if result.is_err() {
             vm.reset_after_failure();
         }
+        saule_runtime::stdlib::testing::set_running(false);
         on_result(name, result);
     }
     // `test "…" do … end`: each with the `before` and `after` blocks of the

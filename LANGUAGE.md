@@ -4588,6 +4588,31 @@ nothing reads. Every public instance method is mocked, inherited ones
 included; static methods are not. A mock's fields start as `nil` and can be
 assigned. A generic class cannot be mocked.
 
+#### Fakes
+
+A test that depends on the time, on another program or on files in the home
+folder fakes them, so it runs the same on every machine. What a test fakes is
+undone when it ends.
+
+```saule
+test "a forecast older than an hour is fetched again" do
+  Fake.clock(1765700000)
+  Fake.command("curl", "{\"temperature\": -3}")
+  local code, out, err = Os.capture("curl --silent https://example.com")
+  expect(out).toContain("-3")
+  Fake.advance(3600)
+  expect(Os.time()).toBe(1765703600)
+end
+```
+
+| Call | Does |
+|---|---|
+| `Fake.clock(at)` | `Os.time`, `Os.timeMillis`, `Os.clock` and the current time of `Os.date` read `at`, in seconds since 1970; `Os.sleep` moves it on and returns at once |
+| `Fake.advance(seconds)` | Moves the fake clock on |
+| `Fake.command("name", answer)` | `Os.spawn`, `Os.capture` and `Os.execute` of that program do not start it. `answer` is the text it prints, or a function given its arguments that returns the text, or an exit code, the text and the error text |
+| `Fake.allow("name")` | Once a test fakes one program, starting any other fails it; this lets the real `name` run |
+| `Fake.home()` | A new empty folder as `HOME` (and `XDG_CONFIG_HOME`, `USERPROFILE`), answering its path; removed when the test ends |
+
 A package's **import name** comes from its own `name:`, not from its repository
 name, which is why Saule needs no central index. `saule install` prints the
 `import` line to use.

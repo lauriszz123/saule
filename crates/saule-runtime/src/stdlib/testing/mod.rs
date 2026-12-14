@@ -23,6 +23,7 @@
 //! declaring a test does nothing.
 
 mod expect;
+pub mod fake;
 pub mod mock;
 mod show;
 
@@ -39,7 +40,9 @@ pub static TESTING_PACKAGE: NativePackage = NativePackage {
     name: "testing",
     version: saule_version::VERSION,
     install,
-    exports: &["test", "describe", "before", "after", "expect", "Mock"],
+    exports: &[
+        "test", "describe", "before", "after", "expect", "Mock", "Fake",
+    ],
     register_sigs,
     builtins: expect::builtins,
     auto_prelude: true,
@@ -107,9 +110,13 @@ pub fn start_file() {
     mock::clear();
 }
 
-/// Whether a test is running; the runner sets it around each one.
+/// Whether a test is running; the runner sets it around each one. When one
+/// ends, what it faked is undone.
 pub fn set_running(on: bool) {
     RUNNING.with(|r| r.set(on));
+    if !on {
+        fake::end_test();
+    }
 }
 
 fn declaring(what: &str) -> Result<(), String> {
@@ -215,6 +222,7 @@ pub fn install(env: &Rc<RefCell<Prelude>>) {
     define_native(env, "after", after);
     define_native(env, "expect", expect::expect);
     mock::install(env);
+    fake::install(env);
 }
 
 pub fn register_sigs() {
@@ -232,4 +240,5 @@ pub fn register_sigs() {
         vec![expect::expectation_of(t_named("T"))],
     );
     mock::register_sigs();
+    fake::register_sigs();
 }
