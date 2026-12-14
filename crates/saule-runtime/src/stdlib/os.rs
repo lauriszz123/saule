@@ -838,10 +838,21 @@ fn os_args(_args: &[Value]) -> Result<Vec<Value>, String> {
 
 // ─── strftime-ish helper ──────────────────────────────────────────────────
 
-/// Implements `%Y %m %d %H %M %S %y %j %w %c %x %X %%`. Unknown specifiers
-/// are passed through literally.
+const MONTHS: [&str; 12] = [
+    "January", "February", "March", "April", "May", "June", "July", "August", "September",
+    "October", "November", "December",
+];
+const WEEKDAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/// Implements `%Y %m %d %e %H %I %M %S %p %y %j %w %a %A %b %B %c %x %X
+/// %%`, names in English. A `-` after the `%` drops a number's padding
+/// (`%-d` is "5", not "05"), as GNU's does. Unknown specifiers are passed
+/// through literally.
 fn format_epoch(format: &str, epoch: i64) -> String {
     let (y, mo, d, hh, mm, ss, wday, yday) = civil_from_epoch(epoch);
+    let month = MONTHS[(mo as usize).clamp(1, 12) - 1];
+    let weekday = WEEKDAYS[(wday as usize) % 7];
+    let hour12 = if hh % 12 == 0 { 12 } else { hh % 12 };
     let mut out = String::with_capacity(format.len() + 16);
     let mut chars = format.chars().peekable();
     while let Some(c) = chars.next() {
@@ -849,25 +860,53 @@ fn format_epoch(format: &str, epoch: i64) -> String {
             out.push(c);
             continue;
         }
+        let bare = chars.peek() == Some(&'-');
+        if bare {
+            chars.next();
+        }
+        // A number at `width` digits, or with none to spare when bare.
+        let number = |n: i64, width: usize| {
+            if bare {
+                n.to_string()
+            } else {
+                format!("{n:0width$}")
+            }
+        };
         match chars.next() {
             Some('Y') => out.push_str(&format!("{y:04}")),
-            Some('m') => out.push_str(&format!("{mo:02}")),
-            Some('d') => out.push_str(&format!("{d:02}")),
-            Some('H') => out.push_str(&format!("{hh:02}")),
-            Some('M') => out.push_str(&format!("{mm:02}")),
-            Some('S') => out.push_str(&format!("{ss:02}")),
-            Some('y') => out.push_str(&format!("{:02}", y % 100)),
-            Some('j') => out.push_str(&format!("{yday:03}")),
+            Some('m') => out.push_str(&number(mo as i64, 2)),
+            Some('d') => out.push_str(&number(d as i64, 2)),
+            Some('e') if bare => out.push_str(&d.to_string()),
+            Some('e') => out.push_str(&format!("{d:>2}")),
+            Some('H') => out.push_str(&number(hh as i64, 2)),
+            Some('I') => out.push_str(&number(hour12 as i64, 2)),
+            Some('M') => out.push_str(&number(mm as i64, 2)),
+            Some('S') => out.push_str(&number(ss as i64, 2)),
+            Some('p') => out.push_str(if hh < 12 { "AM" } else { "PM" }),
+            Some('y') => out.push_str(&number((y % 100) as i64, 2)),
+            Some('j') => out.push_str(&number(yday as i64, 3)),
             Some('w') => out.push_str(&wday.to_string()),
+            Some('a') => out.push_str(&weekday[..3]),
+            Some('A') => out.push_str(weekday),
+            Some('b') => out.push_str(&month[..3]),
+            Some('B') => out.push_str(month),
             Some('c') => out.push_str(&format!("{y:04}-{mo:02}-{d:02} {hh:02}:{mm:02}:{ss:02}")),
             Some('x') => out.push_str(&format!("{y:04}-{mo:02}-{d:02}")),
             Some('X') => out.push_str(&format!("{hh:02}:{mm:02}:{ss:02}")),
             Some('%') => out.push('%'),
             Some(other) => {
                 out.push('%');
+                if bare {
+                    out.push('-');
+                }
                 out.push(other);
             }
-            None => out.push('%'),
+            None => {
+                out.push('%');
+                if bare {
+                    out.push('-');
+                }
+            }
         }
     }
     out
@@ -1265,6 +1304,35 @@ mod tests {
     use super::*;
 
     /// The standard prelude, as the compiler builds it for a module.
+    // 2025-12-05 09:21:07 UTC, a Friday; and 2025-12-05 21:04:00.
+    const MORNING: i64 = 1_764_926_467;
+    const EVENING: i64 = 1_764_968_640;
+
+    #[test]
+    fn date_says_months_and_weekdays_by_name() {
+        assert_eq!(format_epoch("%A %d %B %Y", MORNING), "Friday 05 December 2025");
+        assert_eq!(format_epoch("%a %b", MORNING), "Fri Dec");
+    }
+
+    #[test]
+    fn date_drops_a_number_s_padding_after_a_dash() {
+        assert_eq!(format_epoch("%-d %B at %H:%M", MORNING), "5 December at 09:21");
+        assert_eq!(format_epoch("%-m/%-d %-H:%M", MORNING), "12/5 9:21");
+        assert_eq!(format_epoch("[%e] [%-e]", MORNING), "[ 5] [5]");
+    }
+
+    #[test]
+    fn date_has_a_twelve_hour_clock() {
+        assert_eq!(format_epoch("%I:%M %p", MORNING), "09:21 AM");
+        assert_eq!(format_epoch("%-I:%M %p", EVENING), "9:04 PM");
+    }
+
+    #[test]
+    fn date_leaves_what_it_does_not_know_as_written() {
+        assert_eq!(format_epoch("%Q %-Q 100%%", MORNING), "%Q %-Q 100%");
+        assert_eq!(format_epoch("%Y-%m-%d %H:%M:%S", MORNING), "2025-12-05 09:21:07");
+    }
+
     fn prelude() -> Rc<RefCell<Prelude>> {
         crate::init();
         Prelude::with_std()
