@@ -335,11 +335,22 @@ impl Backend {
                 Some(cached) => cached.clone(),
                 None => {
                     let loaded = saule_project::load(&root);
-                    self.projects.insert(root, loaded.clone());
+                    self.projects.insert(root.clone(), loaded.clone());
                     loaded
                 }
             };
-            if let Some(info) = info {
+            if let Some(mut info) = info {
+                // A test, and a helper beside the tests, imports from
+                // `tests/` as `saule test` lets it (`tests/support/...`).
+                // Only there: the program itself cannot reach the tests.
+                let tests = root.join("tests");
+                let tests = std::fs::canonicalize(&tests).unwrap_or(tests);
+                let within = dir
+                    .map(|d| std::fs::canonicalize(d).unwrap_or_else(|_| d.to_path_buf()))
+                    .is_some_and(|d| d.starts_with(&tests));
+                if within && tests.is_dir() && !info.src_dirs.contains(&tests) {
+                    info.src_dirs.push(tests);
+                }
                 saule_project::set(info);
                 return;
             }

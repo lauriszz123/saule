@@ -21,6 +21,10 @@ history.
   the checker and at run time, records each call, and answers what
   `Mock.stub` or `Mock.on` set. `Mock.calls` reads the calls back
   ([#145](https://github.com/lauriszz123/saule/issues/145)).
+- **Editors see what a test imports from `tests/`.** The language server
+  resolves a test's imports as `saule test` does, so a helper in
+  `tests/support/` is no longer an error in the editor
+  ([#155](https://github.com/lauriszz123/saule/issues/155)).
 - **A `throw` through an `extern interface` call can be caught.** A
   method called through one on an object of this process, or on a mock of
   one, ran apart from its caller, and a `throw` it did not catch ended the
