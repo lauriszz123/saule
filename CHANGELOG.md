@@ -21,6 +21,12 @@ history.
   the checker and at run time, records each call, and answers what
   `Mock.stub` or `Mock.on` set. `Mock.calls` reads the calls back
   ([#145](https://github.com/lauriszz123/saule/issues/145)).
+- **`String.format` and `${…}` formats as in C.** The `+`, space and `#`
+  flags work (`+5`, ` 5`, `0xff`, `010`), zero padding goes after the sign
+  (`-0005`, not `000-5`), `%e` writes its exponent with a sign and two
+  digits (`1.2346e+09`) and six places when none are given, and `%g` gives
+  six significant digits, as `%f` or `%e` by size, without trailing noughts
+  ([#152](https://github.com/lauriszz123/saule/issues/152)).
 - **Docs.** The tour, the first-program guide and the quick reference show
   `${…}` in strings, with a format, and the quick reference has rows for an
   interpolated string and a `[[ … ]]` one. The editors page compares running

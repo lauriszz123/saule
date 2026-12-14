@@ -831,8 +831,19 @@ fn format_one(
     };
     let left_align = flags.contains('-');
     let zero_pad = flags.contains('0') && !left_align;
+    let alternate = flags.contains('#');
+    // What goes before a number that is not negative: `+` or a space.
+    let plus = if flags.contains('+') {
+        "+"
+    } else if flags.contains(' ') {
+        " "
+    } else {
+        ""
+    };
 
-    let core = match spec {
+    // A number is written as its sign, a prefix (`0x`), and its digits, so
+    // that zero padding goes between the two, as C puts it: `-0005`.
+    let (sign, prefix, digits) = match spec {
         's' => {
             // Rendered as `..` and `tostring` render it, so a class's
             // `toString` is called.
@@ -840,19 +851,33 @@ fn format_one(
                 Value::Str(s) => (**s).clone(),
                 other => crate::ops::display_value_native(other)?,
             };
-            if let Some(p) = precision {
+            let s = if let Some(p) = precision {
                 s.chars().take(p).collect::<String>()
             } else {
                 s
-            }
+            };
+            ("", "", s)
         }
         'd' | 'i' => {
             let n = as_int(arg, spec)?;
-            format!("{n}")
+            let sign = if n < 0 { "-" } else { plus };
+            (sign, "", n.unsigned_abs().to_string())
         }
-        'x' => format!("{:x}", as_int(arg, spec)?),
-        'X' => format!("{:X}", as_int(arg, spec)?),
-        'o' => format!("{:o}", as_int(arg, spec)?),
+        'x' | 'X' | 'o' => {
+            let n = as_int(arg, spec)?;
+            let digits = match spec {
+                'x' => format!("{n:x}"),
+                'X' => format!("{n:X}"),
+                _ => format!("{n:o}"),
+            };
+            let prefix = match spec {
+                _ if !alternate || n == 0 => "",
+                'x' => "0x",
+                'X' => "0X",
+                _ => "0",
+            };
+            ("", prefix, digits)
+        }
         'c' => {
             let n = as_int(arg, spec)?;
             let Some(c) = u32::try_from(n).ok().and_then(char::from_u32) else {
@@ -860,18 +885,29 @@ fn format_one(
                     "String.format `%c`: {n} is not a valid character code — `%c` takes a Unicode scalar value: 0 to 1114111, excluding 55296 to 57343"
                 ));
             };
-            c.to_string()
+            ("", "", c.to_string())
         }
         'f' | 'g' | 'e' => {
             let x = as_float(arg, spec)?;
-            match (spec, precision) {
-                ('f', Some(p)) => format!("{x:.*}", p),
-                ('f', None) => format!("{x:.6}"),
-                ('e', Some(p)) => format!("{x:.*e}", p),
-                ('e', None) => format!("{x:e}"),
-                ('g', Some(_)) | ('g', None) => format!("{x}"),
-                _ => unreachable!(),
-            }
+            let sign = if x.is_sign_negative() && !x.is_nan() {
+                "-"
+            } else {
+                plus
+            };
+            let x = x.abs();
+            let digits = if x.is_nan() {
+                "nan".to_string()
+            } else if x.is_infinite() {
+                "inf".to_string()
+            } else {
+                let p = precision.unwrap_or(6);
+                match spec {
+                    'f' => format!("{x:.p$}"),
+                    'e' => c_exponent(x, p),
+                    _ => c_general(x, p, alternate),
+                }
+            };
+            (sign, "", digits)
         }
         other => {
             return Err(format!(
@@ -881,27 +917,72 @@ fn format_one(
         }
     };
 
-    // Apply width padding.
-    let Some(w) = width else { return Ok(core) };
-    if core.chars().count() >= w {
-        return Ok(core);
+    let len = sign.chars().count() + prefix.len() + digits.chars().count();
+    let pad = width.map_or(0, |w| w.saturating_sub(len));
+    let numeric = !matches!(spec, 's' | 'c');
+    let finite = !(digits == "inf" || digits == "nan");
+    let mut out = String::with_capacity(len + pad);
+    if left_align {
+        out.push_str(sign);
+        out.push_str(prefix);
+        out.push_str(&digits);
+        out.extend(std::iter::repeat_n(' ', pad));
+    } else if zero_pad && numeric && finite {
+        out.push_str(sign);
+        out.push_str(prefix);
+        out.extend(std::iter::repeat_n('0', pad));
+        out.push_str(&digits);
+    } else {
+        out.extend(std::iter::repeat_n(' ', pad));
+        out.push_str(sign);
+        out.push_str(prefix);
+        out.push_str(&digits);
     }
-    let pad = w - core.chars().count();
-    let pad_char = if zero_pad && matches!(spec, 'd' | 'i' | 'x' | 'X' | 'o' | 'f' | 'e' | 'g') {
-        '0'
+    Ok(out)
+}
+
+/// `x` (not negative, finite) as C's `%.{p}e`: one digit, `p` places, and
+/// an exponent with its sign and at least two digits, `1.2346e+09`.
+fn c_exponent(x: f64, p: usize) -> String {
+    let rust = format!("{x:.p$e}");
+    let (mantissa, exponent) = rust.split_once('e').unwrap_or((&rust, "0"));
+    let exponent: i32 = exponent.parse().unwrap_or(0);
+    let sign = if exponent < 0 { '-' } else { '+' };
+    format!("{mantissa}e{sign}{:02}", exponent.unsigned_abs())
+}
+
+/// `x` (not negative, finite) as C's `%.{p}g`: `p` significant digits, as
+/// `%f` where the exponent is from -4 to below `p` and as `%e` otherwise,
+/// with the noughts after the point left out unless `alternate` (`#`).
+fn c_general(x: f64, p: usize, alternate: bool) -> String {
+    let p = p.max(1);
+    // The exponent `%e` would show, after rounding to `p` digits.
+    let rounded = format!("{x:.*e}", p - 1);
+    let exponent: i32 = rounded
+        .split_once('e')
+        .and_then(|(_, e)| e.parse().ok())
+        .unwrap_or(0);
+    let p_i = i32::try_from(p).unwrap_or(i32::MAX);
+    let text = if exponent < -4 || exponent >= p_i {
+        c_exponent(x, p - 1)
     } else {
-        ' '
+        let places = usize::try_from(p_i - 1 - exponent).unwrap_or(0);
+        format!("{x:.places$}")
     };
-    Ok(if left_align {
-        let mut s = core;
-        s.extend(std::iter::repeat_n(pad_char, pad));
-        s
+    if alternate {
+        return text;
+    }
+    // Noughts after the point, and then the point, left out.
+    let (number, exponent) = match text.split_once('e') {
+        Some((m, e)) => (m.to_string(), format!("e{e}")),
+        None => (text, String::new()),
+    };
+    let number = if number.contains('.') {
+        number.trim_end_matches('0').trim_end_matches('.').to_string()
     } else {
-        let mut s = String::with_capacity(w);
-        s.extend(std::iter::repeat_n(pad_char, pad));
-        s.push_str(&core);
-        s
-    })
+        number
+    };
+    format!("{number}{exponent}")
 }
 
 fn as_int(v: &Value, spec: char) -> Result<i64, String> {
@@ -1480,6 +1561,49 @@ mod tests {
 
     fn s(text: &str) -> Value {
         Value::Str(SauleStr::new(text.to_string()))
+    }
+
+    /// `String.format(fmt, args…)`, as text.
+    fn fmt(format: &str, args: &[Value]) -> String {
+        let mut all = vec![s(format)];
+        all.extend_from_slice(args);
+        format_args_impl(&all).unwrap()
+    }
+
+    #[test]
+    fn format_flags_are_as_in_c() {
+        let (i, f) = (Value::Int, Value::Float);
+        assert_eq!(fmt("[%+d][% d][%+d]", &[i(5), i(5), i(-5)]), "[+5][ 5][-5]");
+        assert_eq!(fmt("[%05d][%05.1f][%-5d|]", &[i(-5), f(-2.5), i(-5)]), "[-0005][-02.5][-5   |]");
+        assert_eq!(fmt("[%#x][%#X][%#o][%#x][%06x]", &[i(255), i(255), i(8), i(0), i(255)]), "[0xff][0XFF][010][0][0000ff]");
+        assert_eq!(fmt("[%#06x]", &[i(255)]), "[0x00ff]");
+        assert_eq!(fmt("[%+.2f][% .1f]", &[f(3.0), f(2.25)]), "[+3.00][ 2.2]");
+        assert_eq!(fmt("[%5s][%-5s|][%.2s]", &[s("ab"), s("ab"), s("abc")]), "[   ab][ab   |][ab]");
+    }
+
+    #[test]
+    fn format_exponent_is_as_in_c() {
+        let f = Value::Float;
+        assert_eq!(fmt("%.4e", &[f(1_234_567_890.0)]), "1.2346e+09");
+        assert_eq!(fmt("%e", &[f(1e-8)]), "1.000000e-08");
+        assert_eq!(fmt("%.0e", &[f(5.0)]), "5e+00");
+        assert_eq!(fmt("%010.3e", &[f(-12.5)]), "-1.250e+01");
+        assert_eq!(fmt("%e", &[f(1e300)]), "1.000000e+300");
+    }
+
+    #[test]
+    fn format_general_is_as_in_c() {
+        let f = Value::Float;
+        assert_eq!(fmt("[%g][%g][%g][%g]", &[f(3.0), f(0.0001), f(1_234_567.0), f(100_000.0)]), "[3][0.0001][1.23457e+06][100000]");
+        assert_eq!(fmt("[%.3g][%g][%g][%#.3g]", &[f(1.23456), f(1e-10), f(0.0), f(1.0)]), "[1.23][1e-10][0][1.00]");
+        assert_eq!(fmt("[%+g][%.10g][%g]", &[f(2.5), f(0.1), f(0.00001234)]), "[+2.5][0.1][1.234e-05]");
+    }
+
+    #[test]
+    fn format_not_a_number_and_infinity_are_named_as_in_c() {
+        let f = Value::Float;
+        assert_eq!(fmt("[%f][%e][%g]", &[f(f64::NAN), f(f64::INFINITY), f(f64::NEG_INFINITY)]), "[nan][inf][-inf]");
+        assert_eq!(fmt("[%05.1f]", &[f(f64::NEG_INFINITY)]), "[ -inf]");
     }
 
     /// What a native answered, in a form two answers can be compared in.

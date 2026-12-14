@@ -996,13 +996,18 @@ end
 
 #### `String.format(fmt: string, ...any) -> string`
 
-C-style formatting. The specifiers are `%d` and `%i` (integer), `%f` and
-`%g` (float), `%s` (any value, rendered as `tostring` would), `%x` and `%X`
-(hexadecimal), `%o` (octal), `%c` (a character from a codepoint) and `%%`
-for a literal percent sign.
+C-style formatting. The specifiers are `%d` and `%i` (integer), `%f`, `%e`
+and `%g` (number), `%s` (any value, rendered as `tostring` would), `%x` and
+`%X` (hexadecimal), `%o` (octal), `%c` (a character from a codepoint) and
+`%%` for a literal percent sign.
 
 Width, precision and flags work as they do in C: `%-5s` left-aligns in five
-columns, `%05.1f` pads with zeros to five columns with one decimal place.
+columns, `%05.1f` pads with zeros to five columns with one decimal place,
+after the sign (`-02.5`). `+` writes a sign on a positive number too, a space
+puts a space there, and `#` writes `0x` before hexadecimal and `0` before
+octal. `%e` is one digit, the places, and an exponent of at least two digits
+(`1.2346e+09`); `%g` is the shorter of `%f` and `%e` to six significant
+digits, or as many as the precision says, with no noughts after the point.
 
 The same specifiers, without the `%`, format a value inside a string:
 `"${price:.2f}"` is `String.format("%.2f", price)`. See
@@ -1014,6 +1019,7 @@ println(String.format("%.2f", 3.14159))             -- 3.14
 println(String.format("%-6s|", "hp"))               -- hp    |
 println(String.format("%06.2f", 3.14159))           -- 003.14
 println(String.format("%x and %X", 255, 255))       -- ff and FF
+println(String.format("%+d %#x %.3e", 5, 255, 1234.5)) -- +5 0xff 1.234e+03
 println(String.format("%s scored %d%%", "Ada", 98)) -- Ada scored 98%
 
 -- `%s` takes anything, including a class that implements `OpToString`.
