@@ -504,7 +504,6 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
             // `None` and everything downstream of it went unchecked.
             if let Expr::Ident(name) = &callee.value
                 && funcs::lookup(name).is_none()
-                && crate::sigs::lookup(name).is_none()
                 && let Some(ty) = scope.lookup(name)
                 && let Type::Function { ret, .. } = strip_nullable(ty.clone())
             {
@@ -1224,6 +1223,10 @@ pub(crate) fn matches_base(a: &Type, b: &Type) -> bool {
 /// — `File.read` (resolved by looking at the receiver's inferred type).
 pub(crate) fn native_callee_name(callee: &Spanned<Expr>, scope: &Scope) -> Option<String> {
     match &callee.value {
+        // A name the program declares, as a function or a variable, is its
+        // own and not the prelude's: `fn describe(x)` in a program shadows
+        // the prelude's `describe`, at run time and so here.
+        Expr::Ident(n) if declares(n, scope) => None,
         Expr::Ident(n) => Some(n.clone()),
         Expr::Member { obj, name } => {
             // Prefer the receiver Ident as a module name only when it
@@ -1250,6 +1253,15 @@ pub(crate) fn native_callee_name(callee: &Spanned<Expr>, scope: &Scope) -> Optio
         }
         _ => None,
     }
+}
+
+/// Whether the program declares `name` itself — a top-level function, a
+/// variable in scope, or a method of the class being checked, called
+/// without `self.` — which shadows a prelude native of the same name.
+pub(crate) fn declares(name: &str, scope: &Scope) -> bool {
+    funcs::lookup(name).is_some()
+        || scope.lookup(name).is_some()
+        || current_class().is_some_and(|class| saule_semantic::lookup_method(&class, name).is_some())
 }
 
 /// Collapse a returns-list into a single inferred type: single returns stay

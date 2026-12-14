@@ -128,7 +128,7 @@ matching, generics, error handling and the module system.
 | `saule repl [file\|project]` | Start an interactive REPL session |
 | `saule build` | Build a project into one executable |
 | `saule check` | Typecheck without executing |
-| `saule test` | Run every `fn test_*` in `tests/` and `*_test.sau` |
+| `saule test` | Run the tests in `tests/` and `*_test.sau` files |
 | `saule fmt -w <file>` | Format source in place (without `-w` it prints the result) |
 | `saule init [--lib]` | Scaffold a project or a library |
 | `saule install` / `update` / `remove` / `list` | Manage dependencies |

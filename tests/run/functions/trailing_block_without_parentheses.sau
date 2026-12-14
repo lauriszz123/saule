@@ -1,0 +1,27 @@
+-- A plain name called with only a block, or with only a string and a block,
+-- may leave out the parentheses: `view do … end` is `view() do … end`, and
+-- `section "Title" do … end` is `section("Title") do … end`.
+
+fn view(body: fn() -> nil) -> nil
+  body()
+end
+
+fn section(title: string, body: fn() -> nil) -> nil
+  println("[" .. title .. "]")
+  body()
+end
+
+view do
+  println("hi")
+end
+
+section "Title" do
+  println("inside")
+end
+
+-- A loop header still ends at `do`.
+local running = true
+while running do
+  println("loop")
+  running = false
+end

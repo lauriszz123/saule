@@ -1,9 +1,11 @@
 //! `saule test` — run a project's tests.
 //!
-//! A test is a top-level function with no parameters whose name starts with
-//! `test_`. It passes unless it fails: a false `assert`, a `throw` nothing
-//! catches, or any runtime error. A test file is any `.sau` under `tests/`, or
-//! one ending `_test.sau` under the project's source directories.
+//! A test is a `test "name" do … end` block, inside any number of
+//! `describe "name" do … end` groups, or a top-level function with no
+//! parameters whose name starts with `test_`. It passes unless it fails: an
+//! `expect` that does not hold, a false `assert`, a `throw` nothing catches,
+//! or any runtime error. A test file is any `.sau` under `tests/`, or one
+//! ending `_test.sau` under the project's source directories.
 //!
 //! Each file is its own program and runs its top level once, so one file
 //! cannot disturb another. Tests within a file share that top level, and one
@@ -90,30 +92,35 @@ fn run_test_file(path: &Path, filter: Option<&str>, tally: &mut Tally) {
         }
     };
 
-    let names: Vec<String> = test_names(&module)
-        .into_iter()
-        .filter(|n| filter.is_none_or(|f| n.contains(f)))
-        .collect();
-    if names.is_empty() {
-        return;
-    }
+    let wanted = |name: &str| filter.is_none_or(|f| name.contains(f));
+    let names: Vec<String> = test_names(&module).into_iter().filter(|n| wanted(n)).collect();
 
-    println!("{shown}");
-    let outcome = saule_vm::run_tests(program, &names, |test, result| match result {
-        Ok(()) => {
-            println!("  ok    {test}");
-            tally.passed += 1;
+    // The file's name is printed with its first result: a file whose
+    // tests were all filtered out says nothing.
+    let mut heading = Some(shown);
+    let outcome = saule_vm::run_tests(program, &names, wanted, |test, result| {
+        if let Some(shown) = heading.take() {
+            println!("{shown}");
         }
-        Err(e) => {
-            println!("  FAIL  {test}");
-            print_failure(Report::new(e).with_source_code(make_src()));
-            tally.failed += 1;
+        match result {
+            Ok(()) => {
+                println!("  ok    {test}");
+                tally.passed += 1;
+            }
+            Err(e) => {
+                println!("  FAIL  {test}");
+                print_failure(Report::new(e).with_source_code(make_src()));
+                tally.failed += 1;
+            }
         }
     });
     if let Err(e) = outcome {
+        if let Some(shown) = heading.take() {
+            println!("{shown}");
+        }
         println!("  FAIL  the file's top level failed, so its tests could not run");
         print_failure(Report::new(e).with_source_code(make_src()));
-        tally.failed += names.len();
+        tally.failed += names.len().max(1);
     }
 }
 
@@ -135,8 +142,8 @@ pub(crate) fn cmd_test(target: Option<PathBuf>, filter: Option<String>) {
 
     if tally.passed + tally.failed == 0 {
         println!(
-            "No tests found. A test is a top-level `fn test_name()`, in a file under \
-             `tests/` or one ending `_test.sau`."
+            "No tests found. A test is a `test \"name\" do … end` block or a top-level \
+             `fn test_name()`, in a file under `tests/` or one ending `_test.sau`."
         );
         return;
     }

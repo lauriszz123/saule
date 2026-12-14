@@ -306,7 +306,7 @@ saule test [OPTIONS] [TARGET]
 
 | Option | Description |
 |---|---|
-| `--filter <TEXT>` | Only run tests whose name contains this text |
+| `--filter <TEXT>` | Only run tests whose full name ("group › test") contains this text |
 
 A test is a top-level function named `test_...` with no parameters. In a project
 it is looked for in `tests/` and in files ending `_test.sau` in the source

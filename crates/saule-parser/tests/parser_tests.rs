@@ -415,13 +415,29 @@ fn trailing_block_allowed_inside_an_argument_list_in_a_header() {
 }
 
 #[test]
-fn bare_identifier_takes_no_trailing_block() {
-    // Only a call can carry one, so `View do … end` is an error rather than a
-    // silently different parse.
-    let tokens = Lexer::new("View do\n    Text(\"hi\")\nend")
-        .tokenize()
-        .expect("lex ok");
-    assert!(parse(tokens).is_err());
+fn bare_identifier_with_a_block_is_a_call_with_one_argument() {
+    // `before do … end` is `before() do … end` (#144).
+    let m = parse_src("View do\n    Text(\"hi\")\nend");
+    let Stmt::Expr(e) = &m.stmts[0].value else { panic!("not an expression statement") };
+    let Expr::Call { callee, args, .. } = &e.value else { panic!("not a call") };
+    assert!(matches!(&callee.value, Expr::Ident(n) if n == "View"));
+    assert_eq!(args.len(), 1);
+}
+
+#[test]
+fn bare_identifier_with_a_string_and_a_block_is_a_call_with_two_arguments() {
+    // `test "x" do … end` is `test("x") do … end` (#144).
+    let m = parse_src("test \"adds\" do\n    x = 1\nend");
+    let Stmt::Expr(e) = &m.stmts[0].value else { panic!("not an expression statement") };
+    let Expr::Call { args, .. } = &e.value else { panic!("not a call") };
+    assert!(matches!(&args[0], CallArg::Positional(s) if matches!(&s.value, Expr::Str(t) if t == "adds")));
+    assert_eq!(args.len(), 2);
+}
+
+#[test]
+fn a_loop_header_still_ends_at_do() {
+    let m = parse_src("while running do\n    x = 1\nend");
+    assert!(matches!(m.stmts[0].value, Stmt::While { .. }));
 }
 
 // ── Arrow lambdas with a declared return type ───────────────────────────────

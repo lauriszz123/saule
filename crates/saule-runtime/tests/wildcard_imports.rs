@@ -46,7 +46,7 @@ export class Circle
   end
 end
 
-export fn describe() -> string
+export fn outline() -> string
   return \"shape\"
 end
 
@@ -65,7 +65,7 @@ from \"shapes\" import *
 
 fn run() -> nil
   local a = Circle.area(2.0)
-  local b = describe()
+  local b = outline()
   local c = Tween(1.5)
 end
 ",
@@ -165,13 +165,13 @@ from \"shapes\" import Circle as Round
 
 fn run() -> nil
   local a = Round.area(2.0)
-  local b = describe()
+  local b = outline()
 end
 ",
         &dir,
     );
 
-    assert_eq!(found, ["describe"], "only the listed name is in scope");
+    assert_eq!(found, ["outline"], "only the listed name is in scope");
 
     let _ = std::fs::remove_dir_all(&dir);
 }

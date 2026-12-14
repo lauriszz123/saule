@@ -1923,6 +1923,25 @@ the way every other block in Saule is: a keyword opens it and `end` closes it.
 `do` is the same keyword that introduces a loop body, and it means the same
 thing here — a block of statements follows.
 
+A plain name called with only a string, or with nothing, may leave out the
+parentheses in front of its block. It is how tests are written:
+
+```saule
+describe "addition" do
+    before do
+        println("ready")
+    end
+
+    test "one and two make three" do
+        expect(1 + 2).toBe(3)
+    end
+end
+```
+
+`test "x" do … end` is `test("x") do … end`, and `before do … end` is
+`before() do … end`. Only a name may be called this way, never `a.b "x"`, and
+only with `do` after it, so a loop header (`while running do`) is still a loop.
+
 #### Parameters
 
 A trailing block takes parameters and a return type in parentheses after `do`,
@@ -4454,24 +4473,67 @@ already pinned to its commit in `saule.lock` are not repinned.
 
 ### Tests
 
-`saule test` runs every top-level function named `test_...` that takes no
-parameters, in any `.sau` file under `tests/` and any file ending `_test.sau` in
-the source directories:
+`saule test` runs the tests in every `.sau` file under `tests/`, and in any
+file ending `_test.sau` in the source directories. A test is a `test` block,
+grouped with `describe` and checked with `expect`. All of them are in scope
+everywhere, like `assert`, so a test file needs no import for them:
 
 ```saule
 fn add(a: integer, b: integer) -> integer
   return a + b
 end
 
-fn test_adds()
-  assert(add(1, 2) == 3, "one and two make three")
+describe "add" do
+  test "adds small numbers" do
+    expect(add(1, 2)).toBe(3)
+  end
+
+  test "adds negative numbers" do
+    expect(add(-1, -2)).toBe(-3)
+  end
 end
 ```
 
-A test fails if an `assert` fails, a `throw` goes uncaught, or a runtime error
-occurs, and the rest still run. `saule test --filter adds` runs only the tests
-whose name contains `adds`, and the command exits 1 if any test failed. Each file
-runs as its own program, so tests in one file share its top-level variables.
+`describe` blocks nest, and a test's name is its groups' names and its own:
+"add › adds small numbers". A `before do … end` block runs ahead of every test
+in its group and the groups inside it, and an `after do … end` block runs once
+each of those tests is done, even when it failed. Outer groups' `before` blocks
+run first and their `after` blocks last. A hook covers its whole group, written
+above the tests or below them. Each test file runs as its own program, so its
+tests share its top-level variables, and a `before` block is the place to give
+them fresh values.
+
+A test fails when an `expect` does not hold, an `assert` fails, a `throw` goes
+uncaught, or a runtime error occurs, and the rest still run. The report shows
+the failing line and both values:
+
+```text
+  FAIL  add › adds small numbers
+  × expect(received).toBe(expected)
+  │   expected: 3
+  │   received: 4
+```
+
+`expect(value)` gives these checks, and `expect(value).not` gives each one
+turned around (`expect(found).not.toBeNil()`):
+
+| Check | Holds when the value |
+|---|---|
+| `toBe(expected)` | is `==` to `expected`: the same object, for tables and objects |
+| `toEqual(expected)` | is built the same way: equal items, fields, or variant and values |
+| `toBeNil()`, `toBeTrue()`, `toBeFalse()` | is `nil`, `true`, `false` |
+| `toBeNear(expected, within?)` | is a number at most `within` (0.000001) from `expected` |
+| `toBeGreaterThan(other)`, `toBeLessThan(other)` | compares so with `other` |
+| `toBeAtLeast(other)`, `toBeAtMost(other)` | compares so with `other` |
+| `toContain(item)` | is a string holding `item`, or a table with an item equal to it |
+| `toHaveLength(n)` | is a string of `n` characters, or a table or bytes of length `n` |
+| `toMatch(pattern)` | is a string a `String.match` pattern finds a match in |
+| `toThrow(expected?)` | is a function that fails when called: with an error class, by throwing one of that class; with a string, with that text in its message |
+
+`saule test --filter adds` runs only the tests whose full name contains
+`adds`, and the command exits 1 if any test failed. A top-level function named
+`test_...` that takes no parameters is a test too, as it was before `test`
+blocks.
 
 Give a test file a name no module has: `tests/calc.sau` importing `"calc"` finds
 itself first.

@@ -58,6 +58,9 @@ fn callee_signature_and_return(
             if let Some(info) = funcs::lookup(name) {
                 return Some((from_params(&info.params, info.type_params.clone()), None));
             }
+            if scope.lookup(name).is_some() {
+                return None;
+            }
             let sig = crate::sigs::lookup(name)?;
             Some(((sig.params, Vec::new(), sig.type_params), None))
         }
@@ -130,7 +133,9 @@ pub(crate) fn variadic_slot(callee: &Expr, scope: &Scope) -> Option<Option<Varia
             if let Some(info) = funcs::lookup(name) {
                 return Some(from_params(&info.params, info.type_params.clone()));
             }
-            if let Some(sig) = crate::sigs::lookup(name) {
+            if scope.lookup(name).is_none()
+                && let Some(sig) = crate::sigs::lookup(name)
+            {
                 return Some(from_native(sig));
             }
         }

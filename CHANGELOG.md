@@ -4,6 +4,20 @@ Newest first. Releases not listed here had no notes written for them; see
 [GitHub Releases](https://github.com/lauriszz123/saule/releases) and the commit
 history.
 
+## 26.39
+
+### Added
+
+- **`test`, `describe`, `before`, `after` and `expect`.** A test reads
+  `test "adds a place" do … end`, grouped in `describe` blocks with `before`
+  and `after` hooks, and checks with `expect(value).toBe(expected)`,
+  `toEqual`, `toContain`, `toThrow(ErrorClass)` or `toThrow("part of the message")` and the rest, each turned around with
+  `.not`. A failure shows the expected and received values at the failing
+  line. A name called with only a string, or nothing, may leave out the
+  parentheses before a trailing block (`view do … end` was an error).
+  `fn test_*` tests still run
+  ([#144](https://github.com/lauriszz123/saule/issues/144)).
+
 ## 26.38
 
 ### Fixed

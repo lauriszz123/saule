@@ -149,6 +149,42 @@ println(expectString(3))        -- expected a string, got integer
 println(typeof(Point()) == typeof(Pixel()))   -- false
 ```
 
+### Testing
+
+What `saule test` runs; see the Tests section of `LANGUAGE.md` for the whole of
+it. Outside `saule test`, declaring a test only records it.
+
+#### `test(name: string, body: fn() -> nil) -> nil`
+
+Declares a test: `test "adds a place" do … end`.
+
+#### `describe(name: string, body: fn() -> nil) -> nil`
+
+Groups the tests and hooks declared in `body`, which runs at once:
+`describe "Places" do … end`. Groups nest.
+
+#### `before(body: fn() -> nil) -> nil` / `after(body: fn() -> nil) -> nil`
+
+A block run ahead of, or after, every test of the group it is declared in,
+and of the groups inside that one. An `after` block runs even when the test
+failed.
+
+#### `expect<T>(value: T) -> Expectation<T>`
+
+The checks a test makes. Each fails the test, showing both values, when it
+does not hold; `.not` turns each around.
+
+```saule
+test "checks" do
+  expect(1 + 2).toBe(3)
+  expect({1, 2}).toEqual({1, 2})
+  expect("Kaunas").toHaveLength(6)
+  expect("Kaunas").not.toContain("Vilnius")
+  expect(0.1 + 0.2).toBeNear(0.3)
+  expect(fn() error("no network") end).toThrow("network")
+end
+```
+
 ### Failing
 
 #### `assert<T>(v: T?, msg: string?) -> T`
