@@ -311,6 +311,9 @@ the tests in it.
 |---|---|
 | `--filter <TEXT>` | Only run tests whose full name ("group › test") contains this text |
 | `--update-snapshots` | Take each picture snapshot as drawn now, in place of the one kept |
+| `--exact` | With `--filter`: only the test or group of exactly that full name |
+| `--list` | List the tests and groups, each with its file and line, without running them |
+| `--json` | One JSON object a line: each test listed, or each result, for an editor's test explorer |
 
 A test is a `test "name" do … end` block, or a top-level function named
 `test_...` with no parameters. In a project

@@ -38,6 +38,8 @@ mod native_names;
 mod nav;
 mod sighelp;
 #[cfg(feature = "server")]
+mod lens;
+#[cfg(feature = "server")]
 mod symbols;
 
 #[cfg(feature = "server")]
@@ -449,6 +451,10 @@ impl LanguageServer for Backend {
                 references_provider: Some(OneOf::Left(true)),
                 document_highlight_provider: Some(OneOf::Left(true)),
                 document_symbol_provider: Some(OneOf::Left(true)),
+                // "Run" over each test (`lens.rs`).
+                code_lens_provider: Some(tower_lsp::lsp_types::CodeLensOptions {
+                    resolve_provider: Some(false),
+                }),
                 inlay_hint_provider: Some(tower_lsp::lsp_types::OneOf::Left(true)),
                 completion_provider: Some(tower_lsp::lsp_types::CompletionOptions {
                     // `.` opens member completion; the rest re-trigger after
@@ -720,6 +726,13 @@ impl LanguageServer for Backend {
             .document_symbols(&params.text_document.uri)
             .await
             .map(DocumentSymbolResponse::Nested))
+    }
+
+    async fn code_lens(
+        &self,
+        params: tower_lsp::lsp_types::CodeLensParams,
+    ) -> Result<Option<Vec<tower_lsp::lsp_types::CodeLens>>> {
+        Ok(self.code_lenses(&params.text_document.uri).await)
     }
 
     async fn inlay_hint(&self, params: InlayHintParams) -> Result<Option<Vec<InlayHint>>> {

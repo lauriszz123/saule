@@ -32,7 +32,7 @@ impl Backend {
 }
 
 fn build(module: &Module, source: &str, idx: &LineIndex) -> Vec<DocumentSymbol> {
-    let mut out = Vec::new();
+    let mut out = tests(module, source, idx);
     for stmt in &module.stmts {
         let Stmt::Decl(d) = &stmt.value else {
             continue;
@@ -241,6 +241,62 @@ fn symbol(
     }
 }
 
+/// `test` blocks and their `describe` groups, nested as they are written,
+/// each by its own name (the outline shows the groups round it). A
+/// `fn test_...()` is listed as the function it is.
+fn tests(module: &Module, source: &str, idx: &LineIndex) -> Vec<DocumentSymbol> {
+    let mut roots: Vec<DocumentSymbol> = Vec::new();
+    // The groups open round the next item, outermost first, by full name.
+    let mut open: Vec<(String, DocumentSymbol)> = Vec::new();
+    let close = |open: &mut Vec<(String, DocumentSymbol)>, roots: &mut Vec<DocumentSymbol>| {
+        let (_, done) = open.pop().expect("an open group");
+        match open.last_mut() {
+            Some((_, parent)) => parent.children.get_or_insert_with(Vec::new).push(done),
+            None => roots.push(done),
+        }
+    };
+    for item in saule_ast::test_items(module) {
+        if item.kind == saule_ast::TestKind::Function {
+            continue;
+        }
+        while let Some((group, _)) = open.last() {
+            if item.name.starts_with(&format!("{group}{}", saule_ast::TEST_NAME_SEPARATOR)) {
+                break;
+            }
+            close(&mut open, &mut roots);
+        }
+        let own = item
+            .name
+            .rsplit(saule_ast::TEST_NAME_SEPARATOR)
+            .next()
+            .unwrap_or(&item.name)
+            .to_string();
+        let group = item.kind == saule_ast::TestKind::Group;
+        let made = symbol(
+            &own,
+            if group { SymbolKind::NAMESPACE } else { SymbolKind::METHOD },
+            Some(if group { "describe" } else { "test" }.to_string()),
+            &item.span,
+            &own,
+            source,
+            idx,
+            group.then(Vec::new),
+        );
+        if group {
+            open.push((item.name.clone(), made));
+        } else {
+            match open.last_mut() {
+                Some((_, parent)) => parent.children.get_or_insert_with(Vec::new).push(made),
+                None => roots.push(made),
+            }
+        }
+    }
+    while !open.is_empty() {
+        close(&mut open, &mut roots);
+    }
+    roots
+}
+
 /// First whole-word occurrence of `name` inside `range`. Lifted from
 /// [`crate::hover::util`] but redeclared locally to avoid widening
 /// that module's `pub(super)` boundary.
@@ -443,5 +499,23 @@ mod tests {
         assert_eq!(got[1].0, "Pair");
         assert_eq!(got[1].2.as_deref(), Some("table<A, B>"));
         assert_eq!(got[2].0, "Bus");
+    }
+
+    #[test]
+    fn tests_are_in_the_outline_inside_their_groups() {
+        let syms = outline(
+            "describe \"Cart\" do\n  describe \"empty\" do\n    test \"has none\" do\n    end\n  end\n  test \"adds\" do\n  end\nend\ntest \"alone\" do\nend\n",
+        );
+        let shape = |s: &DocumentSymbol| -> String {
+            let inner: Vec<String> = s.children.iter().flatten().map(|c| {
+                let deeper: Vec<String> = c.children.iter().flatten().map(|d| d.name.clone()).collect();
+                if deeper.is_empty() { c.name.clone() } else { format!("{}[{}]", c.name, deeper.join(",")) }
+            }).collect();
+            if inner.is_empty() { s.name.clone() } else { format!("{}[{}]", s.name, inner.join(",")) }
+        };
+        let got: Vec<String> = syms.iter().map(shape).collect();
+        assert_eq!(got, ["Cart[empty[has none],adds]", "alone"]);
+        assert_eq!(syms[0].kind, SymbolKind::NAMESPACE);
+        assert_eq!(syms[1].kind, SymbolKind::METHOD);
     }
 }

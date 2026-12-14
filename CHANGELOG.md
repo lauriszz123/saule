@@ -21,6 +21,14 @@ history.
   the checker and at run time, records each call, and answers what
   `Mock.stub` or `Mock.on` set. `Mock.calls` reads the calls back
   ([#145](https://github.com/lauriszz123/saule/issues/145)).
+- **Tests in editors.** `saule test --list` lists each test and group with
+  its file and line without running them, `--json` writes one event a line
+  for a test explorer, and `--exact` runs one test or group by its full name.
+  The language server puts a ▶ over each test and group (and one for the
+  whole file), and the outline lists tests inside their groups. Every `Mock`,
+  `Fake` and `Expectation` function has hover text and parameter names. The
+  website has a Testing page
+  ([#150](https://github.com/lauriszz123/saule/issues/150)).
 - **Tests import helpers kept in `tests/`** (`from support.Web import Web`)
   ([#149](https://github.com/lauriszz123/saule/issues/149)).
 - **`saule test --update-snapshots`**, and libraries can tell they run

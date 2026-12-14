@@ -151,7 +151,7 @@ println(typeof(Point()) == typeof(Pixel()))   -- false
 
 ### Testing
 
-What `saule test` runs; see the Tests section of `LANGUAGE.md` for the whole of
+What `saule test` runs; see the Testing section of `LANGUAGE.md` for the whole of
 it. Outside `saule test`, declaring a test only records it.
 
 #### `test(name: string, body: fn() -> nil) -> nil`
@@ -169,17 +169,71 @@ A block run ahead of, or after, every test of the group it is declared in,
 and of the groups inside that one. An `after` block runs even when the test
 failed.
 
-#### `Mock`
+#### `Mock.of(class: any) -> any`
 
-Stand-ins for classes in tests: `Mock.of(Class)`, then `Mock.stub`, `Mock.on`,
-`Mock.calls` and `Mock.reset`. See Mocks in the Tests section of
+A stand-in for an instance of `class`, one of the program's own classes: to
+the checker it is that class. Every method answers `nil` until told
+otherwise, and every call is kept. See Mocks in the Testing section of
 `LANGUAGE.md`.
 
-#### `Fake`
+```saule
+local forecasts: Forecasts = Mock.of(Forecasts)
+```
 
-The clock, other programs and the home folder, faked for one test:
-`Fake.clock`, `Fake.advance`, `Fake.command`, `Fake.allow` and `Fake.home`.
-See Fakes in the Tests section of `LANGUAGE.md`.
+#### `Mock.stub(mock: any, method: string, value: any) -> nil`
+
+`method` answers `value` from now on.
+
+#### `Mock.on(mock: any, method: string, handler: any) -> nil`
+
+`method` answers what `handler` returns, called with the method's arguments.
+
+```saule
+Mock.on(forecasts, "today") do
+  return "Sunny"
+end
+```
+
+#### `Mock.calls(mock: any, method: string) -> table<table<any>>`
+
+The calls made to `method` so far, oldest first, each the table of its
+arguments.
+
+#### `Mock.reset(mock: any) -> nil`
+
+Forget the calls kept and the answers given.
+
+#### `Fake.clock(at: integer) -> nil`
+
+From now until the test ends, `Os.time`, `Os.timeMillis`, `Os.clock` and the
+current time of `Os.date` read `at`, in seconds since 1970 (an `integer` or a
+`float`), and `Os.sleep` moves it on and returns at once.
+
+#### `Fake.advance(seconds: integer) -> nil`
+
+Moves the fake clock on by `seconds` (an `integer` or a `float`).
+
+#### `Fake.command(program: string, answer: any) -> nil`
+
+`Os.spawn`, `Os.capture` and `Os.execute` of `program` do not start it.
+`answer` is the text it prints, or a function given its arguments that
+returns the text, or an exit code, the text and the error text. Once a test
+fakes one program, starting any other fails the test.
+
+```saule
+Fake.command("curl", fn(args: table<string>) -> (integer, string, string)
+  return 0, "{\"temperature\": -3}", ""
+end)
+```
+
+#### `Fake.allow(program: string) -> nil`
+
+Lets the real `program` run in a test that fakes others.
+
+#### `Fake.home() -> string`
+
+A new, empty folder as `HOME` (and `XDG_CONFIG_HOME`, `USERPROFILE`) until
+the test ends, when it is removed; answers its path.
 
 #### `expect<T>(value: T) -> Expectation<T>`
 
@@ -196,6 +250,73 @@ test "checks" do
   expect(fn() error("no network") end).toThrow("network")
 end
 ```
+
+#### `Expectation.not: Expectation<T>`
+
+The same checks, each turned around: `expect(x).not.toBe(0)`.
+
+#### `Expectation.toBe(expected: T) -> nil`
+
+The value is `expected`: equal, for strings, numbers and the like; the same
+object, for tables and instances.
+
+#### `Expectation.toEqual(expected: any) -> nil`
+
+The value is equal to `expected` all the way down: tables item by item,
+instances field by field, enum values by variant and payload.
+
+#### `Expectation.toBeNil() -> nil`
+
+The value is `nil`.
+
+#### `Expectation.toBeTrue() -> nil`
+
+The value is `true`.
+
+#### `Expectation.toBeFalse() -> nil`
+
+The value is `false`.
+
+#### `Expectation.toBeNear(expected: float, within: float?) -> nil`
+
+The value is a number at most `within` (0.000001 if not given) from
+`expected`.
+
+#### `Expectation.toBeGreaterThan(other: T) -> nil`
+
+The value is greater than `other`. `toBeLessThan`, `toBeAtLeast` and
+`toBeAtMost` compare so too.
+
+#### `Expectation.toBeLessThan(other: T) -> nil`
+
+The value is less than `other`.
+
+#### `Expectation.toBeAtLeast(other: T) -> nil`
+
+The value is `other` or greater.
+
+#### `Expectation.toBeAtMost(other: T) -> nil`
+
+The value is `other` or less.
+
+#### `Expectation.toContain(item: any) -> nil`
+
+The value is a string holding `item`, or a table with an item equal to it.
+
+#### `Expectation.toHaveLength(length: integer) -> nil`
+
+The value is a string of `length` characters, or a table or bytes of that
+length.
+
+#### `Expectation.toMatch(pattern: string) -> nil`
+
+The value is a string a `String.match` pattern finds a match in.
+
+#### `Expectation.toThrow(expected: any?) -> nil`
+
+The value is a function that fails when called: with an error class, by
+throwing one of that class or a subclass; with a string, with that text in
+its message.
 
 ### Failing
 

@@ -167,6 +167,20 @@ pub(crate) struct TestArgs {
     /// Take each picture snapshot as drawn now, in place of the one kept.
     #[arg(long)]
     pub update_snapshots: bool,
+
+    /// With `--filter`: only the test or group of exactly that full name
+    /// (a group with everything in it).
+    #[arg(long, requires = "filter")]
+    pub exact: bool,
+
+    /// List the tests, each with its file and line, without running them.
+    #[arg(long)]
+    pub list: bool,
+
+    /// Write one JSON object a line (each test listed, or each result), for
+    /// an editor's test explorer.
+    #[arg(long)]
+    pub json: bool,
 }
 
 /// `saule disasm [TARGET] [--deps]`

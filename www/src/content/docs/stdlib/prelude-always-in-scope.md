@@ -151,6 +151,371 @@ println(typeof(Point()) == typeof(Pixel()))   -- false
 </details>
 </div>
 
+### Testing
+
+What `saule test` runs; see the Testing section of `LANGUAGE.md` for the whole of
+it. Outside `saule test`, declaring a test only records it.
+
+<div class="api-list">
+<details class="api-entry" id="test">
+<summary><code class="api-sig"><span class="sig-fn">test</span><span class="sig-punct">(</span><span class="sig-param">name</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">,</span> <span class="sig-param">body</span><span class="sig-punct">:</span> <span class="sig-kw">fn</span><span class="sig-punct">(</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+Declares a test: `test "adds a place" do … end`.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="describe">
+<summary><code class="api-sig"><span class="sig-fn">describe</span><span class="sig-punct">(</span><span class="sig-param">name</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">,</span> <span class="sig-param">body</span><span class="sig-punct">:</span> <span class="sig-kw">fn</span><span class="sig-punct">(</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+Groups the tests and hooks declared in `body`, which runs at once:
+`describe "Places" do … end`. Groups nest.
+
+#### `before(body: fn() -> nil) -> nil` / `after(body: fn() -> nil) -> nil`
+
+A block run ahead of, or after, every test of the group it is declared in,
+and of the groups inside that one. An `after` block runs even when the test
+failed.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="mock-of">
+<summary><code class="api-sig"><span class="sig-fn">Mock.of</span><span class="sig-punct">(</span><span class="sig-param">class</span><span class="sig-punct">:</span> <span class="sig-type">any</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-type">any</span></code></summary>
+
+
+A stand-in for an instance of `class`, one of the program's own classes: to
+the checker it is that class. Every method answers `nil` until told
+otherwise, and every call is kept. See Mocks in the Testing section of
+`LANGUAGE.md`.
+
+```saule
+local forecasts: Forecasts = Mock.of(Forecasts)
+```
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="mock-stub">
+<summary><code class="api-sig"><span class="sig-fn">Mock.stub</span><span class="sig-punct">(</span><span class="sig-param">mock</span><span class="sig-punct">:</span> <span class="sig-type">any</span><span class="sig-punct">,</span> <span class="sig-param">method</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">,</span> <span class="sig-param">value</span><span class="sig-punct">:</span> <span class="sig-type">any</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+`method` answers `value` from now on.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="mock-on">
+<summary><code class="api-sig"><span class="sig-fn">Mock.on</span><span class="sig-punct">(</span><span class="sig-param">mock</span><span class="sig-punct">:</span> <span class="sig-type">any</span><span class="sig-punct">,</span> <span class="sig-param">method</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">,</span> <span class="sig-param">handler</span><span class="sig-punct">:</span> <span class="sig-type">any</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+`method` answers what `handler` returns, called with the method's arguments.
+
+```saule
+Mock.on(forecasts, "today") do
+  return "Sunny"
+end
+```
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="mock-calls">
+<summary><code class="api-sig"><span class="sig-fn">Mock.calls</span><span class="sig-punct">(</span><span class="sig-param">mock</span><span class="sig-punct">:</span> <span class="sig-type">any</span><span class="sig-punct">,</span> <span class="sig-param">method</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-type">table</span><span class="sig-punct">&lt;</span><span class="sig-type">table</span><span class="sig-punct">&lt;</span><span class="sig-type">any</span><span class="sig-punct">&gt;</span><span class="sig-punct">&gt;</span></code></summary>
+
+
+The calls made to `method` so far, oldest first, each the table of its
+arguments.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="mock-reset">
+<summary><code class="api-sig"><span class="sig-fn">Mock.reset</span><span class="sig-punct">(</span><span class="sig-param">mock</span><span class="sig-punct">:</span> <span class="sig-type">any</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+Forget the calls kept and the answers given.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="fake-clock">
+<summary><code class="api-sig"><span class="sig-fn">Fake.clock</span><span class="sig-punct">(</span><span class="sig-param">at</span><span class="sig-punct">:</span> <span class="sig-type">integer</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+From now until the test ends, `Os.time`, `Os.timeMillis`, `Os.clock` and the
+current time of `Os.date` read `at`, in seconds since 1970 (an `integer` or a
+`float`), and `Os.sleep` moves it on and returns at once.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="fake-advance">
+<summary><code class="api-sig"><span class="sig-fn">Fake.advance</span><span class="sig-punct">(</span><span class="sig-param">seconds</span><span class="sig-punct">:</span> <span class="sig-type">integer</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+Moves the fake clock on by `seconds` (an `integer` or a `float`).
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="fake-command">
+<summary><code class="api-sig"><span class="sig-fn">Fake.command</span><span class="sig-punct">(</span><span class="sig-param">program</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">,</span> <span class="sig-param">answer</span><span class="sig-punct">:</span> <span class="sig-type">any</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+`Os.spawn`, `Os.capture` and `Os.execute` of `program` do not start it.
+`answer` is the text it prints, or a function given its arguments that
+returns the text, or an exit code, the text and the error text. Once a test
+fakes one program, starting any other fails the test.
+
+```saule
+Fake.command("curl", fn(args: table<string>) -> (integer, string, string)
+  return 0, "{\"temperature\": -3}", ""
+end)
+```
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="fake-allow">
+<summary><code class="api-sig"><span class="sig-fn">Fake.allow</span><span class="sig-punct">(</span><span class="sig-param">program</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+Lets the real `program` run in a test that fakes others.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="fake-home">
+<summary><code class="api-sig"><span class="sig-fn">Fake.home</span><span class="sig-punct">(</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-type">string</span></code></summary>
+
+
+A new, empty folder as `HOME` (and `XDG_CONFIG_HOME`, `USERPROFILE`) until
+the test ends, when it is removed; answers its path.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expect">
+<summary><code class="api-sig"><span class="sig-param">expect</span><span class="sig-punct">&lt;</span><span class="sig-type">T</span><span class="sig-punct">&gt;</span><span class="sig-punct">(</span><span class="sig-param">value</span><span class="sig-punct">:</span> <span class="sig-type">T</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-type">Expectation</span><span class="sig-punct">&lt;</span><span class="sig-type">T</span><span class="sig-punct">&gt;</span></code></summary>
+
+
+The checks a test makes. Each fails the test, showing both values, when it
+does not hold; `.not` turns each around.
+
+```saule
+test "checks" do
+  expect(1 + 2).toBe(3)
+  expect({1, 2}).toEqual({1, 2})
+  expect("Kaunas").toHaveLength(6)
+  expect("Kaunas").not.toContain("Vilnius")
+  expect(0.1 + 0.2).toBeNear(0.3)
+  expect(fn() error("no network") end).toThrow("network")
+end
+```
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-not">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.not</span><span class="sig-punct">:</span> <span class="sig-type">Expectation</span><span class="sig-punct">&lt;</span><span class="sig-type">T</span><span class="sig-punct">&gt;</span></code></summary>
+
+
+The same checks, each turned around: `expect(x).not.toBe(0)`.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-tobe">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toBe</span><span class="sig-punct">(</span><span class="sig-param">expected</span><span class="sig-punct">:</span> <span class="sig-type">T</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is `expected`: equal, for strings, numbers and the like; the same
+object, for tables and instances.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-toequal">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toEqual</span><span class="sig-punct">(</span><span class="sig-param">expected</span><span class="sig-punct">:</span> <span class="sig-type">any</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is equal to `expected` all the way down: tables item by item,
+instances field by field, enum values by variant and payload.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-tobenil">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toBeNil</span><span class="sig-punct">(</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is `nil`.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-tobetrue">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toBeTrue</span><span class="sig-punct">(</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is `true`.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-tobefalse">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toBeFalse</span><span class="sig-punct">(</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is `false`.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-tobenear">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toBeNear</span><span class="sig-punct">(</span><span class="sig-param">expected</span><span class="sig-punct">:</span> <span class="sig-type">float</span><span class="sig-punct">,</span> <span class="sig-param">within</span><span class="sig-punct">:</span> <span class="sig-type">float</span><span class="sig-punct">?</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is a number at most `within` (0.000001 if not given) from
+`expected`.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-tobegreaterthan">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toBeGreaterThan</span><span class="sig-punct">(</span><span class="sig-param">other</span><span class="sig-punct">:</span> <span class="sig-type">T</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is greater than `other`. `toBeLessThan`, `toBeAtLeast` and
+`toBeAtMost` compare so too.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-tobelessthan">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toBeLessThan</span><span class="sig-punct">(</span><span class="sig-param">other</span><span class="sig-punct">:</span> <span class="sig-type">T</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is less than `other`.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-tobeatleast">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toBeAtLeast</span><span class="sig-punct">(</span><span class="sig-param">other</span><span class="sig-punct">:</span> <span class="sig-type">T</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is `other` or greater.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-tobeatmost">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toBeAtMost</span><span class="sig-punct">(</span><span class="sig-param">other</span><span class="sig-punct">:</span> <span class="sig-type">T</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is `other` or less.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-tocontain">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toContain</span><span class="sig-punct">(</span><span class="sig-param">item</span><span class="sig-punct">:</span> <span class="sig-type">any</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is a string holding `item`, or a table with an item equal to it.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-tohavelength">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toHaveLength</span><span class="sig-punct">(</span><span class="sig-param">length</span><span class="sig-punct">:</span> <span class="sig-type">integer</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is a string of `length` characters, or a table or bytes of that
+length.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-tomatch">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toMatch</span><span class="sig-punct">(</span><span class="sig-param">pattern</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is a string a `String.match` pattern finds a match in.
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="expectation-tothrow">
+<summary><code class="api-sig"><span class="sig-fn">Expectation.toThrow</span><span class="sig-punct">(</span><span class="sig-param">expected</span><span class="sig-punct">:</span> <span class="sig-type">any</span><span class="sig-punct">?</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+The value is a function that fails when called: with an error class, by
+throwing one of that class or a subclass; with a string, with that text in
+its message.
+
+
+</details>
+</div>
+
 ### Failing
 
 <div class="api-list">

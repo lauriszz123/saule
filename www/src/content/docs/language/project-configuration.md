@@ -164,36 +164,8 @@ already pinned to its commit in `saule.lock` are not repinned.
 
 ### Tests
 
-`saule test` runs every top-level function named `test_...` that takes no
-parameters, in any `.sau` file under `tests/` and any file ending `_test.sau` in
-the source directories:
-
-```saule
-fn add(a: integer, b: integer) -> integer
-  return a + b
-end
-
-fn test_adds()
-  assert(add(1, 2) == 3, "one and two make three")
-end
-```
-
-A test fails if an `assert` fails, a `throw` goes uncaught, or a runtime error
-occurs, and the rest still run. `saule test --filter adds` runs only the tests
-whose name contains `adds`, and the command exits 1 if any test failed. Each file
-runs as its own program, so tests in one file share its top-level variables.
-
-Give a test file a name no module has: `tests/calc.sau` importing `"calc"` finds
-itself first.
-
-A package's **import name** comes from its own `name:`, not from its repository
-name, which is why Saule needs no central index. `saule install` prints the
-`import` line to use.
-
-The two `indent_*` keys are what `saule fmt` and the language server both read,
-so a project's declared style survives a Reformat in the IDE and a `saule fmt -w`
-in a terminal alike. They override the editor's own Code Style settings; the
-`saule fmt --indent <n>` / `--tabs` / `--spaces` flags override them in turn.
+A project's tests are kept in `tests/`, and run with `saule test`: see
+[Testing](/saule/language/testing/).
 
 ### Recommended Project Structure
 
