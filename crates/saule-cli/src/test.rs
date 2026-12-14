@@ -168,6 +168,18 @@ pub(crate) fn cmd_test(target: Option<PathBuf>, filter: Option<String>, update_s
     let files = match project {
         Some(root) => {
             let project = project::configure_project(&root, /* require_entry */ false);
+            // Helpers kept beside the tests (`tests/support/...`) are
+            // imported by the tests from there, as sources are from `src/`.
+            let tests = root.join("tests");
+            if tests.is_dir()
+                && let Some(mut info) = saule_project::get()
+            {
+                let tests = std::fs::canonicalize(&tests).unwrap_or(tests);
+                if !info.src_dirs.contains(&tests) {
+                    info.src_dirs.push(tests);
+                }
+                saule_project::set(info);
+            }
             let within = std::fs::canonicalize(&target).unwrap_or(target.clone());
             let all = discover(&root, &project.src_dirs);
             if target.is_file() && !all.iter().any(|f| std::fs::canonicalize(f).ok().as_ref() == Some(&within)) {

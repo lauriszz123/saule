@@ -4541,6 +4541,12 @@ blocks.
 Give a test file a name no module has: `tests/calc.sau` importing `"calc"` finds
 itself first. `tests/calc_test.sau` does not.
 
+Tests import the project's sources as its own files do, and also what is kept
+in `tests/`: helpers and fakes shared by several test files, as
+`tests/support/Web.sau` is imported with `from support.Web import Web` from
+`tests/model/weather_test.sau`. Replies to fake are kept in `tests/fixtures`,
+and picture snapshots in `tests/snapshots`.
+
 Under `saule test`, `SAULE_TEST` is `1` and `SAULE_TEST_ROOT` is the
 project's folder, so a library can tell it runs in a test: Shine opens
 windows with no screen there. Picture snapshots are kept in

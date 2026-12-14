@@ -218,6 +218,23 @@ fn a_mock_stands_in_for_its_class_and_records_calls() {
 }
 
 #[test]
+fn tests_import_helpers_kept_in_tests() {
+    let root = scratch("helpers");
+    project(&root);
+    write(&root, "tests/support/Twice.sau", "export fn twice(n: integer) -> integer\n  return n * 2\nend\n");
+    write(
+        &root,
+        "tests/model/twice_test.sau",
+        "from support.Twice import twice\n\
+         test \"twice\" do\n  expect(twice(4)).toBe(8)\nend\n",
+    );
+    let out = saule(&root, &["test"]);
+    let shown = text(&out);
+    assert!(out.status.success(), "{shown}");
+    assert!(shown.contains("1 passed, 0 failed"), "{shown}");
+}
+
+#[test]
 fn libraries_see_a_test_running() {
     let root = scratch("env");
     project(&root);

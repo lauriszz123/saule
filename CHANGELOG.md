@@ -21,6 +21,8 @@ history.
   the checker and at run time, records each call, and answers what
   `Mock.stub` or `Mock.on` set. `Mock.calls` reads the calls back
   ([#145](https://github.com/lauriszz123/saule/issues/145)).
+- **Tests import helpers kept in `tests/`** (`from support.Web import Web`)
+  ([#149](https://github.com/lauriszz123/saule/issues/149)).
 - **`saule test --update-snapshots`**, and libraries can tell they run
   under test: `SAULE_TEST` is `1` and `SAULE_TEST_ROOT` is the project's
   folder ([#148](https://github.com/lauriszz123/saule/issues/148)).
