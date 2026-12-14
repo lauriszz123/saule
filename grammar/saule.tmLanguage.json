@@ -209,6 +209,20 @@
           }
         },
         {
+          "comment": "A call with a trailing block and no parentheses: `test \"name\" do`, `describe \"name\" do`. A name called with only a quoted string before `do`.",
+          "match": "\\b([a-z_][A-Za-z0-9_]*)(?=[ \\t]+(?:\"[^\"]*\"|'[^']*')[ \\t]+do\\b)",
+          "captures": {
+            "1": { "name": "entity.name.function.call.saule" }
+          }
+        },
+        {
+          "comment": "`before do` and `after do`: a test hook, a call with only a trailing block. Named rather than any `name do`, which would colour the condition of `while running do` as a call.",
+          "match": "\\b(before|after)(?=[ \\t]+do\\b)",
+          "captures": {
+            "1": { "name": "entity.name.function.call.saule" }
+          }
+        },
+        {
           "comment": "call: ident(",
           "match": "\\b([a-z_][A-Za-z0-9_]*)\\s*(?=\\()",
           "captures": {

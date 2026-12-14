@@ -27,7 +27,8 @@ history.
   The language server puts a ▶ over each test and group (and one for the
   whole file), and the outline lists tests inside their groups. Every `Mock`,
   `Fake` and `Expectation` function has hover text and parameter names. The
-  website has a Testing page
+  website has a Testing page, and the grammar colours `test "name" do`,
+  `describe`, `before` and `after` as the calls they are
   ([#150](https://github.com/lauriszz123/saule/issues/150)).
 - **Tests import helpers kept in `tests/`** (`from support.Web import Web`)
   ([#149](https://github.com/lauriszz123/saule/issues/149)).
