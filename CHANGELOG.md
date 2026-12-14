@@ -21,6 +21,12 @@ history.
   the checker and at run time, records each call, and answers what
   `Mock.stub` or `Mock.on` set. `Mock.calls` reads the calls back
   ([#145](https://github.com/lauriszz123/saule/issues/145)).
+- **A `throw` through an `extern interface` call can be caught.** A
+  method called through one on an object of this process, or on a mock of
+  one, ran apart from its caller, and a `throw` it did not catch ended the
+  program whatever `try` was around the call. A `Mock.on` function's
+  `throw` is the mock's own, to be caught the same way
+  ([#154](https://github.com/lauriszz123/saule/issues/154)).
 - **`String.format` and `${…}` formats as in C.** The `+`, space and `#`
   flags work (`+5`, ` 5`, `0xff`, `010`), zero padding goes after the sign
   (`-0005`, not `000-5`), `%e` writes its exponent with a sign and two

@@ -1461,6 +1461,30 @@ mod error_handling {
         assert_str(src, "boom");
     }
     #[test]
+    fn a_throw_through_an_extern_interface_call_is_caught() {
+        let src = r#"
+            extern interface Getter
+                fn get() -> integer
+            end
+            class Real implements Getter
+                fn init()
+                end
+                fn get() -> integer
+                    throw Error("in real")
+                end
+            end
+            local g: Getter = Real()
+            local caught: string = ""
+            try
+                g.get()
+            catch e: Error
+                caught = e.message
+            end
+            caught
+        "#;
+        assert_str(src, "in real");
+    }
+    #[test]
     fn try_body_completes_without_throw() {
         let src = r#"
             local x: integer = 0

@@ -102,7 +102,18 @@ fn answer(args: &[Value]) -> Result<Vec<Value>, String> {
     });
     if let Some(handler) = handler {
         let given: Vec<Value> = given.borrow().array.iter().cloned().collect();
-        return crate::call::call_value(&handler, &given, 0..0).map_err(|e| e.message_text());
+        // What the function throws, the mock throws, for a `catch` around
+        // the call to take: a mock of a service that fails, as one that has
+        // gone does.
+        return crate::call::call_value(&handler, &given, 0..0).map_err(|e| {
+            if matches!(e, crate::RuntimeError::Thrown { .. })
+                && let Some(value) = crate::error::parked_thrown()
+            {
+                crate::error::clear_thrown();
+                crate::call::throw_from_native(value);
+            }
+            e.message_text()
+        });
     }
     if let Some(value) = stub {
         return Ok(vec![value]);
