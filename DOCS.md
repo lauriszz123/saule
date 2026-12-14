@@ -169,6 +169,12 @@ A block run ahead of, or after, every test of the group it is declared in,
 and of the groups inside that one. An `after` block runs even when the test
 failed.
 
+#### `Mock`
+
+Stand-ins for classes in tests: `Mock.of(Class)`, then `Mock.stub`, `Mock.on`,
+`Mock.calls` and `Mock.reset`. See Mocks in the Tests section of
+`LANGUAGE.md`.
+
 #### `expect<T>(value: T) -> Expectation<T>`
 
 The checks a test makes. Each fails the test, showing both values, when it

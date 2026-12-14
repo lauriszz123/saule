@@ -41,6 +41,7 @@ pub mod bytecode;
 pub mod chunk;
 pub mod compile;
 pub mod disasm;
+pub mod mock;
 pub mod op;
 pub mod profile;
 pub mod program;
@@ -189,7 +190,7 @@ pub fn run_tests(
 ) -> Result<(), RuntimeError> {
     let entry = program.entry;
     // Tests a file declared earlier in this thread are not this file's.
-    drop(saule_runtime::stdlib::testing::take_tests());
+    saule_runtime::stdlib::testing::start_file();
     let mut vm = load_program(program)?;
     for name in names {
         vm::trace::clear();

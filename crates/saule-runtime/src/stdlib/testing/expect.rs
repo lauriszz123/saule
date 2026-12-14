@@ -408,7 +408,7 @@ pub(super) fn expectation_of(inner: Type) -> Type {
 /// ```text
 /// class Expectation<T>
 ///   not: Expectation<T>
-///   fn toBe(expected: T)            fn toEqual(expected: T)
+///   fn toBe(expected: T)            fn toEqual(expected: any)
 ///   fn toBeNil()  fn toBeTrue()  fn toBeFalse()
 ///   fn toBeNear(expected: float, within: float?)
 ///   fn toBeGreaterThan(other: T)    fn toBeLessThan(other: T)
@@ -441,7 +441,9 @@ pub(super) fn builtins() -> saule_semantic::builtins::Builtins {
     let t = || named("T");
     let methods = vec![
         ("toBe", vec![param("expected", t())]),
-        ("toEqual", vec![param("expected", t())]),
+        // Not `T`: what it compares is the shape, and a literal written to
+        // match (`{{true}}`) is rarely the exact table type of the value.
+        ("toEqual", vec![param("expected", named("any"))]),
         ("toBeNil", vec![]),
         ("toBeTrue", vec![]),
         ("toBeFalse", vec![]),

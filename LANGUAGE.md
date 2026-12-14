@@ -4531,12 +4531,62 @@ turned around (`expect(found).not.toBeNil()`):
 | `toThrow(expected?)` | is a function that fails when called: with an error class, by throwing one of that class; with a string, with that text in its message |
 
 `saule test --filter adds` runs only the tests whose full name contains
-`adds`, and the command exits 1 if any test failed. A top-level function named
+`adds`, and the command exits 1 if any test failed. `saule test tests/views`
+runs the tests in one folder of the project, and `saule test
+tests/views/list_test.sau` one file, each with the project's sources and
+dependencies. A top-level function named
 `test_...` that takes no parameters is a test too, as it was before `test`
 blocks.
 
 Give a test file a name no module has: `tests/calc.sau` importing `"calc"` finds
-itself first.
+itself first. `tests/calc_test.sau` does not.
+
+#### Mocks
+
+`Mock.of(Weather)` makes a stand-in for a class, so the code a test checks can
+be given one instead of the real thing. The mock is a `Weather` to the checker
+and at run time, so it can be passed, stored and called wherever a `Weather`
+can. Each of its methods records the arguments it was called with and answers
+what the test set:
+
+```saule
+class Weather
+  fn init(city: string)
+  end
+  fn temperature() -> float
+    return 20.0
+  end
+  fn refresh(force: boolean)
+  end
+end
+
+fn report(w: Weather) -> string
+  w.refresh(true)
+  return "${w.temperature()}°"
+end
+
+test "reports the temperature" do
+  local w = Mock.of(Weather)
+  Mock.stub(w, "temperature", -3.0)
+  expect(report(w)).toBe("-3.0°")
+  expect(Mock.calls(w, "refresh")).toEqual({{true}})
+end
+```
+
+| Call | Does |
+|---|---|
+| `Mock.of(C)` | A mock of the class `C`, named directly; `C`'s own `init` does not run |
+| `Mock.stub(m, "name", value)` | The method answers `value` |
+| `Mock.on(m, "name", fn(…) … end)` | The method answers what the function returns, called with the method's arguments |
+| `Mock.calls(m, "name")` | One table of arguments per call so far, oldest first |
+| `Mock.reset(m)` | Forgets the calls; what was set stays |
+
+A method nothing was set for answers `nil` when its type allows it. One that
+must answer a value fails the test, naming the method. Naming a method the
+class does not have is an error too, so a typo cannot leave a stub that
+nothing reads. Every public instance method is mocked, inherited ones
+included; static methods are not. A mock's fields start as `nil` and can be
+assigned. A generic class cannot be mocked.
 
 A package's **import name** comes from its own `name:`, not from its repository
 name, which is why Saule needs no central index. `saule install` prints the

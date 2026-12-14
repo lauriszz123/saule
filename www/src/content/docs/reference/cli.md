@@ -304,6 +304,9 @@ Run a project's tests.
 saule test [OPTIONS] [TARGET]
 ```
 
+`TARGET` is the project by default; a folder or file inside a project runs only
+the tests in it.
+
 | Option | Description |
 |---|---|
 | `--filter <TEXT>` | Only run tests whose full name ("group › test") contains this text |

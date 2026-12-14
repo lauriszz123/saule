@@ -353,6 +353,17 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
             {
                 return Some(class_instance_type(n, args, scope));
             }
+            // `Mock.of(Weather)` in a test is a `Weather`: the compiler writes
+            // a subclass of it for the mock (`saule_vm::mock`).
+            if let Expr::Member { obj, name } = &callee.value
+                && name == "of"
+                && matches!(&obj.value, Expr::Ident(m) if m == "Mock" && !declares(m, scope))
+                && let [CallArg::Positional(class)] = args.as_slice()
+                && let Expr::Ident(class) = &class.value
+                && with_classes(|reg| reg.get(class).is_some_and(|c| c.type_params.is_empty()))
+            {
+                return Some(Type::Named(class.clone()));
+            }
             // `Result.Ok(5)` — constructing a payload variant. Checked
             // before the `Class.method` path because an enum is not in the
             // class registry, so nothing below would answer for it.
@@ -480,9 +491,20 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                     for (expected, found) in actuals {
                         unify_any_fallback(expected, &found, &sig.type_params, &mut subst);
                     }
+                    // A parameter no argument bound, inside a generic result
+                    // (`expect(x)` whose `x` has no known type gives an
+                    // `Expectation<T>`), is unknown: `any`, not the bare name
+                    // `T`, which nothing could ever be passed as.
+                    let mut open = subst.clone();
+                    for p in &sig.type_params {
+                        open.entry(p.clone()).or_insert_with(|| Type::Named("any".into()));
+                    }
                     sig.returns
                         .iter()
-                        .map(|t| substitute(t, &subst, &sig.type_params))
+                        .map(|t| match t {
+                            Type::Generic(_) => substitute(t, &open, &sig.type_params),
+                            _ => substitute(t, &subst, &sig.type_params),
+                        })
                         .collect()
                 };
                 return first_or_tuple(returns);

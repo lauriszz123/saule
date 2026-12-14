@@ -286,9 +286,20 @@ fn compile_loaded(mut units: Vec<Unit>, entry_idx: usize) -> Result<Program, Pro
         // files it imports. The first one is reported, semantic before
         // type, because the type pass assumes a structurally valid module.
         let seed = saule_runtime::module::collect_import_seed(&unit.ast, &dir);
-        let (errors, bindings) = saule_semantic::analyze_with_bindings(&unit.ast, seed);
+        let (errors, mut bindings) = saule_semantic::analyze_with_bindings(&unit.ast, seed);
         if let Some(e) = errors.first() {
             return Err(in_unit(unit, e));
+        }
+        // `Mock.of(X)` in a test: the mock classes are written once the
+        // first analysis knows the classes they extend, and the module is
+        // analysed again with them in it.
+        if crate::mock::expand(&mut unit.ast) {
+            let seed = saule_runtime::module::collect_import_seed(&unit.ast, &dir);
+            let (errors, again) = saule_semantic::analyze_with_bindings(&unit.ast, seed);
+            if let Some(e) = errors.first() {
+                return Err(in_unit(unit, e));
+            }
+            bindings = again;
         }
         // Resolving, not just checking: these units were parsed here, from
         // disk, so their `as` nodes have never met a typechecker. Compiling

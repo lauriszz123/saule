@@ -124,15 +124,41 @@ fn run_test_file(path: &Path, filter: Option<&str>, tally: &mut Tally) {
     }
 }
 
-/// `saule test [TARGET] [--filter TEXT]`. A directory, or nothing, is a
-/// project; a file is that file on its own.
+/// The project `path` is in: the nearest folder at or above it with a
+/// `saule.config`.
+fn project_of(path: &Path) -> Option<PathBuf> {
+    let start = std::fs::canonicalize(path).ok()?;
+    let mut at = if start.is_dir() { Some(start.as_path()) } else { start.parent() };
+    while let Some(dir) = at {
+        if dir.join(saule_project::CONFIG_FILE).exists() {
+            return Some(dir.to_path_buf());
+        }
+        at = dir.parent();
+    }
+    None
+}
+
+/// `saule test [TARGET] [--filter TEXT]`. Nothing is the project here; a
+/// folder or file inside a project is that project's tests in it, run with
+/// the project's sources and dependencies; a file outside any project is
+/// that file on its own.
 pub(crate) fn cmd_test(target: Option<PathBuf>, filter: Option<String>) {
     let target = target.unwrap_or_else(|| PathBuf::from("."));
-    let files = if target.is_dir() {
-        let project = project::configure_project(&target, /* require_entry */ false);
-        discover(&target, &project.src_dirs)
-    } else {
-        vec![target]
+    let files = match project_of(&target) {
+        Some(root) => {
+            let project = project::configure_project(&root, /* require_entry */ false);
+            let within = std::fs::canonicalize(&target).unwrap_or(target.clone());
+            let all = discover(&root, &project.src_dirs);
+            if target.is_file() && !all.iter().any(|f| std::fs::canonicalize(f).ok().as_ref() == Some(&within)) {
+                // A file the project would not run as a test, named anyway.
+                vec![target]
+            } else {
+                all.into_iter()
+                    .filter(|f| std::fs::canonicalize(f).is_ok_and(|f| f.starts_with(&within)))
+                    .collect()
+            }
+        }
+        None => vec![target],
     };
 
     let mut tally = Tally::default();

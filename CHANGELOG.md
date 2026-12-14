@@ -11,12 +11,18 @@ history.
 - **`test`, `describe`, `before`, `after` and `expect`.** A test reads
   `test "adds a place" do … end`, grouped in `describe` blocks with `before`
   and `after` hooks, and checks with `expect(value).toBe(expected)`,
-  `toEqual`, `toContain`, `toThrow(ErrorClass)` or `toThrow("part of the message")` and the rest, each turned around with
-  `.not`. A failure shows the expected and received values at the failing
-  line. A name called with only a string, or nothing, may leave out the
+  `toEqual`, `toContain`, `toThrow(ErrorClass)`, `toThrow("part of the
+  message")` and the rest, each turned around with `.not`. A failure shows
+  the expected and received values at the failing line. A name called with only a string, or nothing, may leave out the
   parentheses before a trailing block (`view do … end` was an error).
   `fn test_*` tests still run
   ([#144](https://github.com/lauriszz123/saule/issues/144)).
+- **`Mock.of(Class)`.** A stand-in for a class in tests. It is the class to
+  the checker and at run time, records each call, and answers what
+  `Mock.stub` or `Mock.on` set. `Mock.calls` reads the calls back
+  ([#145](https://github.com/lauriszz123/saule/issues/145)).
+- **`saule test` takes a folder or file inside a project**, and runs its
+  tests with the project's sources and dependencies.
 
 ## 26.38
 

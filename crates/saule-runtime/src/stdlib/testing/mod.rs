@@ -23,6 +23,7 @@
 //! declaring a test does nothing.
 
 mod expect;
+pub mod mock;
 mod show;
 
 use std::cell::RefCell;
@@ -38,7 +39,7 @@ pub static TESTING_PACKAGE: NativePackage = NativePackage {
     name: "testing",
     version: saule_version::VERSION,
     install,
-    exports: &["test", "describe", "before", "after", "expect"],
+    exports: &["test", "describe", "before", "after", "expect", "Mock"],
     register_sigs,
     builtins: expect::builtins,
     auto_prelude: true,
@@ -97,6 +98,13 @@ thread_local! {
 pub fn take_tests() -> Vec<TestCase> {
     OPEN.with(|o| *o.borrow_mut() = vec![Rc::default()]);
     TESTS.with(|t| std::mem::take(&mut *t.borrow_mut()))
+}
+
+/// Forget everything an earlier file declared or set: its tests, and what
+/// its tests set on their mocks. The runner calls it before loading a file.
+pub fn start_file() {
+    drop(take_tests());
+    mock::clear();
 }
 
 /// Whether a test is running; the runner sets it around each one.
@@ -206,6 +214,7 @@ pub fn install(env: &Rc<RefCell<Prelude>>) {
     define_native(env, "before", before);
     define_native(env, "after", after);
     define_native(env, "expect", expect::expect);
+    mock::install(env);
 }
 
 pub fn register_sigs() {
@@ -222,4 +231,5 @@ pub fn register_sigs() {
         vec![t_named("T")],
         vec![expect::expectation_of(t_named("T"))],
     );
+    mock::register_sigs();
 }

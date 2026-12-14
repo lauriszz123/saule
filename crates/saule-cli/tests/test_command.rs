@@ -136,6 +136,99 @@ fn no_tests_is_not_a_failure() {
     assert!(text(&out).contains("No tests found"));
 }
 
+#[test]
+fn test_blocks_run_with_their_groups_hooks() {
+    let root = scratch("blocks");
+    project(&root);
+    write(
+        &root,
+        "tests/blocks.sau",
+        "local log: table<string> = {}\n\
+         describe \"outer\" do\n\
+           before do\n    Table.insert(log, \"before\")\n  end\n\
+           after do\n    Table.insert(log, \"after\")\n  end\n\
+           describe \"inner\" do\n\
+             test \"sees the outer hook\" do\n      expect(log).toEqual({\"before\"})\n    end\n\
+           end\n\
+           test \"runs after an after\" do\n    expect(#log).toBe(3)\n  end\n\
+         end\n",
+    );
+    let out = saule(&root, &["test"]);
+    let shown = text(&out);
+    assert!(out.status.success(), "{shown}");
+    assert!(shown.contains("ok    outer › inner › sees the outer hook\n"), "{shown}");
+    assert!(shown.contains("2 passed, 0 failed"), "{shown}");
+}
+
+#[test]
+fn a_failed_expect_shows_both_values() {
+    let root = scratch("expect");
+    project(&root);
+    write(
+        &root,
+        "tests/calc_test.sau",
+        "from \"calc\" import add\n\
+         test \"adds\" do\n  expect(add(1, 2)).toBe(4)\nend\n\
+         test \"negated\" do\n  expect(add(1, 2)).not.toBe(3)\nend\n",
+    );
+    let out = saule(&root, &["test"]);
+    let shown = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{shown}");
+    assert!(shown.contains("expected: 4"), "{shown}");
+    assert!(shown.contains("received: 3"), "{shown}");
+    assert!(shown.contains("expect(received).not.toBe(expected)"), "{shown}");
+    assert!(shown.contains("0 passed, 2 failed"), "{shown}");
+}
+
+#[test]
+fn a_mock_stands_in_for_its_class_and_records_calls() {
+    let root = scratch("mock");
+    project(&root);
+    write(
+        &root,
+        "src/weather.sau",
+        "export class Weather\n\
+           fn init(city: string)\n  end\n\
+           fn temperature() -> float\n    return 20.0\n  end\n\
+           fn refresh(force: boolean)\n  end\n\
+         end\n\
+         export fn report(w: Weather) -> float\n\
+           w.refresh(true)\n  return w.temperature()\n\
+         end\n",
+    );
+    write(
+        &root,
+        "tests/weather_test.sau",
+        "from \"weather\" import Weather, report\n\
+         test \"stubbed\" do\n\
+           local w = Mock.of(Weather)\n\
+           Mock.stub(w, \"temperature\", -3.0)\n\
+           expect(report(w)).toBe(-3.0)\n\
+           expect(Mock.calls(w, \"refresh\")).toEqual({{true}})\n\
+         end\n\
+         test \"not stubbed\" do\n\
+           report(Mock.of(Weather))\n\
+         end\n",
+    );
+    let out = saule(&root, &["test"]);
+    let shown = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{shown}");
+    assert!(shown.contains("ok    stubbed\n"), "{shown}");
+    assert!(shown.contains("`Weather.temperature()` was called on a mock"), "{shown}");
+}
+
+#[test]
+fn a_folder_inside_the_project_runs_its_tests_only() {
+    let root = scratch("folder");
+    project(&root);
+    write(&root, "tests/a/one.sau", "from \"calc\" import add\ntest \"one\" do\n  expect(add(1, 1)).toBe(2)\nend\n");
+    write(&root, "tests/b/two.sau", "test \"two\" do\n  expect(1).toBe(2)\nend\n");
+    let out = saule(&root.join("tests"), &["test", "a"]);
+    let shown = text(&out);
+    assert!(out.status.success(), "{shown}");
+    assert!(shown.contains("1 passed, 0 failed"), "{shown}");
+}
+
 const CHAIN: &str = "fn divide(a: integer, b: integer) -> integer\n  return a / b\nend\n\n\
 fn middle() -> integer\n  local r: integer = divide(1, 0)\n  return r\nend\n\n\
 class Runner\n  static fn go() -> integer\n    local r: integer = middle()\n    return r\n  end\nend\n\n\
