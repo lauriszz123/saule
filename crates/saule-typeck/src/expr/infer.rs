@@ -354,13 +354,16 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                 return Some(class_instance_type(n, args, scope));
             }
             // `Mock.of(Weather)` in a test is a `Weather`: the compiler writes
-            // a subclass of it for the mock (`saule_vm::mock`).
+            // a subclass of it for the mock, or a class implementing it for
+            // an interface (`saule_vm::mock`).
             if let Expr::Member { obj, name } = &callee.value
                 && name == "of"
                 && matches!(&obj.value, Expr::Ident(m) if m == "Mock" && !declares(m, scope))
                 && let [CallArg::Positional(class)] = args.as_slice()
                 && let Expr::Ident(class) = &class.value
-                && with_classes(|reg| reg.get(class).is_some_and(|c| c.type_params.is_empty()))
+                && (with_classes(|reg| reg.get(class).is_some_and(|c| c.type_params.is_empty()))
+                    || (saule_semantic::is_interface(class)
+                        && saule_semantic::interface_type_params(class).is_empty()))
             {
                 return Some(Type::Named(class.clone()));
             }

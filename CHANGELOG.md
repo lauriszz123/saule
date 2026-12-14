@@ -27,6 +27,11 @@ history.
   program whatever `try` was around the call. A `Mock.on` function's
   `throw` is the mock's own, to be caught the same way
   ([#154](https://github.com/lauriszz123/saule/issues/154)).
+- **`Mock.of` takes an interface.** A mock of an interface, an `extern
+  interface` included, has every method it asks for, so a test can stand in
+  for a service in another process. A mocked method with a default
+  parameter compiles
+  ([#153](https://github.com/lauriszz123/saule/issues/153)).
 - **`String.format` and `${…}` formats as in C.** The `+`, space and `#`
   flags work (`+5`, ` 5`, `0xff`, `010`), zero padding goes after the sign
   (`-0005`, not `000-5`), `%e` writes its exponent with a sign and two

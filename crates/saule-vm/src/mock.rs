@@ -19,7 +19,11 @@
 //! end
 //! ```
 //!
-//! and `Mock.of(Weather)` becomes `Weather#Mock()`. The `init` does not run
+//! and `Mock.of(Weather)` becomes `Weather#Mock()`. For an interface the
+//! class implements it in place of extending it, with every method the
+//! interface asks for, those of the interfaces it extends included: a
+//! service the program reaches through an `extern interface` is mocked the
+//! same way as one of its own classes. The `init` does not run
 //! `Weather`'s, so making a mock needs none of what a real one needs. A
 //! method records its arguments and answers what the test set with
 //! `Mock.stub` or `Mock.on`, or `nil` when it may (the last argument says
@@ -88,16 +92,64 @@ pub fn mocked_classes(module: &Module) -> Vec<String> {
     found
 }
 
+/// A method a mock has: its name, its parameters, and whether `nil` is a
+/// fine answer from it.
+type Mocked = (String, Vec<saule_ast::Param>, bool);
+
+/// Whether `nil` is a fine answer from a method returning `ty`.
+fn nil_ok(ty: Option<&Type>) -> bool {
+    match ty {
+        None | Some(Type::Nullable(_)) => true,
+        Some(Type::Named(n)) => n == "nil" || n == "any",
+        Some(_) => false,
+    }
+}
+
+/// What `Mock.of(name)` stands in for: a class, extended, or an
+/// interface, implemented.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Class,
+    Interface,
+}
+
+/// The methods a mock of `name` has, each once with whether `nil` is a
+/// fine answer for it, and whether `name` is a class or an interface.
+/// `None` when it is neither, or is generic.
+fn methods_of(name: &str) -> Option<(Vec<Mocked>, Kind)> {
+    if let Some(methods) = class_methods(name) {
+        return Some((methods, Kind::Class));
+    }
+    interface_methods(name).map(|m| (m, Kind::Interface))
+}
+
+/// Every method `iface` asks for, those of the interfaces it extends
+/// included, by name.
+fn interface_methods(iface: &str) -> Option<Vec<Mocked>> {
+    if !saule_semantic::is_interface(iface) || !saule_semantic::interface_type_params(iface).is_empty() {
+        return None;
+    }
+    let mut names = saule_semantic::interface_required_methods(iface);
+    names.sort();
+    names.dedup();
+    let mut out = Vec::new();
+    for method in names {
+        let sig = saule_semantic::lookup_interface_method(iface, &method)?;
+        out.push((method, sig.params.clone(), nil_ok(sig.return_ty.as_ref())));
+    }
+    Some(out)
+}
+
 /// The public instance methods of `class` and its ancestors, nearest
 /// first, each once, with whether `nil` is a fine answer for it. `None`
 /// when the class is not known or is generic.
-fn methods_of(class: &str) -> Option<Vec<(String, Vec<saule_ast::Param>, bool)>> {
+fn class_methods(class: &str) -> Option<Vec<Mocked>> {
     saule_semantic::with_classes(|registry| {
         let first = registry.get(class)?;
         if !first.type_params.is_empty() {
             return None;
         }
-        let mut out: Vec<(String, Vec<saule_ast::Param>, bool)> = Vec::new();
+        let mut out: Vec<Mocked> = Vec::new();
         let mut at = Some(class.to_string());
         while let Some(name) = at {
             let info = registry.get(&name)?;
@@ -111,12 +163,7 @@ fn methods_of(class: &str) -> Option<Vec<(String, Vec<saule_ast::Param>, bool)>>
                 {
                     continue;
                 }
-                let nil_ok = match &sig.return_ty {
-                    None | Some(Type::Nullable(_)) => true,
-                    Some(Type::Named(n)) => n == "nil" || n == "any",
-                    Some(_) => false,
-                };
-                out.push((method.clone(), sig.params.clone(), nil_ok));
+                out.push((method.clone(), sig.params.clone(), nil_ok(sig.return_ty.as_ref())));
             }
             at = info.parent.clone();
         }
@@ -175,15 +222,23 @@ fn method(
 /// The mock class for `class`, or `None` when it cannot have one.
 fn mock_class(class: &str) -> Option<Spanned<Stmt>> {
     let mut members = vec![method("init", Vec::new(), false, Vec::new())];
-    for (name, params, nil_ok) in methods_of(class)? {
+    let (methods, kind) = methods_of(class)?;
+    for (name, params, nil_ok) in methods {
         // Every parameter takes anything, and one with a default may be
-        // left out: what a test passes is recorded, not checked.
+        // left out, `nil` then: what a test passes is recorded, not checked.
         let params: Vec<Param> = params
             .into_iter()
-            .map(|p| Param {
-                ty: Type::Named("any".to_string()),
-                default: p.default.as_ref().map(|_| node(Expr::Nil)),
-                ..p
+            .map(|p| {
+                let any = Type::Named("any".to_string());
+                Param {
+                    ty: if p.default.is_some() {
+                        Type::Nullable(Box::new(any))
+                    } else {
+                        any
+                    },
+                    default: p.default.as_ref().map(|_| node(Expr::Nil)),
+                    ..p
+                }
             })
             .collect();
         let call = answer(class, &name, &params, nil_ok);
@@ -199,17 +254,21 @@ fn mock_class(class: &str) -> Option<Spanned<Stmt>> {
         name: mock_name(class),
         type_params: Vec::new(),
         type_bounds: Vec::new(),
-        extends: Some(TypeRef::plain(class)),
-        implements: Vec::new(),
+        extends: (kind == Kind::Class).then(|| TypeRef::plain(class)),
+        implements: if kind == Kind::Interface {
+            vec![TypeRef::plain(class)]
+        } else {
+            Vec::new()
+        },
         members,
     }))))
 }
 
 /// Write the mock classes `module` asks for and point each `Mock.of(X)` at
 /// its own. Answers whether anything changed, after which the module must
-/// be numbered and analysed again. A class that cannot be mocked — not
-/// known, or generic — is left as `Mock.of(X)`, which then fails when it
-/// runs, saying why.
+/// be numbered and analysed again. A class or interface that cannot be
+/// mocked — not known, or generic — is left as `Mock.of(X)`, which then
+/// fails when it runs, saying why.
 pub fn expand(module: &mut Module) -> bool {
     let classes: Vec<String> = mocked_classes(module)
         .into_iter()

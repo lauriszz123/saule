@@ -171,10 +171,10 @@ failed.
 
 #### `Mock.of(class: any) -> any`
 
-A stand-in for an instance of `class`, one of the program's own classes: to
-the checker it is that class. Every method answers `nil` until told
-otherwise, and every call is kept. See Mocks in the Testing section of
-`LANGUAGE.md`.
+A stand-in for an instance of `class`, a class or an interface, an
+`extern interface` included: to the checker it is that type. Every method
+answers `nil` until told otherwise, and every call is kept. See Mocks in the
+Testing section of `LANGUAGE.md`.
 
 ```saule
 local forecasts: Forecasts = Mock.of(Forecasts)

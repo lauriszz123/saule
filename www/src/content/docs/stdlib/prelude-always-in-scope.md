@@ -190,10 +190,10 @@ failed.
 <summary><code class="api-sig"><span class="sig-fn">Mock.of</span><span class="sig-punct">(</span><span class="sig-param">class</span><span class="sig-punct">:</span> <span class="sig-type">any</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-type">any</span></code></summary>
 
 
-A stand-in for an instance of `class`, one of the program's own classes: to
-the checker it is that class. Every method answers `nil` until told
-otherwise, and every call is kept. See Mocks in the Testing section of
-`LANGUAGE.md`.
+A stand-in for an instance of `class`, a class or an interface, an
+`extern interface` included: to the checker it is that type. Every method
+answers `nil` until told otherwise, and every call is kept. See Mocks in the
+Testing section of `LANGUAGE.md`.
 
 ```saule
 local forecasts: Forecasts = Mock.of(Forecasts)

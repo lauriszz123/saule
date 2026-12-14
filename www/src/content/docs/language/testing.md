@@ -166,7 +166,7 @@ end
 
 | Call | Does |
 |---|---|
-| `Mock.of(C)` | A mock of the class `C`, named directly; `C`'s own `init` does not run |
+| `Mock.of(C)` | A mock of the class or interface `C`, named directly; a class's own `init` does not run |
 | `Mock.stub(m, "name", value)` | The method answers `value` |
 | `Mock.on(m, "name", fn(…) … end)` | The method answers what the function returns, called with the method's arguments |
 | `Mock.calls(m, "name")` | One table of arguments per call so far, oldest first |
@@ -177,7 +177,17 @@ must answer a value fails the test, naming the method. Naming a method the
 class does not have is an error too, so a typo cannot leave a stub that
 nothing reads. Every public instance method is mocked, inherited ones
 included; static methods are not. A mock's fields start as `nil` and can be
-assigned. A generic class cannot be mocked.
+assigned. A generic class or interface cannot be mocked.
+
+A mock of an interface has every method the interface asks for, those of
+the interfaces it extends included. That is how a test stands in for a
+service in another process: a mock of an `extern interface` is passed
+where the code would have connected to the real one.
+
+```saule
+local service: Forecasts = Mock.of(Forecasts) -- an extern interface
+Mock.stub(service, "today", Forecast("Riga", 4.0))
+```
 
 ### Fakes
 

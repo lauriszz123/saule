@@ -218,6 +218,70 @@ fn a_mock_stands_in_for_its_class_and_records_calls() {
 }
 
 #[test]
+fn a_mock_stands_in_for_an_interface_extern_ones_included() {
+    let root = scratch("mock-interface");
+    project(&root);
+    write(
+        &root,
+        "src/service.sau",
+        "export interface Named\n\
+           fn name() -> string\n\
+         end\n\
+         export interface Shop extends Named\n\
+           fn price(item: string, count: integer = 1) -> float\n\
+         end\n\
+         export extern interface Remote\n\
+           fn load(path: string) -> string\n\
+           fn save(path: string, text: string)\n\
+         end\n\
+         export fn total(s: Shop) -> float\n\
+           return s.price(\"tea\", 2) + s.price(\"cake\")\n\
+         end\n\
+         export fn copy(r: Remote) -> nil\n\
+           r.save(\"b\", r.load(\"a\"))\n\
+         end\n\
+         export fn tried(r: Remote) -> string\n\
+           try\n\
+             r.load(\"a\")\n\
+           catch e: Error\n\
+             return e.message\n\
+           end\n\
+           return \"\"\n\
+         end\n",
+    );
+    write(
+        &root,
+        "tests/service_test.sau",
+        "from \"service\" import Shop, Remote, total, copy, tried\n\
+         test \"interface\" do\n\
+           local s: Shop = Mock.of(Shop)\n\
+           Mock.stub(s, \"price\", 1.5)\n\
+           Mock.stub(s, \"name\", \"corner\")\n\
+           expect(total(s)).toBe(3.0)\n\
+           expect(s.name()).toBe(\"corner\")\n\
+           expect(Mock.calls(s, \"price\")).toEqual({{\"tea\", 2}, {\"cake\", nil}})\n\
+         end\n\
+         test \"extern interface\" do\n\
+           local r: Remote = Mock.of(Remote)\n\
+           Mock.stub(r, \"load\", \"text\")\n\
+           copy(r)\n\
+           expect(Mock.calls(r, \"save\")).toEqual({{\"b\", \"text\"}})\n\
+         end\n\
+         test \"a service that fails\" do\n\
+           local r: Remote = Mock.of(Remote)\n\
+           Mock.on(r, \"load\", fn(path: any) -> string\n\
+             throw Error(\"gone\")\n\
+           end)\n\
+           expect(tried(r)).toBe(\"gone\")\n\
+         end\n",
+    );
+    let out = saule(&root, &["test"]);
+    let shown = text(&out);
+    assert!(out.status.success(), "{shown}");
+    assert!(shown.contains("3 passed, 0 failed"), "{shown}");
+}
+
+#[test]
 fn tests_import_helpers_kept_in_tests() {
     let root = scratch("helpers");
     project(&root);
