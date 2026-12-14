@@ -4838,9 +4838,13 @@ notifications, apps it starts) and says back what a person would do there,
 The editor plugins show a ▶ over each test and group, and one over the
 first test of a file for all of them, through the language server (code
 lenses); the outline lists the tests inside their groups. VS Code lists the
-tests in its Testing panel and runs them from there, IntelliJ adds a run
-configuration for tests, and Neovim has `:SauleTest`, `:SauleTestFile` and
-`:SauleTestNearest`.
+tests in its Testing panel and runs them from there; IntelliJ puts a ▶
+beside each test in the gutter and shows the results as a tree; Neovim has
+`:SauleTest`, `:SauleTestFile` and `:SauleTestNearest`, with failures in the
+quickfix list. Each finds the tests with `saule test --list --json`, and runs
+one by its full name with `--filter NAME --exact`. The
+[editors page](https://lauriszz123.github.io/saule/reference/editors/#tests)
+compares them.
 
 ---
 
@@ -4900,6 +4904,8 @@ of every construct, see the [Grammar](#grammar).
 | `10f`, `10F`               | `float`   | Suffix form of `10.0`                     |
 | `1e9`, `2e-7`, `6.022E+23` | `float`   | Exponent: ×10ⁿ, always a `float`          |
 | `"text"`                   | `string`  |                                           |
+| `"${n} HP"`                | `string`  | A value in it; `${x:.2f}` formats it      |
+| `[[text]]`                 | `string`  | Taken as written: no escapes, no `${…}`   |
 | `true`, `false`            | `boolean` |                                           |
 | `nil`                      | —         | Only assignable to a nullable (`T?`) slot |
 

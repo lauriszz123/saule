@@ -21,6 +21,11 @@ history.
   the checker and at run time, records each call, and answers what
   `Mock.stub` or `Mock.on` set. `Mock.calls` reads the calls back
   ([#145](https://github.com/lauriszz123/saule/issues/145)).
+- **Docs.** The tour, the first-program guide and the quick reference show
+  `${…}` in strings, with a format, and the quick reference has rows for an
+  interpolated string and a `[[ … ]]` one. The editors page compares running
+  tests in VS Code, IntelliJ IDEA and Neovim
+  ([#151](https://github.com/lauriszz123/saule/issues/151)).
 - **Tests in editors.** `saule test --list` lists each test and group with
   its file and line without running them, `--json` writes one event a line
   for a test explorer, and `--exact` runs one test or group by its full name.

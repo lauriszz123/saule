@@ -34,7 +34,12 @@ local health: integer = 100
 local speed: float = 1.5
 
 println(name .. " has " .. health .. " HP")
+println("${name} has ${health} HP, speed ${speed:.1f}")
 ```
+
+`..` joins strings. `${…}` puts a value inside one, here twice; `:.1f` after
+a value formats it with one decimal place
+([String Interpolation](/saule/language/types/#string-interpolation)).
 
 Try changing `health` to `100.0` and running it again — Saule rejects the
 program rather than quietly converting between

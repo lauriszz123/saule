@@ -25,6 +25,8 @@ local height: float = 1.68
 local known = true                 -- a boolean, inferred
 
 println(name .. " is " .. age)     -- Ada is 36
+println("${name} is ${age}")       -- Ada is 36
+println("${height:.1f} m")         -- 1.7 m
 println(7 / 2)                     -- 3: two integers divide to an integer
 println(7.0 / 2.0)                 -- 3.5
 println(age as float / 2.0)        -- 18.0
@@ -32,7 +34,9 @@ println(age as float / 2.0)        -- 18.0
 
 Integers and floats do not mix on their own. `age / 2.0` is a compile error;
 `age as float / 2.0` says which one was meant. `..` joins strings and takes
-numbers as they are.
+numbers as they are; `${…}` puts a value inside a string, and a format after
+a `:` (`${height:.1f}`) shapes it. See
+[String Interpolation](/saule/language/types/#string-interpolation).
 
 ## 2. Functions
 
