@@ -218,6 +218,31 @@ fn a_mock_stands_in_for_its_class_and_records_calls() {
 }
 
 #[test]
+fn libraries_see_a_test_running() {
+    let root = scratch("env");
+    project(&root);
+    write(
+        &root,
+        "tests/env_test.sau",
+        "test \"env\" do\n\
+           expect(Os.getenv(\"SAULE_TEST\")).toBe(\"1\")\n\
+           expect(Os.getenv(\"SAULE_TEST_ROOT\") ?? \"\").toContain(\"env\")\n\
+           expect(Os.getenv(\"SAULE_UPDATE_SNAPSHOTS\")).toBe(Os.getenv(\"WANT\"))\n\
+         end\n",
+    );
+    let out = saule(&root, &["test"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let out = Command::new(env!("CARGO_BIN_EXE_saule"))
+        .args(["test", "--update-snapshots"])
+        .current_dir(&root)
+        .env("SAULE_HOME", root.join(".saule-home"))
+        .env("WANT", "1")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", text(&out));
+}
+
+#[test]
 fn fakes_last_one_test() {
     let root = scratch("fakes");
     project(&root);

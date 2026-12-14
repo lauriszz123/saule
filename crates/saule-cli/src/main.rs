@@ -179,7 +179,7 @@ fn real_main(stack_size: usize) {
         Command::List(args) => pkg::cmd_list(args.global),
         Command::Upgrade(args) => upgrade::cmd_upgrade(args),
         Command::Disasm(args) => disasm::cmd_disasm(args.target, args.deps),
-        Command::Test(args) => test::cmd_test(args.target, args.filter),
+        Command::Test(args) => test::cmd_test(args.target, args.filter, args.update_snapshots),
         Command::Publish(args) => pkg::publish::cmd_publish(args),
     }
 }

@@ -138,13 +138,34 @@ fn project_of(path: &Path) -> Option<PathBuf> {
     None
 }
 
-/// `saule test [TARGET] [--filter TEXT]`. Nothing is the project here; a
-/// folder or file inside a project is that project's tests in it, run with
-/// the project's sources and dependencies; a file outside any project is
-/// that file on its own.
-pub(crate) fn cmd_test(target: Option<PathBuf>, filter: Option<String>) {
+/// `saule test [TARGET] [--filter TEXT] [--update-snapshots]`. Nothing is
+/// the project here; a folder or file inside a project is that project's
+/// tests in it, run with the project's sources and dependencies; a file
+/// outside any project is that file on its own.
+///
+/// Libraries see that they run under test in the environment:
+/// `SAULE_TEST` is `1` (Shine then opens windows with no screen),
+/// `SAULE_TEST_ROOT` is the project's folder (the file's own outside a
+/// project), where picture snapshots are kept under `tests/snapshots`, and
+/// `SAULE_UPDATE_SNAPSHOTS` is `1` with `--update-snapshots`.
+pub(crate) fn cmd_test(target: Option<PathBuf>, filter: Option<String>, update_snapshots: bool) {
     let target = target.unwrap_or_else(|| PathBuf::from("."));
-    let files = match project_of(&target) {
+    let project = project_of(&target);
+    let root = project.clone().unwrap_or_else(|| {
+        let at = std::fs::canonicalize(&target).unwrap_or(target.clone());
+        if at.is_dir() { at } else { at.parent().map(Path::to_path_buf).unwrap_or_default() }
+    });
+    // SAFETY: set once, before any test runs, while this is the only thread.
+    unsafe {
+        std::env::set_var("SAULE_TEST", "1");
+        std::env::set_var("SAULE_TEST_ROOT", &root);
+        if update_snapshots {
+            std::env::set_var("SAULE_UPDATE_SNAPSHOTS", "1");
+        } else {
+            std::env::remove_var("SAULE_UPDATE_SNAPSHOTS");
+        }
+    }
+    let files = match project {
         Some(root) => {
             let project = project::configure_project(&root, /* require_entry */ false);
             let within = std::fs::canonicalize(&target).unwrap_or(target.clone());

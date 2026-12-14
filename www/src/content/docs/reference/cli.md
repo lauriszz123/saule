@@ -310,8 +310,10 @@ the tests in it.
 | Option | Description |
 |---|---|
 | `--filter <TEXT>` | Only run tests whose full name ("group › test") contains this text |
+| `--update-snapshots` | Take each picture snapshot as drawn now, in place of the one kept |
 
-A test is a top-level function named `test_...` with no parameters. In a project
+A test is a `test "name" do … end` block, or a top-level function named
+`test_...` with no parameters. In a project
 it is looked for in `tests/` and in files ending `_test.sau` in the source
 directories; given a file, only that file is run. The program's `Main.main` is not
 called.
@@ -319,6 +321,12 @@ called.
 A test fails if an `assert` fails, a `throw` goes uncaught, or a runtime error
 occurs, and the rest still run. The exit status is 1 if any test failed or a test
 file does not compile, and 0 otherwise, including when there are no tests.
+
+Libraries see that they run under test in the environment: `SAULE_TEST` is
+`1`, `SAULE_TEST_ROOT` is the project's folder (the file's own folder outside a
+project), and `SAULE_UPDATE_SNAPSHOTS` is `1` with `--update-snapshots`. Shine
+then opens windows with no screen, and picture snapshots are kept in
+`tests/snapshots`.
 
 ## `saule init`
 

@@ -21,6 +21,9 @@ history.
   the checker and at run time, records each call, and answers what
   `Mock.stub` or `Mock.on` set. `Mock.calls` reads the calls back
   ([#145](https://github.com/lauriszz123/saule/issues/145)).
+- **`saule test --update-snapshots`**, and libraries can tell they run
+  under test: `SAULE_TEST` is `1` and `SAULE_TEST_ROOT` is the project's
+  folder ([#148](https://github.com/lauriszz123/saule/issues/148)).
 - **`Fake`.** A test fakes the clock (`Fake.clock`, `Fake.advance`, and
   `Os.sleep` then waits for nothing), other programs started through `Os`
   (`Fake.command`, `Fake.allow`), and the home folder (`Fake.home`), and

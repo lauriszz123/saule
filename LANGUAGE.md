@@ -4541,6 +4541,12 @@ blocks.
 Give a test file a name no module has: `tests/calc.sau` importing `"calc"` finds
 itself first. `tests/calc_test.sau` does not.
 
+Under `saule test`, `SAULE_TEST` is `1` and `SAULE_TEST_ROOT` is the
+project's folder, so a library can tell it runs in a test: Shine opens
+windows with no screen there. Picture snapshots are kept in
+`tests/snapshots`; `saule test --update-snapshots` sets
+`SAULE_UPDATE_SNAPSHOTS` to `1`, which takes each one as drawn now.
+
 #### Mocks
 
 `Mock.of(Weather)` makes a stand-in for a class, so the code a test checks can

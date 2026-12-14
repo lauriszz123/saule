@@ -163,6 +163,10 @@ pub(crate) struct TestArgs {
     /// Only run tests whose name contains this text.
     #[arg(long, value_name = "TEXT")]
     pub filter: Option<String>,
+
+    /// Take each picture snapshot as drawn now, in place of the one kept.
+    #[arg(long)]
+    pub update_snapshots: bool,
 }
 
 /// `saule disasm [TARGET] [--deps]`
