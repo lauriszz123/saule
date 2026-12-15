@@ -136,6 +136,14 @@ pub fn install(env: &Rc<RefCell<Prelude>>) {
     static_fields.insert("fsInfo".to_string(), native_multi("Os.fsInfo", os_fs_info));
     static_fields.insert("mkdir".to_string(), native_multi("Os.mkdir", os_mkdir));
     static_fields.insert(
+        "getAttribute".to_string(),
+        native_multi("Os.getAttribute", os_get_attribute),
+    );
+    static_fields.insert(
+        "setAttribute".to_string(),
+        native_multi("Os.setAttribute", os_set_attribute),
+    );
+    static_fields.insert(
         "tmpname".to_string(),
         native_multi("Os.tmpname", os_tmpname),
     );
@@ -245,6 +253,12 @@ pub fn register_sigs() {
         vec![t_nullable(t_named("FsInfo"))],
     );
     register("Os.mkdir", vec![s(), t_nullable(b())], vec![b()]);
+    register("Os.getAttribute", vec![s(), s()], vec![t_nullable(s())]);
+    register(
+        "Os.setAttribute",
+        vec![s(), s(), t_nullable(s())],
+        vec![b()],
+    );
     register("Os.tmpname", vec![], vec![s()]);
 
     // process
@@ -579,6 +593,107 @@ fn os_mkdir(args: &[Value]) -> Result<Vec<Value>, String> {
         std::fs::create_dir(&path).is_ok()
     };
     Ok(bool_vec(ok))
+}
+
+/// `Os.getAttribute(path, name) -> string?`: the file's extended attribute
+/// `name` (`user.xdg.tags`), `nil` where it has none, its file system keeps
+/// none, or the platform has none.
+fn os_get_attribute(args: &[Value]) -> Result<Vec<Value>, String> {
+    let path = expect_string("Os.getAttribute", args, 0)?;
+    let name = expect_string("Os.getAttribute", args, 1)?;
+    Ok(match attribute::get(&path, &name) {
+        Some(value) => vec![str_value(value)],
+        None => vec![Value::Nil],
+    })
+}
+
+/// `Os.setAttribute(path, name, value?) -> boolean`: the file's extended
+/// attribute `name` set to `value`, or taken away for `nil`; `false`
+/// where it could not be (no such file, a file system that keeps none).
+fn os_set_attribute(args: &[Value]) -> Result<Vec<Value>, String> {
+    let path = expect_string("Os.setAttribute", args, 0)?;
+    let name = expect_string("Os.setAttribute", args, 1)?;
+    let value = match args.get(2) {
+        Some(Value::Str(s)) => Some((**s).clone()),
+        Some(Value::Nil) | None => None,
+        Some(other) => {
+            return Err(super::wrong_arg(
+                "Os.setAttribute",
+                2,
+                "a `string` or `nil`",
+                other,
+            ))
+        }
+    };
+    Ok(bool_vec(attribute::set(&path, &name, value.as_deref())))
+}
+
+/// Extended attributes, where the platform has them (Linux, through libc).
+mod attribute {
+    #[cfg(target_os = "linux")]
+    pub fn get(path: &str, name: &str) -> Option<String> {
+        use std::ffi::CString;
+        let path = CString::new(path).ok()?;
+        let name = CString::new(name).ok()?;
+        // Asked once for how long it is, then read.
+        // SAFETY: both strings are NUL-terminated and live for the call; a
+        // null buffer of size 0 asks only for the length.
+        let len = unsafe { libc::getxattr(path.as_ptr(), name.as_ptr(), std::ptr::null_mut(), 0) };
+        if len < 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; len as usize];
+        // SAFETY: `buf` is `len` bytes long, as the call is told.
+        let got = unsafe {
+            libc::getxattr(
+                path.as_ptr(),
+                name.as_ptr(),
+                buf.as_mut_ptr().cast(),
+                buf.len(),
+            )
+        };
+        if got < 0 {
+            return None;
+        }
+        buf.truncate(got as usize);
+        String::from_utf8(buf).ok()
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn set(path: &str, name: &str, value: Option<&str>) -> bool {
+        use std::ffi::CString;
+        let (Ok(path), Ok(name)) = (CString::new(path), CString::new(name)) else {
+            return false;
+        };
+        match value {
+            // SAFETY: the strings are NUL-terminated, the value's bytes as
+            // long as said, all living for the call.
+            Some(value) => unsafe {
+                libc::setxattr(
+                    path.as_ptr(),
+                    name.as_ptr(),
+                    value.as_ptr().cast(),
+                    value.len(),
+                    0,
+                ) == 0
+            },
+            // Taken away: one that was not there is not there now.
+            None => unsafe {
+                libc::removexattr(path.as_ptr(), name.as_ptr()) == 0
+                    || std::io::Error::last_os_error().raw_os_error() == Some(libc::ENODATA)
+            },
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn get(_path: &str, _name: &str) -> Option<String> {
+        None
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn set(_path: &str, _name: &str, _value: Option<&str>) -> bool {
+        false
+    }
 }
 
 fn os_tmpname(_args: &[Value]) -> Result<Vec<Value>, String> {

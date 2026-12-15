@@ -3599,6 +3599,42 @@ Os.remove(path)
 println(Os.tmpname() != Os.tmpname())   -- true
 ```
 
+#### `Os.getAttribute(path: string, name: string) -> string?`
+
+The file's extended attribute `name` (Linux's `user.` attributes, such as
+`user.xdg.tags`, which file managers keep tags in), or `nil` where the file has
+none, its file system keeps none, or the platform has none.
+
+```saule
+local path: string = Os.tmpname()
+local f: File = Io.open(path, IoMode.Write)!
+f.close()
+
+-- Where the file system keeps them (a Linux disk; not a temporary one in
+-- memory everywhere, nor Windows), it reads back what was set.
+if Os.setAttribute(path, "user.xdg.tags", "red,work") then
+  println(Os.getAttribute(path, "user.xdg.tags"))   -- red,work
+end
+Os.remove(path)
+```
+
+#### `Os.setAttribute(path: string, name: string, value: string?) -> boolean`
+
+Sets the file's extended attribute `name` to `value`, or takes it away when
+`value` is `nil`. `false` where it could not be: no such file, a file system
+that keeps none (a FAT USB drive), or a platform with none.
+
+```saule
+local path: string = Os.tmpname()
+local f: File = Io.open(path, IoMode.Write)!
+f.close()
+
+Os.setAttribute(path, "user.xdg.tags", "blue")
+Os.setAttribute(path, "user.xdg.tags", nil)
+println(Os.getAttribute(path, "user.xdg.tags") == nil)   -- true
+Os.remove(path)
+```
+
 #### `Os.fsInfo(path: string?) -> FsInfo?`
 
 Metadata for one path, or `nil` when nothing is there. `path` defaults to the
