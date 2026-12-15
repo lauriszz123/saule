@@ -331,9 +331,31 @@ thread_local! {
     /// refers to it. One entry is enough because the pattern this exists for
     /// is a loop over a single string; anything else simply misses and pays
     /// what it used to.
-    static STR_MEMO: RefCell<Option<(SauleStr, bool, usize)>> =
-        const { RefCell::new(None) };
+    static STR_MEMO: RefCell<Option<Memo>> = const { RefCell::new(None) };
 }
+
+/// What is remembered of the one long string a loop keeps returning to.
+struct Memo {
+    s: SauleStr,
+    ascii: bool,
+    /// Its length in characters.
+    n: usize,
+    /// Where every [`MARK`]th character starts, in bytes: made at the
+    /// first positional read of a string that is not ASCII, so finding
+    /// character `i` walks at most `MARK - 1` characters from the mark
+    /// before it, not all `i` from the start.
+    marks: Option<Vec<usize>>,
+    /// Its characters, for the pattern functions: made at the first
+    /// match against it, where each match decoded the whole string again.
+    chars: Option<Rc<[char]>>,
+}
+
+/// How many characters apart [`Memo::marks`] are.
+const MARK: usize = 64;
+
+/// The longest string, in characters, whose decoded characters are kept
+/// ([`Memo::chars`], four bytes each).
+const KEEP_CHARS: usize = 1 << 20;
 
 thread_local! {
     /// The 128 one-character ASCII strings, and the empty string, built once.
@@ -448,14 +470,20 @@ fn str_facts(s: &SauleStr) -> (bool, usize) {
     }
     STR_MEMO.with(|m| {
         let mut m = m.borrow_mut();
-        if let Some((cached, ascii, n)) = m.as_ref()
-            && SauleStr::ptr_eq(cached, s)
+        if let Some(memo) = m.as_ref()
+            && SauleStr::ptr_eq(&memo.s, s)
         {
-            return (*ascii, *n);
+            return (memo.ascii, memo.n);
         }
         let ascii = s.is_ascii();
         let n = if ascii { s.len() } else { s.chars().count() };
-        *m = Some((s.clone(), ascii, n));
+        *m = Some(Memo {
+            s: s.clone(),
+            ascii,
+            n,
+            marks: None,
+            chars: None,
+        });
         (ascii, n)
     })
 }
@@ -473,13 +501,79 @@ pub(crate) fn char_len_rc(s: &SauleStr) -> usize {
 /// copy of the whole string **per call**. Every function here used to do it,
 /// which made any loop that scans a string quadratic — 20k single-character
 /// reads across a 320k-char document took 3.7s, against Lua's 0.01s.
+///
+/// A long string that is not ASCII is read from the mark before `ci`
+/// ([`Memo::marks`]): scanning one a character at a time was quadratic.
 #[inline]
 fn byte_at(s: &SauleStr, ci: usize) -> usize {
-    if str_facts(s).0 {
-        ci.min(s.len())
-    } else {
-        s.char_indices().nth(ci).map_or(s.len(), |(b, _)| b)
+    let (ascii, n) = str_facts(s);
+    if ascii {
+        return ci.min(s.len());
     }
+    if ci >= n {
+        return s.len();
+    }
+    let from = with_memo(s, |memo| {
+        let marks = memo.marks.get_or_insert_with(|| {
+            s.char_indices()
+                .step_by(MARK)
+                .map(|(b, _)| b)
+                .collect()
+        });
+        marks[ci / MARK]
+    });
+    match from {
+        Some(b) => s[b..]
+            .char_indices()
+            .nth(ci % MARK)
+            .map_or(s.len(), |(o, _)| b + o),
+        None => s.char_indices().nth(ci).map_or(s.len(), |(b, _)| b),
+    }
+}
+
+/// `f` of what is remembered of `s`, where `s` is the string remembered
+/// (a long one, just asked about: see [`str_facts`]).
+fn with_memo<R>(s: &SauleStr, f: impl FnOnce(&mut Memo) -> R) -> Option<R> {
+    if s.len() <= 32 {
+        return None;
+    }
+    str_facts(s);
+    STR_MEMO.with(|m| {
+        let mut m = m.borrow_mut();
+        m.as_mut()
+            .filter(|memo| SauleStr::ptr_eq(&memo.s, s))
+            .map(f)
+    })
+}
+
+/// The characters of `s`, for a pattern: those remembered of a long string
+/// a loop matches against again and again, else decoded for this call.
+enum Decoded {
+    Kept(Rc<[char]>),
+    Now(Chars),
+}
+
+impl std::ops::Deref for Decoded {
+    type Target = [char];
+    fn deref(&self) -> &[char] {
+        match self {
+            Decoded::Kept(chars) => chars,
+            Decoded::Now(chars) => chars,
+        }
+    }
+}
+
+fn decoded(s: &SauleStr) -> Decoded {
+    if char_len_rc(s) <= KEEP_CHARS
+        && let Some(chars) = with_memo(s, |memo| {
+            memo.chars
+                .get_or_insert_with(|| s.chars().collect())
+                .clone()
+        })
+    {
+        return Decoded::Kept(chars);
+    }
+    Decoded::Now(Chars::of(s))
 }
 
 // ─── functions ──────────────────────────────────────────────────────────────
@@ -503,7 +597,7 @@ fn str_byte(args: &[Value]) -> Result<Value, String> {
             None => Ok(Value::Nil),
         };
     }
-    match s.chars().nth((pos as usize) - 1) {
+    match s[byte_at(&s, pos as usize - 1)..].chars().next() {
         Some(c) => Ok(Value::Int(c as i64)),
         None => Ok(Value::Nil),
     }
@@ -1107,7 +1201,7 @@ fn str_match(args: &[Value]) -> Result<Value, String> {
         });
     }
 
-    let chars = Chars::of(&s);
+    let chars = decoded(&s);
     let pchars = Chars::of(&pat);
     let start = resolve_index(init, chars.len());
 
@@ -1568,6 +1662,62 @@ mod tests {
         let mut all = vec![s(format)];
         all.extend_from_slice(args);
         format_args_impl(&all).unwrap()
+    }
+
+    /// A long text with characters beyond ASCII spread through it.
+    fn mixed(n: usize) -> String {
+        (0..n).map(|i| if i % 37 == 5 { '°' } else if i % 101 == 7 { 'ž' } else { (b'a' + (i % 26) as u8) as char }).collect()
+    }
+
+    #[test]
+    fn sub_and_byte_read_every_character_of_a_long_text_that_is_not_ascii() {
+        let text = mixed(1000);
+        let chars: Vec<char> = text.chars().collect();
+        let v = s(&text);
+        for i in 1..=chars.len() as i64 + 2 {
+            let one = str_sub(&[v.clone(), Value::Int(i), Value::Int(i)]).unwrap();
+            let want = chars.get(i as usize - 1).map(|c| c.to_string()).unwrap_or_default();
+            assert!(matches!(&one, Value::Str(got) if got.as_str() == want), "sub at {i}");
+            let byte = str_byte(&[v.clone(), Value::Int(i)]).unwrap();
+            match chars.get(i as usize - 1) {
+                Some(c) => assert!(matches!(byte, Value::Int(n) if n == *c as i64), "byte at {i}"),
+                None => assert!(matches!(byte, Value::Nil), "byte past the end at {i}"),
+            }
+        }
+        // A run across several marks.
+        let run = str_sub(&[v.clone(), Value::Int(60), Value::Int(300)]).unwrap();
+        let want: String = chars[59..300].iter().collect();
+        assert!(matches!(&run, Value::Str(got) if got.as_str() == want));
+    }
+
+    #[test]
+    fn match_from_a_position_in_a_long_text_that_is_not_ascii() {
+        let v = s(&format!("{}\"temp\": 21.5°, \"wind\": 3", mixed(500)));
+        let m = str_match(&[v.clone(), s("\"temp\": ([%d.]+)"), Value::Int(400)]).unwrap();
+        let Value::Table(t) = m else { panic!("no match") };
+        assert!(matches!(t.borrow().get(&Value::Int(1)), Value::Str(x) if x.as_str() == "21.5"));
+        // Asked again, from the same kept characters.
+        let again = str_match(&[v, s("\"wind\": (%d+)"), Value::Int(500)]).unwrap();
+        let Value::Table(t) = again else { panic!("no match") };
+        assert!(matches!(t.borrow().get(&Value::Int(1)), Value::Str(x) if x.as_str() == "3"));
+    }
+
+    /// The scanner #142 was about: a character at a time, and a match at
+    /// each, across a text with one `°` in it. Walking from the start for
+    /// each made this minutes; from the marks it is milliseconds.
+    #[test]
+    fn scanning_a_long_text_that_is_not_ascii_is_not_quadratic() {
+        let text = format!("°{}", "a".repeat(200_000));
+        let v = s(&text);
+        let started = std::time::Instant::now();
+        for i in (1..=200_001i64).step_by(7) {
+            str_sub(&[v.clone(), Value::Int(i), Value::Int(i)]).unwrap();
+            str_byte(&[v.clone(), Value::Int(i)]).unwrap();
+        }
+        for i in (1..=200_001i64).step_by(4001) {
+            str_match(&[v.clone(), s("a+"), Value::Int(i)]).unwrap();
+        }
+        assert!(started.elapsed().as_secs_f64() < 2.0, "{:?}", started.elapsed());
     }
 
     #[test]
