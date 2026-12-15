@@ -8,6 +8,7 @@ date weekday: 4
 slept
 getenv set : hello-saule
 getenv miss: true
+unset      : true
 cwd absolute: true
 tmpname under tmp dir: true
 tmpname ends .tmp    : true

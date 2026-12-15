@@ -132,25 +132,33 @@ These are the specifiers that are implemented:
 | `%y` | Two-digit year | `21` |
 | `%m` | Month, zero-padded | `01` |
 | `%d` | Day of month, zero-padded | `01` |
+| `%e` | Day of month, space-padded | ` 1` |
 | `%j` | Day of year, zero-padded | `001` |
 | `%H` `%M` `%S` | Hours, minutes, seconds | `00` |
+| `%I` `%p` | Hours on a 12-hour clock, AM or PM | `12` `AM` |
+| `%w` | Weekday, Sunday 0 | `5` |
+| `%B` `%b` | Month's name, whole and short | `January` `Jan` |
+| `%A` `%a` | Weekday's name, whole and short | `Friday` `Fri` |
 | `%c` | Date and time | `2021-01-01 00:00:00` |
 | `%x` | Date only | `2021-01-01` |
 | `%X` | Time only | `00:00:00` |
+| `%%` | A percent sign | `%` |
 
-Anything else is **passed through literally** rather than reported — the
-name-based specifiers (`%A`, `%B`, `%a`, `%b`, `%p`) are not implemented, so
-`Os.date("%B")` answers the string `"%B"`.
+A `-` after the `%` drops a number's padding, as GNU's `strftime` does:
+`%-d` is `1`, not `01`. Names are in English; what a person reads in an app
+is better said by its UI toolkit, in their region's order. Anything else is
+**passed through literally** rather than reported: `Os.date("%Q")` answers
+the string `"%Q"`.
 
 ```saule
 -- A fixed instant, so the output is the same every run:
--- 2021-01-01 00:00:00 UTC.
+-- 2021-01-01 00:00:00 UTC, a Friday.
 local stamp: integer = 1609459200
 
 println(Os.date("%Y-%m-%d", stamp))           -- 2021-01-01
 println(Os.date("%Y-%m-%dT%H:%M:%S", stamp))  -- 2021-01-01T00:00:00
 println(Os.date("%x", stamp))                 -- 2021-01-01
-println(Os.date("%B", stamp))                 -- %B, not implemented
+println(Os.date("%A %-d %B", stamp))          -- Friday 1 January
 
 -- No arguments at all is "now, in the system's preferred format".
 println(#Os.date() > 0)                       -- true
@@ -249,6 +257,25 @@ println(Os.getenv("SAULE_GREETING") ?? "")         -- hello
 -- Which a child process then inherits.
 local code: integer, out: string, err: string = Os.capture("echo $SAULE_GREETING")
 println(String.trim(out))                          -- hello
+```
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="os-unsetenv">
+<summary><code class="api-sig"><span class="sig-fn">Os.unsetenv</span><span class="sig-punct">(</span><span class="sig-param">name</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-kw">nil</span></code></summary>
+
+
+Removes a variable from this process's environment, and from what it
+spawns afterwards: `Os.getenv` gives `nil` for it again. Nothing happens
+where it was not set.
+
+```saule
+Os.setenv("SAULE_GREETING", "hello")
+Os.unsetenv("SAULE_GREETING")
+println(Os.getenv("SAULE_GREETING") == nil)        -- true
 ```
 
 

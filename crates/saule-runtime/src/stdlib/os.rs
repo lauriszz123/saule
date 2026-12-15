@@ -124,6 +124,7 @@ pub fn install(env: &Rc<RefCell<Prelude>>) {
     // environment
     static_fields.insert("getenv".to_string(), native_multi("Os.getenv", os_getenv));
     static_fields.insert("setenv".to_string(), native_multi("Os.setenv", os_setenv));
+    static_fields.insert("unsetenv".to_string(), native_multi("Os.unsetenv", os_unsetenv));
     static_fields.insert("cwd".to_string(), native_multi("Os.cwd", os_cwd));
     static_fields.insert("chdir".to_string(), native_multi("Os.chdir", os_chdir));
 
@@ -229,6 +230,7 @@ pub fn register_sigs() {
     // environment
     register("Os.getenv", vec![s()], vec![str_opt()]);
     register("Os.setenv", vec![s(), s()], vec![nil()]);
+    register("Os.unsetenv", vec![s()], vec![nil()]);
     register("Os.cwd", vec![], vec![s()]);
     register("Os.chdir", vec![s()], vec![b()]);
 
@@ -503,6 +505,15 @@ fn os_setenv(args: &[Value]) -> Result<Vec<Value>, String> {
     // when adding `thread`.
     unsafe {
         std::env::set_var(name, value);
+    }
+    Ok(nil_vec())
+}
+
+fn os_unsetenv(args: &[Value]) -> Result<Vec<Value>, String> {
+    let name = expect_string("Os.unsetenv", args, 0)?;
+    // SAFETY: as `os_setenv`.
+    unsafe {
+        std::env::remove_var(name);
     }
     Ok(nil_vec())
 }

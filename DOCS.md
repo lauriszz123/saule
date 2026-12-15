@@ -3413,6 +3413,18 @@ local code: integer, out: string, err: string = Os.capture("echo $SAULE_GREETING
 println(String.trim(out))                          -- hello
 ```
 
+#### `Os.unsetenv(name: string) -> nil`
+
+Removes a variable from this process's environment, and from what it
+spawns afterwards: `Os.getenv` gives `nil` for it again. Nothing happens
+where it was not set.
+
+```saule
+Os.setenv("SAULE_GREETING", "hello")
+Os.unsetenv("SAULE_GREETING")
+println(Os.getenv("SAULE_GREETING") == nil)        -- true
+```
+
 #### `Os.cwd() -> string`
 
 The absolute path of the current working directory.
