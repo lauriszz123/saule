@@ -15,8 +15,10 @@
 //!   test fakes one program, starting any other fails it, unless
 //!   `Fake.allow("name")` lets that one through.
 //! - **Home.** `Fake.home()` makes an empty folder, points `HOME` (and, on
-//!   Windows, `USERPROFILE`) and `XDG_CONFIG_HOME` into it, and answers its
-//!   path. The folder is removed when the test ends.
+//!   Windows, `USERPROFILE`) and `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
+//!   `XDG_CACHE_HOME` and `XDG_STATE_HOME` into it, and answers its path:
+//!   a program keeping its data where those say keeps it there, not in the
+//!   real home's. The folder is removed when the test ends.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -285,6 +287,9 @@ fn home(_args: &[Value]) -> Result<Vec<Value>, String> {
     let mut names = vec![
         ("HOME", path.clone()),
         ("XDG_CONFIG_HOME", format!("{path}/.config")),
+        ("XDG_DATA_HOME", format!("{path}/.local/share")),
+        ("XDG_CACHE_HOME", format!("{path}/.cache")),
+        ("XDG_STATE_HOME", format!("{path}/.local/state")),
     ];
     if cfg!(windows) {
         names.push(("USERPROFILE", path.clone()));

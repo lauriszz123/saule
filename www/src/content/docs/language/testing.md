@@ -212,7 +212,7 @@ end
 | `Fake.advance(seconds)` | Moves the fake clock on |
 | `Fake.command("name", answer)` | `Os.spawn`, `Os.capture` and `Os.execute` of that program do not start it. `answer` is the text it prints, or a function given its arguments that returns the text, or an exit code, the text and the error text |
 | `Fake.allow("name")` | Once a test fakes one program, starting any other fails it; this lets the real `name` run |
-| `Fake.home()` | A new empty folder as `HOME` (and `XDG_CONFIG_HOME`, `USERPROFILE`), answering its path; removed when the test ends |
+| `Fake.home()` | A new empty folder as `HOME` (and `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`, `USERPROFILE`), answering its path; removed when the test ends |
 
 A package's **import name** comes from its own `name:`, not from its repository
 name, which is why Saule needs no central index. `saule install` prints the

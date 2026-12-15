@@ -337,6 +337,9 @@ fn fakes_last_one_test() {
            local code, out, err = Os.capture(\"curl 'a b'\")\n\
            expect(code).toBe(7)\n  expect(out).toBe(\"a b\")\n\
            local home = Fake.home()\n  expect(Os.getenv(\"HOME\")).toBe(home)\n\
+           expect(Os.getenv(\"XDG_DATA_HOME\")).toBe(home .. \"/.local/share\")\n\
+           expect(Os.getenv(\"XDG_CACHE_HOME\")).toBe(home .. \"/.cache\")\n\
+           expect(Os.getenv(\"XDG_STATE_HOME\")).toBe(home .. \"/.local/state\")\n\
          end\n\
          test \"real again\" do\n\
            expect(Os.time()).toBeGreaterThan(1030)\n\

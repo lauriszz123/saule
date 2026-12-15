@@ -232,7 +232,7 @@ Lets the real `program` run in a test that fakes others.
 
 #### `Fake.home() -> string`
 
-A new, empty folder as `HOME` (and `XDG_CONFIG_HOME`, `USERPROFILE`) until
+A new, empty folder as `HOME` (and `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`, `USERPROFILE`) until
 the test ends, when it is removed; answers its path.
 
 #### `expect<T>(value: T) -> Expectation<T>`

@@ -314,7 +314,7 @@ Lets the real `program` run in a test that fakes others.
 <summary><code class="api-sig"><span class="sig-fn">Fake.home</span><span class="sig-punct">(</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-type">string</span></code></summary>
 
 
-A new, empty folder as `HOME` (and `XDG_CONFIG_HOME`, `USERPROFILE`) until
+A new, empty folder as `HOME` (and `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`, `USERPROFILE`) until
 the test ends, when it is removed; answers its path.
 
 
