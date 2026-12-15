@@ -342,9 +342,13 @@ pub(crate) fn cmd_test(
         passed: 0,
         failed: 0,
     };
+    // `SAULE_PROFILE=1` (or a file), as for `saule run`: where the tests'
+    // time goes, a test made to repeat what is to be measured.
+    saule_vm::sampling::start_from_env();
     for file in &files {
         run_test_file(file, filter.as_deref(), &mut reporter);
     }
+    saule_vm::sampling::finish();
 
     if format == Format::Json {
         emit(serde_json::json!({
