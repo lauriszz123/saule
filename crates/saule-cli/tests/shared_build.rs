@@ -201,3 +201,47 @@ fn a_program_of_more_than_256_modules_runs() {
         said(&out)
     );
 }
+
+/// A built program's archive (its files, a standalone build's native
+/// packages) is unpacked and its program decoded before it runs: none of
+/// it is held while it runs. Read from the kernel's count of the
+/// program's own memory, with 16 MB of files packed in.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_built_program_does_not_hold_its_archive_while_it_runs() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("archive_let_go");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("src")).expect("a source folder");
+    std::fs::create_dir_all(root.join("assets")).expect("an assets folder");
+    std::fs::write(
+        root.join("saule.config"),
+        "name: \"let-go\"\nversion: \"0.1.0\"\nentry: \"src/main.sau\"\nsrc_dirs: [\"src\"]\n",
+    )
+    .expect("the config");
+    let program = "class Main\n  static fn main()\n    local file = Io.open(\"/proc/self/status\", IoMode.Read)\n    for line in String.split(file!.read(\"a\") ?? \"\", \"\\n\") do\n      if String.starts(line, \"RssAnon:\") then\n        println(line)\n      end\n    end\n    file!.close()\n  end\nend\n";
+    std::fs::write(root.join("src/main.sau"), program).expect("the program");
+    let big: Vec<u8> = (0..16 * 1024 * 1024u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
+    std::fs::write(root.join("assets/big.bin"), big).expect("a big file");
+
+    let out = root.join("build/let-go");
+    for options in [&[][..], &["--shared"][..]] {
+        let built = build(&root, &out, options);
+        assert!(built.status.success(), "{}", said(&built));
+        let cache = root.join("cache");
+        let ran = saule()
+            .arg("run")
+            .arg(&out)
+            .env("XDG_CACHE_HOME", &cache)
+            .env("HOME", &cache)
+            .output()
+            .expect("run it");
+        assert!(ran.status.success(), "{}", said(&ran));
+        let text = String::from_utf8_lossy(&ran.stdout);
+        let kb: u64 = text
+            .split_whitespace()
+            .nth(1)
+            .and_then(|n| n.parse().ok())
+            .unwrap_or_else(|| panic!("no RssAnon in {text:?}"));
+        assert!(kb < 12 * 1024, "{options:?}: {kb} kB of its own while it runs");
+    }
+}
