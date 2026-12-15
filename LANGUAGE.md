@@ -4623,7 +4623,9 @@ too, as it was before `test` blocks.
 
 Tests import the project's sources as its own files do, and also what is
 kept in `tests/`: `tests/support/Web.sau` is imported with
-`from support.Web import Web` from `tests/model/weather_test.sau`.
+`from support.Web import Web` from `tests/model/weather_test.sau`. A file never
+imports itself: `tests/weather.sau` with `from "weather" import Weather` gets
+the project's `weather.sau`, not its own name beside it.
 
 ### Where Tests Go
 
