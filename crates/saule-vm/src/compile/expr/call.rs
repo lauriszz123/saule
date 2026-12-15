@@ -632,8 +632,10 @@ impl Compiler<'_> {
         }
 
         // A static method: the receiver is a class name, so the target is
-        // known outright and no dispatch happens at all.
-        if let Some(class) = self.class_named_by(obj)
+        // known outright and no dispatch happens at all. Or `self` in a
+        // `static fn`, which is its class there, as for `self.count`
+        // (lauriszz123/saule#157).
+        if let Some(class) = self.class_named_by(obj).or_else(|| self.static_self(obj))
             && let Some(&s) = self.chunk.classes[class as usize].smindex.get(name)
         {
             // `C.go()` from the module body, where `go`'s body reads a

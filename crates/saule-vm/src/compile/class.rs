@@ -680,6 +680,15 @@ impl Compiler<'_> {
             _ => None,
         }
     }
+
+    /// The class `self` is in a `static fn`, where it stands for the class
+    /// (`self.count`, `self.make()`); `None` for anything else.
+    pub fn static_self(&self, e: &Spanned<Expr>) -> Option<ClassIdx> {
+        match &e.value {
+            Expr::Self_ if !self.f.in_method => self.f.current_class,
+            _ => None,
+        }
+    }
 }
 
 /// `(variant, value)`: give a valued variant the value its declaration
