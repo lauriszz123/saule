@@ -767,7 +767,6 @@ fn load_units_from_source(
         synthetic,
         label.to_string(),
         source,
-        base,
         None,
         0,
         &mut units,
@@ -801,15 +800,10 @@ fn load_one(
         Failure::Unreadable(format!("could not read `{shown}`: {e}"))
     })?;
     let label = saule_runtime::project::pretty_path(&abs);
-    let dir = abs
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
     load_source_unit(
         abs,
         label,
         source,
-        dir,
         via,
         unit_offset,
         units,
@@ -823,7 +817,6 @@ fn load_source_unit(
     abs: PathBuf,
     label: String,
     source: String,
-    dir: PathBuf,
     via: Option<Range<usize>>,
     unit_offset: usize,
     units: &mut Vec<Unit>,
@@ -870,7 +863,10 @@ fn load_source_unit(
         else {
             continue;
         };
-        let Some(target_path) = saule_runtime::module::resolve_import_path(&dir, raw) else {
+        let Some(target_path) = saule_runtime::module::resolve_import(
+            saule_runtime::module::ImportedFrom::File(&abs),
+            raw,
+        ) else {
             return Err(import_error(
                 saule_runtime::module::unresolved_import_message(raw),
                 &d.span,

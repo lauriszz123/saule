@@ -428,3 +428,19 @@ fn runaway_recursion_reports_a_bounded_trace() {
     );
     assert!(shown.contains("more"), "{shown}");
 }
+
+#[test]
+fn a_test_file_named_after_the_module_it_tests_imports_the_module() {
+    let root = scratch("own_name");
+    project(&root);
+    write(
+        &root,
+        "tests/calc.sau",
+        "from \"calc\" import add\n\ntest \"adds\" do\n  expect(add(2, 3)).toBe(5)\nend\n",
+    );
+    let checked = saule(&root, &["check"]);
+    assert!(checked.status.success(), "{}", text(&checked));
+    let tested = saule(&root, &["test", "tests/calc.sau"]);
+    assert!(tested.status.success(), "{}", text(&tested));
+    assert!(text(&tested).contains("1 passed"), "{}", text(&tested));
+}

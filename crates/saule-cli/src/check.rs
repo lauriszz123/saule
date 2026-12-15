@@ -464,7 +464,6 @@ fn import_cycles(
     };
     // What `file`'s imports name, as files of the project.
     let local = |file: &Path, module: &saule_ast::Module| {
-        let dir = file.parent().unwrap_or(Path::new("."));
         let mut found = Vec::new();
         for stmt in &module.stmts {
             let saule_ast::Stmt::Decl(d) = &stmt.value else {
@@ -473,7 +472,10 @@ fn import_cycles(
             let saule_ast::Decl::Import { path, .. } = &d.value else {
                 continue;
             };
-            let Some(target) = saule_runtime::module::resolve_import_path(dir, path) else {
+            let Some(target) = saule_runtime::module::resolve_import(
+                saule_runtime::module::ImportedFrom::File(file),
+                path,
+            ) else {
                 continue;
             };
             let target = target.canonicalize().unwrap_or(target);

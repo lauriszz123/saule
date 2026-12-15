@@ -13,7 +13,45 @@ use std::path::{Path, PathBuf};
 ///
 /// Both `/` and `.` are accepted as path separators inside the literal so
 /// `"entities/Player"` and `"entities.Player"` both work.
+///
+/// Knowing only the folder, this cannot pass over the importing file
+/// itself; [`resolve_import`] with [`ImportedFrom::File`] does.
 pub fn resolve_import_path(dir: &Path, raw: &str) -> Option<PathBuf> {
+    resolve_import(ImportedFrom::Folder(dir), raw)
+}
+
+/// Where an `import` is written: the importing file, or only the folder it
+/// is in where the file is not known (an unsaved buffer, a REPL line).
+#[derive(Clone, Copy, Debug)]
+pub enum ImportedFrom<'a> {
+    File(&'a Path),
+    Folder(&'a Path),
+}
+
+impl ImportedFrom<'_> {
+    /// The folder imports are first looked for in.
+    pub fn dir(&self) -> &Path {
+        match self {
+            ImportedFrom::File(file) => file.parent().unwrap_or(Path::new(".")),
+            ImportedFrom::Folder(dir) => dir,
+        }
+    }
+}
+
+/// [`resolve_import_path`] from `from`. A file never resolves an import to
+/// itself: `tests/weather.sau` importing `"weather"` passes over its own
+/// name beside it and finds the project's `weather.sau`, where an import of
+/// itself could only ever be a circular import.
+pub fn resolve_import(from: ImportedFrom<'_>, raw: &str) -> Option<PathBuf> {
+    let dir = from.dir();
+    let itself = match from {
+        ImportedFrom::File(file) => std::fs::canonicalize(file)
+            .ok()
+            .or_else(|| Some(file.to_path_buf())),
+        ImportedFrom::Folder(_) => None,
+    };
+    let try_resolve_base =
+        |base: &Path| try_resolve_base(base).filter(|hit| Some(hit) != itself.as_ref());
     // Native package wins over any filesystem lookup so a registered
     // `"io"` package can never be shadowed by a stray `io.sau` next to
     // the importing file.

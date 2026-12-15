@@ -88,12 +88,22 @@ pub fn collect_import_seed_io(
     dir: &Path,
     io: SeedIo<'_>,
 ) -> saule_semantic::ModuleSeed {
+    collect_import_seed_from(module, ImportedFrom::Folder(dir), io)
+}
+
+/// [`collect_import_seed_io`] for the module written at `from`: given the
+/// file, an import of its own name passes over it (see [`resolve_import`]).
+pub fn collect_import_seed_from(
+    module: &Module,
+    from: ImportedFrom<'_>,
+    io: SeedIo<'_>,
+) -> saule_semantic::ModuleSeed {
     // One table of written-out modules for the whole collection.
     let _aliases = PassGuard::enter();
     let mut visited = HashSet::new();
-    let mut seed = collect_import_seed_inner(module, dir, &mut visited, 0, io);
-    seed.wildcard_names = collect_wildcard_names(module, dir, io);
-    seed.unexported = collect_unexported(module, dir, io);
+    let mut seed = collect_import_seed_inner(module, from, &mut visited, 0, io);
+    seed.wildcard_names = collect_wildcard_names(module, from, io);
+    seed.unexported = collect_unexported(module, from, io);
     seed
 }
 
@@ -114,7 +124,7 @@ pub fn collect_import_seed_io(
 /// names it: by the package, not a path.
 fn collect_unexported(
     module: &Module,
-    dir: &Path,
+    from: ImportedFrom<'_>,
     io: SeedIo<'_>,
 ) -> Vec<saule_semantic::UnexportedImport> {
     let mut out = Vec::new();
@@ -144,10 +154,10 @@ fn collect_unexported(
             }
             continue;
         }
-        let Some(abs) = resolve_import_path(dir, path) else {
+        let Some(abs) = resolve_import(from, path) else {
             continue;
         };
-        let Some(exports) = static_export_names(dir, path, 0, io) else {
+        let Some(exports) = static_export_names(from, path, 0, io) else {
             continue;
         };
         for (name, _) in names {
@@ -212,7 +222,7 @@ thread_local! {
 /// is what lets a typo inside a file that globs a module still be caught.
 pub(crate) fn collect_wildcard_names(
     module: &Module,
-    dir: &Path,
+    from: ImportedFrom<'_>,
     io: SeedIo<'_>,
 ) -> Option<HashSet<String>> {
     let mut out = HashSet::new();
@@ -226,7 +236,7 @@ pub(crate) fn collect_wildcard_names(
         else {
             continue;
         };
-        out.extend(static_import_names(dir, path, names, 0, io)?);
+        out.extend(static_import_names(from, path, names, 0, io)?);
     }
     Some(out)
 }
@@ -239,7 +249,7 @@ pub(crate) fn collect_wildcard_names(
 /// an unreadable or unparseable file, or a chain of re-exports nested deeper
 /// than [`MAX_REEXPORT_DEPTH`].
 pub(crate) fn static_import_names(
-    dir: &Path,
+    from: ImportedFrom<'_>,
     path: &str,
     names: &ImportNames,
     depth: usize,
@@ -249,7 +259,7 @@ pub(crate) fn static_import_names(
     if let ImportNames::List(_) = names {
         return Some(names.bind([]).into_iter().map(|(_, local)| local).collect());
     }
-    let exports = static_export_names(dir, path, depth, io)?;
+    let exports = static_export_names(from, path, depth, io)?;
     Some(
         names
             .bind(exports.iter().map(String::as_str))
@@ -262,7 +272,7 @@ pub(crate) fn static_import_names(
 /// Every name the module at `path` exports: its own `export`ed declarations
 /// and whatever its `export from … import …` statements pass on.
 pub(crate) fn static_export_names(
-    dir: &Path,
+    from: ImportedFrom<'_>,
     path: &str,
     depth: usize,
     io: SeedIo<'_>,
@@ -273,7 +283,7 @@ pub(crate) fn static_export_names(
     if crate::dynamic_packages::is_dynamic_package(path) {
         return Some(crate::dynamic_packages::export_names(path));
     }
-    let abs = resolve_import_path(dir, path)?;
+    let abs = resolve_import(from, path)?;
     let imported = parsed_module(&abs, io)?;
     let mut out: Vec<String> = imported
         .stmts
@@ -286,10 +296,6 @@ pub(crate) fn static_export_names(
     // The depth bound doubles as the cycle guard: a module that
     // (transitively) re-exports itself bottoms out here and reports "can't
     // enumerate" rather than recursing forever.
-    let sub_dir = abs
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
     for stmt in &imported.stmts {
         let Stmt::Decl(d) = &stmt.value else { continue };
         let Decl::Import {
@@ -304,7 +310,13 @@ pub(crate) fn static_export_names(
         if depth >= MAX_REEXPORT_DEPTH {
             return None;
         }
-        out.extend(static_import_names(&sub_dir, path, names, depth + 1, io)?);
+        out.extend(static_import_names(
+            ImportedFrom::File(&abs),
+            path,
+            names,
+            depth + 1,
+            io,
+        )?);
     }
     Some(out)
 }
@@ -316,19 +328,19 @@ pub(crate) const MAX_REEXPORT_DEPTH: usize = 8;
 
 pub(crate) fn collect_import_seed_inner(
     module: &Module,
-    dir: &Path,
+    from: ImportedFrom<'_>,
     visited: &mut HashSet<PathBuf>,
     depth: usize,
     io: SeedIo<'_>,
 ) -> saule_semantic::ModuleSeed {
-    collect_seed(module, dir, visited, depth, io, false)
+    collect_seed(module, from, visited, depth, io, false)
 }
 
 /// What `module`'s imports bring into scope, or with `only_exported` what its
 /// `export from … import …` statements pass on to whoever imports it.
 fn collect_seed(
     module: &Module,
-    dir: &Path,
+    from: ImportedFrom<'_>,
     visited: &mut HashSet<PathBuf>,
     depth: usize,
     io: SeedIo<'_>,
@@ -409,7 +421,7 @@ fn collect_seed(
             continue;
         }
 
-        let Some(abs) = resolve_import_path(dir, path) else {
+        let Some(abs) = resolve_import(from, path) else {
             continue;
         };
         // Read with its `type` aliases written out, so that nothing it
@@ -503,11 +515,14 @@ fn collect_seed(
         // level deeper. `visited` holds the modules on the current path, so a
         // cycle of re-exports stops instead of recursing.
         if depth < MAX_REEXPORT_DEPTH && visited.insert(abs.clone()) {
-            let sub_dir = abs
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_else(|| PathBuf::from("."));
-            let sub = collect_seed(imported, &sub_dir, visited, depth + 1, io, true);
+            let sub = collect_seed(
+                imported,
+                ImportedFrom::File(&abs),
+                visited,
+                depth + 1,
+                io,
+                true,
+            );
             visited.remove(&abs);
             merge_reexported_seed(&mut seed, sub, names);
         }
@@ -800,7 +815,6 @@ fn declared_types(abs: &Path, io: SeedIo<'_>) -> Option<Arc<DeclaredTypes>> {
     let mut funcs = saule_semantic::build_function_registry(&module);
     saule_semantic::infer_missing_returns(&module, &mut classes, &interfaces, &enums, &mut funcs);
 
-    let dir = abs.parent().map(Path::to_path_buf).unwrap_or_default();
     let mut imports = Vec::new();
     for stmt in &module.stmts {
         let Stmt::Decl(d) = &stmt.value else { continue };
@@ -811,7 +825,7 @@ fn declared_types(abs: &Path, io: SeedIo<'_>) -> Option<Arc<DeclaredTypes>> {
             || crate::dynamic_packages::is_dynamic_package(path)
         {
             imports.push(Reached::Package(path.clone()));
-        } else if let Some(next) = resolve_import_path(&dir, path) {
+        } else if let Some(next) = resolve_import(ImportedFrom::File(abs), path) {
             imports.push(Reached::Module(next));
         }
     }
