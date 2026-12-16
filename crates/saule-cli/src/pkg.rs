@@ -29,6 +29,7 @@ use saule_project::spec::{Dependency, PackageSpec};
 
 mod edit;
 mod fetch;
+mod graph;
 mod lock;
 #[cfg(target_os = "macos")]
 mod macho;
@@ -58,23 +59,48 @@ fn config_path(root: &Path) -> PathBuf {
 ///
 /// With a package, fetch and install it and record it in this project. With
 /// nothing, install everything this project records — the fresh-clone case.
-pub(crate) fn cmd_install(target: Option<String>) {
-    match target {
-        Some(raw) => install_one(&raw),
-        None => install_all(),
+///
+/// `alias` (`--as`) imports the package under another name than its own,
+/// recorded in `aliases:`.
+pub(crate) fn cmd_install(target: Option<String>, alias: Option<String>) {
+    match (target, alias) {
+        (Some(raw), alias) => install_one(&raw, alias.as_deref()),
+        (None, Some(_)) => {
+            fail("`--as` names one package: `saule install <owner>@<repo> --as <name>`")
+        }
+        (None, None) => install_all(),
     }
 }
 
-fn install_one(raw: &str) {
+fn install_one(raw: &str, alias: Option<&str>) {
     match install_target(raw).unwrap_or_else(|e| fail(e)) {
+        Target::Path(_) if alias.is_some() => fail(
+            "`--as` renames a package; a folder is imported by the `name:` in its own `saule.config`",
+        ),
         Target::Path(dir) => install_path(&dir),
-        Target::Package(spec) => install_from_host(&spec),
+        Target::Package(spec) => install_from_host(&spec, alias),
     }
 }
 
-/// Install a package from its host, and record it in this project.
-fn install_from_host(spec: &PackageSpec) {
-    let installed = match install_package(spec) {
+/// Install a package from its host, and what it needs, and record it in
+/// this project.
+fn install_from_host(spec: &PackageSpec, alias: Option<&str>) {
+    let root = project_root();
+    if let Some(alias) = alias {
+        if root.is_none() {
+            fail(
+                "`--as` is recorded in the project that uses the package, and this is not inside one",
+            );
+        }
+        if !alias
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == '.')
+            || alias.is_empty()
+        {
+            fail(format!("`{alias}` cannot be an import name"));
+        }
+    }
+    let mut installed = match install_package(spec) {
         Ok(i) => i,
         Err(e) => fail(e),
     };
@@ -82,12 +108,60 @@ fn install_from_host(spec: &PackageSpec) {
     // Record it, so a fresh clone of this project can reinstall it. Outside a
     // project there is nothing to record — the package is still installed and
     // usable, and saying so is better than refusing.
-    match project_root() {
-        Some(root) => record(&root, spec, &installed),
+    match &root {
+        Some(root) => {
+            record(root, spec, &installed);
+            if let Some(alias) = alias {
+                record_alias(root, spec, alias);
+                installed.receipt.name = Some(alias.to_string());
+            }
+        }
         None => println!("  note      not inside a project, so nothing was recorded"),
     }
 
+    // What the package itself depends on (#75).
+    let at = PackageSpec {
+        reference: Some(installed.receipt.reference.clone()),
+        ..spec.clone()
+    };
+    let base = root.clone().unwrap_or_else(|| PathBuf::from("."));
+    let mut lock = root
+        .as_ref()
+        .map(|r| lock::Lock::read(r))
+        .unwrap_or_default();
+    if let Err(e) = graph::install_graph(&base, &[at.to_entry()], &mut lock) {
+        fail(e);
+    }
+    if let Some(root) = &root {
+        if let Err(e) = lock.write(root) {
+            fail(format!("writing {}: {e}", lock::LOCK_FILE));
+        }
+        warn_about_imports(root);
+    }
+
     println!("\n{}", usage_hint(&installed));
+}
+
+/// Record in `aliases:` that `spec` is imported as `alias`.
+fn record_alias(root: &Path, spec: &PackageSpec, alias: &str) {
+    let path = config_path(root);
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| fail(format!("reading {}: {e}", path.display())));
+    let bare = PackageSpec {
+        reference: None,
+        ..spec.clone()
+    };
+    let entry = format!("{}={alias}", bare.to_entry());
+    let edited = edit::set_alias(&text, &entry);
+    if edited.changed {
+        std::fs::write(&path, &edited.text)
+            .unwrap_or_else(|e| fail(format!("writing {}: {e}", path.display())));
+        println!("  recorded  {entry} in {}", saule_project::CONFIG_FILE);
+    } else if !text.contains(&entry) {
+        println!(
+            "  note      could not update `aliases:` automatically — add {entry} to it by hand"
+        );
+    }
 }
 
 /// What `saule install <target>` was pointed at.
@@ -265,73 +339,79 @@ fn install_all() {
     let config = saule_project::Config::read_in(&root)
         .unwrap_or_else(|e| fail(format!("reading {}: {e}", config_path(&root).display())));
 
-    let packages: Vec<PackageSpec> = config
-        .dependencies
-        .iter()
-        .filter_map(|raw| Dependency::parse(raw).ok())
-        .filter_map(|d| d.as_package().cloned())
-        .collect();
-
-    if packages.is_empty() {
+    // Everything the project needs, what its dependencies need included.
+    let mut lock = lock::Lock::read(&root);
+    let settled =
+        graph::install_graph(&root, &config.dependencies, &mut lock).unwrap_or_else(|e| fail(e));
+    if settled.packages.is_empty() {
         println!(
             "Nothing to install: this project declares no packages (only paths, which \
              are used where they lie)."
         );
         return;
     }
-
-    let mut lock = lock::Lock::read(&root);
-    let mut installed = 0;
-    let mut skipped = 0;
-    for spec in &packages {
-        // What `saule.lock` pins wins over where the ref points today, and a
-        // pin for another ref means `dependencies:` was edited since, so it no
-        // longer applies.
-        let pinned = lock
-            .get(spec)
-            .filter(|l| spec.reference.as_ref().is_none_or(|r| *r == l.reference))
-            .cloned();
-        // Already there: leave it. Reinstalling would refetch and rebuild every
-        // package on every call.
-        if let Some(receipt) = Receipt::read(spec)
-            && spec
-                .reference
-                .as_ref()
-                .is_none_or(|r| *r == receipt.reference)
-            && is_present(spec, &receipt)
-            && pinned
-                .as_ref()
-                .is_none_or(|l| l.reference == receipt.reference && at_commit(&receipt, &l.commit))
-        {
-            println!("  present   {} ({})", spec.slug(), receipt.reference);
-            if pinned.is_none()
-                && let Some(commit) = fetch::remote_commit(spec, &receipt.reference)
-                && at_commit(&receipt, &commit)
-            {
-                lock.set(spec, receipt.reference.clone(), commit);
-            }
-            skipped += 1;
-            continue;
-        }
-        let result = match &pinned {
-            Some(l) => install_pinned(spec, l),
-            None => install_package(spec),
-        };
-        match result {
-            Ok(done) => {
-                installed += 1;
-                if let Some(commit) = done.commit {
-                    lock.set(spec, done.receipt.reference, commit);
-                }
-            }
-            Err(e) => fail(format!("installing `{}`: {e}", spec.slug())),
-        }
-    }
-    lock.retain(&packages);
+    lock.retain(&settled.packages);
     if let Err(e) = lock.write(&root) {
         fail(format!("writing {}: {e}", lock::LOCK_FILE));
     }
-    println!("\n{installed} installed, {skipped} already present.");
+    println!(
+        "\n{} installed, {} already present.",
+        settled.installed, settled.present
+    );
+    warn_about_imports(&root);
+}
+
+/// Say what would stop the project's imports resolving now that everything
+/// is installed: two packages claiming one import name, above all, which
+/// only `--as` settles.
+fn warn_about_imports(root: &Path) {
+    if let Ok(config) = saule_project::Config::read_in(root)
+        && let Err(why) = saule_project::ProjectInfo::resolve(root, &config)
+    {
+        eprintln!("warning: {why}");
+    }
+}
+
+/// `spec` installed, at the commit `saule.lock` pins where it pins one: its
+/// receipt, and whether it had to be fetched.
+fn ensure(spec: &PackageSpec, lock: &mut lock::Lock) -> Result<(Receipt, bool), String> {
+    // What `saule.lock` pins wins over where the ref points today, and a
+    // pin for another ref means `dependencies:` was edited since, so it no
+    // longer applies.
+    let pinned = lock
+        .get(spec)
+        .filter(|l| spec.reference.as_ref().is_none_or(|r| *r == l.reference))
+        .cloned();
+    // Already there: leave it. Reinstalling would refetch and rebuild every
+    // package on every call.
+    if let Some(receipt) = Receipt::read(spec)
+        && spec
+            .reference
+            .as_ref()
+            .is_none_or(|r| *r == receipt.reference)
+        && is_present(spec, &receipt)
+        && pinned
+            .as_ref()
+            .is_none_or(|l| l.reference == receipt.reference && at_commit(&receipt, &l.commit))
+    {
+        println!("  present   {} ({})", spec.slug(), receipt.reference);
+        if pinned.is_none()
+            && let Some(commit) = fetch::remote_commit(spec, &receipt.reference)
+            && at_commit(&receipt, &commit)
+        {
+            lock.set(spec, receipt.reference.clone(), commit);
+        }
+        return Ok((receipt, false));
+    }
+    let done = match &pinned {
+        Some(l) => install_pinned(spec, l),
+        None => install_package(spec),
+    }
+    .map_err(|e| format!("installing `{}`: {e}", spec.slug()))?;
+    if let Some(commit) = done.commit {
+        lock.set(spec, done.receipt.reference.clone(), commit);
+    }
+    Ok((done.receipt, true))
 }
 
 /// Whether what a receipt describes is the commit `commit`. A receipt holds the
@@ -918,13 +998,10 @@ pub(crate) fn cmd_remove(target: &str, purge: bool) {
                 println!("  removed   {entry} from {}", saule_project::CONFIG_FILE);
             }
             acted = true;
-            // An entry goes from `saule.lock` when its dependency does.
+            // An entry goes from `saule.lock` when its dependency does, and
+            // with it what only it needed.
             if let Ok(config) = saule_project::Config::read_in(root) {
-                let left: Vec<PackageSpec> = config
-                    .dependencies
-                    .iter()
-                    .filter_map(|raw| Dependency::parse(raw).ok()?.as_package().cloned())
-                    .collect();
+                let left = graph::installed_packages(root, &config.dependencies);
                 let mut lock = lock::Lock::read(root);
                 lock.retain(&left);
                 if let Err(e) = lock.write(root) {

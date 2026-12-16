@@ -149,6 +149,175 @@ println(expectString(3))        -- expected a string, got integer
 println(typeof(Point()) == typeof(Pixel()))   -- false
 ```
 
+### Testing
+
+What `saule test` runs; see the Testing section of `LANGUAGE.md` for the whole of
+it. Outside `saule test`, declaring a test only records it.
+
+#### `test(name: string, body: fn() -> nil) -> nil`
+
+Declares a test: `test "adds a place" do … end`.
+
+#### `describe(name: string, body: fn() -> nil) -> nil`
+
+Groups the tests and hooks declared in `body`, which runs at once:
+`describe "Places" do … end`. Groups nest.
+
+#### `before(body: fn() -> nil) -> nil` / `after(body: fn() -> nil) -> nil`
+
+A block run ahead of, or after, every test of the group it is declared in,
+and of the groups inside that one. An `after` block runs even when the test
+failed.
+
+#### `Mock.of(class: any) -> any`
+
+A stand-in for an instance of `class`, a class or an interface, an
+`extern interface` included: to the checker it is that type. Every method
+answers `nil` until told otherwise, and every call is kept. See Mocks in the
+Testing section of `LANGUAGE.md`.
+
+```saule
+local forecasts: Forecasts = Mock.of(Forecasts)
+```
+
+#### `Mock.stub(mock: any, method: string, value: any) -> nil`
+
+`method` answers `value` from now on.
+
+#### `Mock.on(mock: any, method: string, handler: any) -> nil`
+
+`method` answers what `handler` returns, called with the method's arguments.
+
+```saule
+Mock.on(forecasts, "today") do
+  return "Sunny"
+end
+```
+
+#### `Mock.calls(mock: any, method: string) -> table<table<any>>`
+
+The calls made to `method` so far, oldest first, each the table of its
+arguments.
+
+#### `Mock.reset(mock: any) -> nil`
+
+Forget the calls kept and the answers given.
+
+#### `Fake.clock(at: integer) -> nil`
+
+From now until the test ends, `Os.time`, `Os.timeMillis`, `Os.clock` and the
+current time of `Os.date` read `at`, in seconds since 1970 (an `integer` or a
+`float`), and `Os.sleep` moves it on and returns at once.
+
+#### `Fake.advance(seconds: integer) -> nil`
+
+Moves the fake clock on by `seconds` (an `integer` or a `float`).
+
+#### `Fake.command(program: string, answer: any) -> nil`
+
+`Os.spawn`, `Os.capture` and `Os.execute` of `program` do not start it.
+`answer` is the text it prints, or a function given its arguments that
+returns the text, or an exit code, the text and the error text. Once a test
+fakes one program, starting any other fails the test.
+
+```saule
+Fake.command("curl", fn(args: table<string>) -> (integer, string, string)
+  return 0, "{\"temperature\": -3}", ""
+end)
+```
+
+#### `Fake.allow(program: string) -> nil`
+
+Lets the real `program` run in a test that fakes others.
+
+#### `Fake.home() -> string`
+
+A new, empty folder as `HOME` (and `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`, `USERPROFILE`) until
+the test ends, when it is removed; answers its path.
+
+#### `expect<T>(value: T) -> Expectation<T>`
+
+The checks a test makes. Each fails the test, showing both values, when it
+does not hold; `.not` turns each around.
+
+```saule
+test "checks" do
+  expect(1 + 2).toBe(3)
+  expect({1, 2}).toEqual({1, 2})
+  expect("Kaunas").toHaveLength(6)
+  expect("Kaunas").not.toContain("Vilnius")
+  expect(0.1 + 0.2).toBeNear(0.3)
+  expect(fn() error("no network") end).toThrow("network")
+end
+```
+
+#### `Expectation.not: Expectation<T>`
+
+The same checks, each turned around: `expect(x).not.toBe(0)`.
+
+#### `Expectation.toBe(expected: T) -> nil`
+
+The value is `expected`: equal, for strings, numbers and the like; the same
+object, for tables and instances.
+
+#### `Expectation.toEqual(expected: any) -> nil`
+
+The value is equal to `expected` all the way down: tables item by item,
+instances field by field, enum values by variant and payload.
+
+#### `Expectation.toBeNil() -> nil`
+
+The value is `nil`.
+
+#### `Expectation.toBeTrue() -> nil`
+
+The value is `true`.
+
+#### `Expectation.toBeFalse() -> nil`
+
+The value is `false`.
+
+#### `Expectation.toBeNear(expected: float, within: float?) -> nil`
+
+The value is a number at most `within` (0.000001 if not given) from
+`expected`.
+
+#### `Expectation.toBeGreaterThan(other: T) -> nil`
+
+The value is greater than `other`. `toBeLessThan`, `toBeAtLeast` and
+`toBeAtMost` compare so too.
+
+#### `Expectation.toBeLessThan(other: T) -> nil`
+
+The value is less than `other`.
+
+#### `Expectation.toBeAtLeast(other: T) -> nil`
+
+The value is `other` or greater.
+
+#### `Expectation.toBeAtMost(other: T) -> nil`
+
+The value is `other` or less.
+
+#### `Expectation.toContain(item: any) -> nil`
+
+The value is a string holding `item`, or a table with an item equal to it.
+
+#### `Expectation.toHaveLength(length: integer) -> nil`
+
+The value is a string of `length` characters, or a table or bytes of that
+length.
+
+#### `Expectation.toMatch(pattern: string) -> nil`
+
+The value is a string a `String.match` pattern finds a match in.
+
+#### `Expectation.toThrow(expected: any?) -> nil`
+
+The value is a function that fails when called: with an error class, by
+throwing one of that class or a subclass; with a string, with that text in
+its message.
+
 ### Failing
 
 #### `assert<T>(v: T?, msg: string?) -> T`
@@ -827,13 +996,18 @@ end
 
 #### `String.format(fmt: string, ...any) -> string`
 
-C-style formatting. The specifiers are `%d` and `%i` (integer), `%f` and
-`%g` (float), `%s` (any value, rendered as `tostring` would), `%x` and `%X`
-(hexadecimal), `%o` (octal), `%c` (a character from a codepoint) and `%%`
-for a literal percent sign.
+C-style formatting. The specifiers are `%d` and `%i` (integer), `%f`, `%e`
+and `%g` (number), `%s` (any value, rendered as `tostring` would), `%x` and
+`%X` (hexadecimal), `%o` (octal), `%c` (a character from a codepoint) and
+`%%` for a literal percent sign.
 
 Width, precision and flags work as they do in C: `%-5s` left-aligns in five
-columns, `%05.1f` pads with zeros to five columns with one decimal place.
+columns, `%05.1f` pads with zeros to five columns with one decimal place,
+after the sign (`-02.5`). `+` writes a sign on a positive number too, a space
+puts a space there, and `#` writes `0x` before hexadecimal and `0` before
+octal. `%e` is one digit, the places, and an exponent of at least two digits
+(`1.2346e+09`); `%g` is the shorter of `%f` and `%e` to six significant
+digits, or as many as the precision says, with no noughts after the point.
 
 The same specifiers, without the `%`, format a value inside a string:
 `"${price:.2f}"` is `String.format("%.2f", price)`. See
@@ -845,6 +1019,7 @@ println(String.format("%.2f", 3.14159))             -- 3.14
 println(String.format("%-6s|", "hp"))               -- hp    |
 println(String.format("%06.2f", 3.14159))           -- 003.14
 println(String.format("%x and %X", 255, 255))       -- ff and FF
+println(String.format("%+d %#x %.3e", 5, 255, 1234.5)) -- +5 0xff 1.234e+03
 println(String.format("%s scored %d%%", "Ada", 98)) -- Ada scored 98%
 
 -- `%s` takes anything, including a class that implements `OpToString`.
@@ -3139,25 +3314,33 @@ These are the specifiers that are implemented:
 | `%y` | Two-digit year | `21` |
 | `%m` | Month, zero-padded | `01` |
 | `%d` | Day of month, zero-padded | `01` |
+| `%e` | Day of month, space-padded | ` 1` |
 | `%j` | Day of year, zero-padded | `001` |
 | `%H` `%M` `%S` | Hours, minutes, seconds | `00` |
+| `%I` `%p` | Hours on a 12-hour clock, AM or PM | `12` `AM` |
+| `%w` | Weekday, Sunday 0 | `5` |
+| `%B` `%b` | Month's name, whole and short | `January` `Jan` |
+| `%A` `%a` | Weekday's name, whole and short | `Friday` `Fri` |
 | `%c` | Date and time | `2021-01-01 00:00:00` |
 | `%x` | Date only | `2021-01-01` |
 | `%X` | Time only | `00:00:00` |
+| `%%` | A percent sign | `%` |
 
-Anything else is **passed through literally** rather than reported — the
-name-based specifiers (`%A`, `%B`, `%a`, `%b`, `%p`) are not implemented, so
-`Os.date("%B")` answers the string `"%B"`.
+A `-` after the `%` drops a number's padding, as GNU's `strftime` does:
+`%-d` is `1`, not `01`. Names are in English; what a person reads in an app
+is better said by its UI toolkit, in their region's order. Anything else is
+**passed through literally** rather than reported: `Os.date("%Q")` answers
+the string `"%Q"`.
 
 ```saule
 -- A fixed instant, so the output is the same every run:
--- 2021-01-01 00:00:00 UTC.
+-- 2021-01-01 00:00:00 UTC, a Friday.
 local stamp: integer = 1609459200
 
 println(Os.date("%Y-%m-%d", stamp))           -- 2021-01-01
 println(Os.date("%Y-%m-%dT%H:%M:%S", stamp))  -- 2021-01-01T00:00:00
 println(Os.date("%x", stamp))                 -- 2021-01-01
-println(Os.date("%B", stamp))                 -- %B, not implemented
+println(Os.date("%A %-d %B", stamp))          -- Friday 1 January
 
 -- No arguments at all is "now, in the system's preferred format".
 println(#Os.date() > 0)                       -- true
@@ -3228,6 +3411,18 @@ println(Os.getenv("SAULE_GREETING") ?? "")         -- hello
 -- Which a child process then inherits.
 local code: integer, out: string, err: string = Os.capture("echo $SAULE_GREETING")
 println(String.trim(out))                          -- hello
+```
+
+#### `Os.unsetenv(name: string) -> nil`
+
+Removes a variable from this process's environment, and from what it
+spawns afterwards: `Os.getenv` gives `nil` for it again. Nothing happens
+where it was not set.
+
+```saule
+Os.setenv("SAULE_GREETING", "hello")
+Os.unsetenv("SAULE_GREETING")
+println(Os.getenv("SAULE_GREETING") == nil)        -- true
 ```
 
 #### `Os.cwd() -> string`
@@ -3402,6 +3597,42 @@ Os.remove(path)
 
 -- Two calls never collide.
 println(Os.tmpname() != Os.tmpname())   -- true
+```
+
+#### `Os.getAttribute(path: string, name: string) -> string?`
+
+The file's extended attribute `name` (Linux's `user.` attributes, such as
+`user.xdg.tags`, which file managers keep tags in), or `nil` where the file has
+none, its file system keeps none, or the platform has none.
+
+```saule
+local path: string = Os.tmpname()
+local f: File = Io.open(path, IoMode.Write)!
+f.close()
+
+-- Where the file system keeps them (a Linux disk; not a temporary one in
+-- memory everywhere, nor Windows), it reads back what was set.
+if Os.setAttribute(path, "user.xdg.tags", "red,work") then
+  println(Os.getAttribute(path, "user.xdg.tags"))   -- red,work
+end
+Os.remove(path)
+```
+
+#### `Os.setAttribute(path: string, name: string, value: string?) -> boolean`
+
+Sets the file's extended attribute `name` to `value`, or takes it away when
+`value` is `nil`. `false` where it could not be: no such file, a file system
+that keeps none (a FAT USB drive), or a platform with none.
+
+```saule
+local path: string = Os.tmpname()
+local f: File = Io.open(path, IoMode.Write)!
+f.close()
+
+Os.setAttribute(path, "user.xdg.tags", "blue")
+Os.setAttribute(path, "user.xdg.tags", nil)
+println(Os.getAttribute(path, "user.xdg.tags") == nil)   -- true
+Os.remove(path)
 ```
 
 #### `Os.fsInfo(path: string?) -> FsInfo?`

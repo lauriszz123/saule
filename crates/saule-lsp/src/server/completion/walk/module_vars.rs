@@ -49,7 +49,7 @@ pub(super) fn module_vars(module: &Module) -> Vec<ModuleVar> {
     out
 }
 
-impl Walk {
+impl Walk<'_> {
     /// Bind the module variables not yet in scope, under the parameters
     /// about to be bound, so a parameter of the same name still wins.
     pub(super) fn bind_later_module_vars(&mut self) {

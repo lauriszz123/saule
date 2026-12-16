@@ -136,6 +136,234 @@ fn no_tests_is_not_a_failure() {
     assert!(text(&out).contains("No tests found"));
 }
 
+#[test]
+fn test_blocks_run_with_their_groups_hooks() {
+    let root = scratch("blocks");
+    project(&root);
+    write(
+        &root,
+        "tests/blocks.sau",
+        "local log: table<string> = {}\n\
+         describe \"outer\" do\n\
+           before do\n    Table.insert(log, \"before\")\n  end\n\
+           after do\n    Table.insert(log, \"after\")\n  end\n\
+           describe \"inner\" do\n\
+             test \"sees the outer hook\" do\n      expect(log).toEqual({\"before\"})\n    end\n\
+           end\n\
+           test \"runs after an after\" do\n    expect(#log).toBe(3)\n  end\n\
+         end\n",
+    );
+    let out = saule(&root, &["test"]);
+    let shown = text(&out);
+    assert!(out.status.success(), "{shown}");
+    assert!(shown.contains("ok    outer › inner › sees the outer hook\n"), "{shown}");
+    assert!(shown.contains("2 passed, 0 failed"), "{shown}");
+}
+
+#[test]
+fn a_failed_expect_shows_both_values() {
+    let root = scratch("expect");
+    project(&root);
+    write(
+        &root,
+        "tests/calc_test.sau",
+        "from \"calc\" import add\n\
+         test \"adds\" do\n  expect(add(1, 2)).toBe(4)\nend\n\
+         test \"negated\" do\n  expect(add(1, 2)).not.toBe(3)\nend\n",
+    );
+    let out = saule(&root, &["test"]);
+    let shown = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{shown}");
+    assert!(shown.contains("expected: 4"), "{shown}");
+    assert!(shown.contains("received: 3"), "{shown}");
+    assert!(shown.contains("expect(received).not.toBe(expected)"), "{shown}");
+    assert!(shown.contains("0 passed, 2 failed"), "{shown}");
+}
+
+#[test]
+fn a_mock_stands_in_for_its_class_and_records_calls() {
+    let root = scratch("mock");
+    project(&root);
+    write(
+        &root,
+        "src/weather.sau",
+        "export class Weather\n\
+           fn init(city: string)\n  end\n\
+           fn temperature() -> float\n    return 20.0\n  end\n\
+           fn refresh(force: boolean)\n  end\n\
+         end\n\
+         export fn report(w: Weather) -> float\n\
+           w.refresh(true)\n  return w.temperature()\n\
+         end\n",
+    );
+    write(
+        &root,
+        "tests/weather_test.sau",
+        "from \"weather\" import Weather, report\n\
+         test \"stubbed\" do\n\
+           local w = Mock.of(Weather)\n\
+           Mock.stub(w, \"temperature\", -3.0)\n\
+           expect(report(w)).toBe(-3.0)\n\
+           expect(Mock.calls(w, \"refresh\")).toEqual({{true}})\n\
+         end\n\
+         test \"not stubbed\" do\n\
+           report(Mock.of(Weather))\n\
+         end\n",
+    );
+    let out = saule(&root, &["test"]);
+    let shown = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{shown}");
+    assert!(shown.contains("ok    stubbed\n"), "{shown}");
+    assert!(shown.contains("`Weather.temperature()` was called on a mock"), "{shown}");
+}
+
+#[test]
+fn a_mock_stands_in_for_an_interface_extern_ones_included() {
+    let root = scratch("mock-interface");
+    project(&root);
+    write(
+        &root,
+        "src/service.sau",
+        "export interface Named\n\
+           fn name() -> string\n\
+         end\n\
+         export interface Shop extends Named\n\
+           fn price(item: string, count: integer = 1) -> float\n\
+         end\n\
+         export extern interface Remote\n\
+           fn load(path: string) -> string\n\
+           fn save(path: string, text: string)\n\
+         end\n\
+         export fn total(s: Shop) -> float\n\
+           return s.price(\"tea\", 2) + s.price(\"cake\")\n\
+         end\n\
+         export fn copy(r: Remote) -> nil\n\
+           r.save(\"b\", r.load(\"a\"))\n\
+         end\n\
+         export fn tried(r: Remote) -> string\n\
+           try\n\
+             r.load(\"a\")\n\
+           catch e: Error\n\
+             return e.message\n\
+           end\n\
+           return \"\"\n\
+         end\n",
+    );
+    write(
+        &root,
+        "tests/service_test.sau",
+        "from \"service\" import Shop, Remote, total, copy, tried\n\
+         test \"interface\" do\n\
+           local s: Shop = Mock.of(Shop)\n\
+           Mock.stub(s, \"price\", 1.5)\n\
+           Mock.stub(s, \"name\", \"corner\")\n\
+           expect(total(s)).toBe(3.0)\n\
+           expect(s.name()).toBe(\"corner\")\n\
+           expect(Mock.calls(s, \"price\")).toEqual({{\"tea\", 2}, {\"cake\", nil}})\n\
+         end\n\
+         test \"extern interface\" do\n\
+           local r: Remote = Mock.of(Remote)\n\
+           Mock.stub(r, \"load\", \"text\")\n\
+           copy(r)\n\
+           expect(Mock.calls(r, \"save\")).toEqual({{\"b\", \"text\"}})\n\
+         end\n\
+         test \"a service that fails\" do\n\
+           local r: Remote = Mock.of(Remote)\n\
+           Mock.on(r, \"load\", fn(path: any) -> string\n\
+             throw Error(\"gone\")\n\
+           end)\n\
+           expect(tried(r)).toBe(\"gone\")\n\
+         end\n",
+    );
+    let out = saule(&root, &["test"]);
+    let shown = text(&out);
+    assert!(out.status.success(), "{shown}");
+    assert!(shown.contains("3 passed, 0 failed"), "{shown}");
+}
+
+#[test]
+fn tests_import_helpers_kept_in_tests() {
+    let root = scratch("helpers");
+    project(&root);
+    write(&root, "tests/support/Twice.sau", "export fn twice(n: integer) -> integer\n  return n * 2\nend\n");
+    write(
+        &root,
+        "tests/model/twice_test.sau",
+        "from support.Twice import twice\n\
+         test \"twice\" do\n  expect(twice(4)).toBe(8)\nend\n",
+    );
+    let out = saule(&root, &["test"]);
+    let shown = text(&out);
+    assert!(out.status.success(), "{shown}");
+    assert!(shown.contains("1 passed, 0 failed"), "{shown}");
+}
+
+#[test]
+fn libraries_see_a_test_running() {
+    let root = scratch("env");
+    project(&root);
+    write(
+        &root,
+        "tests/env_test.sau",
+        "test \"env\" do\n\
+           expect(Os.getenv(\"SAULE_TEST\")).toBe(\"1\")\n\
+           expect(Os.getenv(\"SAULE_TEST_ROOT\") ?? \"\").toContain(\"env\")\n\
+           expect(Os.getenv(\"SAULE_UPDATE_SNAPSHOTS\")).toBe(Os.getenv(\"WANT\"))\n\
+         end\n",
+    );
+    let out = saule(&root, &["test"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let out = Command::new(env!("CARGO_BIN_EXE_saule"))
+        .args(["test", "--update-snapshots"])
+        .current_dir(&root)
+        .env("SAULE_HOME", root.join(".saule-home"))
+        .env("WANT", "1")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", text(&out));
+}
+
+#[test]
+fn fakes_last_one_test() {
+    let root = scratch("fakes");
+    project(&root);
+    write(
+        &root,
+        "tests/fakes_test.sau",
+        "test \"faked\" do\n\
+           Fake.clock(1000)\n  Os.sleep(30.0)\n  expect(Os.time()).toBe(1030)\n\
+           Fake.command(\"curl\", fn(args: table<string>) -> (integer, string)\n\
+             return 7, args[1]\n  end)\n\
+           local code, out, err = Os.capture(\"curl 'a b'\")\n\
+           expect(code).toBe(7)\n  expect(out).toBe(\"a b\")\n\
+           local home = Fake.home()\n  expect(Os.getenv(\"HOME\")).toBe(home)\n\
+           expect(Os.getenv(\"XDG_DATA_HOME\")).toBe(home .. \"/.local/share\")\n\
+           expect(Os.getenv(\"XDG_CACHE_HOME\")).toBe(home .. \"/.cache\")\n\
+           expect(Os.getenv(\"XDG_STATE_HOME\")).toBe(home .. \"/.local/state\")\n\
+         end\n\
+         test \"real again\" do\n\
+           expect(Os.time()).toBeGreaterThan(1030)\n\
+           expect(Os.getenv(\"HOME\") ?? \"\").not.toContain(\"saule-test-home\")\n\
+         end\n",
+    );
+    let out = saule(&root, &["test"]);
+    let shown = text(&out);
+    assert!(out.status.success(), "{shown}");
+    assert!(shown.contains("2 passed, 0 failed"), "{shown}");
+}
+
+#[test]
+fn a_folder_inside_the_project_runs_its_tests_only() {
+    let root = scratch("folder");
+    project(&root);
+    write(&root, "tests/a/one.sau", "from \"calc\" import add\ntest \"one\" do\n  expect(add(1, 1)).toBe(2)\nend\n");
+    write(&root, "tests/b/two.sau", "test \"two\" do\n  expect(1).toBe(2)\nend\n");
+    let out = saule(&root.join("tests"), &["test", "a"]);
+    let shown = text(&out);
+    assert!(out.status.success(), "{shown}");
+    assert!(shown.contains("1 passed, 0 failed"), "{shown}");
+}
+
 const CHAIN: &str = "fn divide(a: integer, b: integer) -> integer\n  return a / b\nend\n\n\
 fn middle() -> integer\n  local r: integer = divide(1, 0)\n  return r\nend\n\n\
 class Runner\n  static fn go() -> integer\n    local r: integer = middle()\n    return r\n  end\nend\n\n\
@@ -199,4 +427,20 @@ fn runaway_recursion_reports_a_bounded_trace() {
         shown.lines().count()
     );
     assert!(shown.contains("more"), "{shown}");
+}
+
+#[test]
+fn a_test_file_named_after_the_module_it_tests_imports_the_module() {
+    let root = scratch("own_name");
+    project(&root);
+    write(
+        &root,
+        "tests/calc.sau",
+        "from \"calc\" import add\n\ntest \"adds\" do\n  expect(add(2, 3)).toBe(5)\nend\n",
+    );
+    let checked = saule(&root, &["check"]);
+    assert!(checked.status.success(), "{}", text(&checked));
+    let tested = saule(&root, &["test", "tests/calc.sau"]);
+    assert!(tested.status.success(), "{}", text(&tested));
+    assert!(text(&tested).contains("1 passed"), "{}", text(&tested));
 }

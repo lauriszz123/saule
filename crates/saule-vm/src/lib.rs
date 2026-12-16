@@ -41,6 +41,7 @@ pub mod bytecode;
 pub mod chunk;
 pub mod compile;
 pub mod disasm;
+pub mod mock;
 pub mod op;
 pub mod profile;
 pub mod program;
@@ -184,12 +185,16 @@ pub fn run_program(program: program::Program) -> Result<bool, RuntimeError> {
 pub fn run_tests(
     program: program::Program,
     names: &[String],
+    wanted: impl Fn(&str) -> bool,
     mut on_result: impl FnMut(&str, Result<(), RuntimeError>),
 ) -> Result<(), RuntimeError> {
     let entry = program.entry;
+    // Tests a file declared earlier in this thread are not this file's.
+    saule_runtime::stdlib::testing::start_file();
     let mut vm = load_program(program)?;
     for name in names {
         vm::trace::clear();
+        saule_runtime::stdlib::testing::set_running(true);
         let result = match vm.call_top_level(entry, name) {
             Some(r) => r.map(|_| ()),
             None => Err(RuntimeError::fault(
@@ -201,7 +206,42 @@ pub fn run_tests(
         if result.is_err() {
             vm.reset_after_failure();
         }
+        saule_runtime::stdlib::testing::set_running(false);
         on_result(name, result);
+    }
+    // `test "…" do … end`: each with the `before` and `after` blocks of the
+    // groups around it. An `after` runs even when the test failed, and the
+    // first failure is the one reported.
+    for case in saule_runtime::stdlib::testing::take_tests() {
+        if !wanted(&case.name) {
+            continue;
+        }
+        vm::trace::clear();
+        saule_runtime::stdlib::testing::set_running(true);
+        let mut result = Ok(());
+        for hook in case.befores() {
+            result = vm.call_value(&hook);
+            if result.is_err() {
+                break;
+            }
+        }
+        if result.is_ok() {
+            result = vm.call_value(&case.body);
+        }
+        if result.is_err() {
+            vm.reset_after_failure();
+        }
+        for hook in case.afters() {
+            let done = vm.call_value(&hook);
+            if let Err(e) = done {
+                vm.reset_after_failure();
+                if result.is_ok() {
+                    result = Err(e);
+                }
+            }
+        }
+        saule_runtime::stdlib::testing::set_running(false);
+        on_result(&case.name, result);
     }
     Ok(())
 }

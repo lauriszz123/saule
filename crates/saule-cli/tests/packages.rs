@@ -1077,3 +1077,206 @@ fn update_outside_a_project_says_so() {
         stderr(&out)
     );
 }
+
+// ─── what packages need (#75) ───────────────────────────────────────────────
+
+/// A library that imports another, and lists it in its own config.
+fn needing(name: &str, needs: &str, entry: &str) -> Vec<(&'static str, String)> {
+    vec![
+        (
+            "saule.config",
+            format!(
+                "name: \"{name}\"\nkind: \"library\"\nsrc_dirs: [\"src\"]\n\
+                 dependencies: [\"{entry}\"]\n"
+            ),
+        ),
+        (
+            "src/init.sau",
+            format!(
+                "from \"{needs}\" import who\nexport fn both() -> string\n  \
+                 return \"{name}+\" .. who()\nend\n"
+            ),
+        ),
+    ]
+}
+
+/// A new commit in `repo`, saying `says`, tagged `tag`.
+fn tag_again(s: &Scratch, repo: &str, says: &str, tag: &str) {
+    let dir = s.path(&format!("repos/{repo}"));
+    s.write(
+        &format!("repos/{repo}/src/init.sau"),
+        &format!("export fn who() -> string\n  return \"{says}\"\nend\n"),
+    );
+    git(&dir, &["add", "-A"]);
+    git(
+        &dir,
+        &[
+            "-c",
+            "user.email=t@e.com",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            says,
+        ],
+    );
+    git(&dir, &["tag", tag]);
+}
+
+#[test]
+fn a_package_brings_what_it_depends_on() {
+    let s = Scratch::new("transitive");
+    s.publish("numsol", &as_files(&library("numsol")));
+    s.publish(
+        "zenith",
+        &as_files(&needing("zenith", "numsol", "acme@numsol:v1")),
+    );
+    let proj = s.project(&["acme@zenith:v1"]);
+
+    let out = s.saule(&proj, &["install"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(stdout(&out).contains("2 installed"), "{}", stdout(&out));
+    let lock = s.read("proj/saule.lock");
+    assert!(lock.contains("github.com/acme/numsol v1 "), "{lock}");
+    assert!(lock.contains("github.com/acme/zenith v1 "), "{lock}");
+
+    s.main_is("from \"zenith\" import both", "println(both())");
+    let run = s.saule(&proj, &["run"]);
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert_eq!(stdout(&run), "zenith+numsol\n");
+
+    // Removing it takes what only it needed out of the lock too.
+    assert!(s.saule(&proj, &["remove", "zenith"]).status.success());
+    assert!(!s.path("proj/saule.lock").exists() || !s.read("proj/saule.lock").contains("numsol"));
+}
+
+#[test]
+fn installing_one_package_installs_what_it_needs() {
+    let s = Scratch::new("transitive-one");
+    s.publish("numsol", &as_files(&library("numsol")));
+    s.publish(
+        "zenith",
+        &as_files(&needing("zenith", "numsol", "acme@numsol:v1")),
+    );
+    let proj = s.project(&[]);
+
+    let out = s.saule(&proj, &["install", "acme@zenith:v1"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(s.path("home/packages/github.com/acme/numsol/v1").is_dir());
+    let config = s.read("proj/saule.config");
+    assert!(
+        !config.contains("numsol"),
+        "only what was asked is recorded: {config}"
+    );
+    assert!(s.read("proj/saule.lock").contains("acme/numsol"));
+}
+
+#[test]
+fn the_highest_version_anything_asks_for_is_installed() {
+    let s = Scratch::new("transitive-highest");
+    s.publish("numsol", &as_files(&library("numsol")));
+    tag_again(&s, "numsol", "numsol two", "v2");
+    s.publish(
+        "zenith",
+        &as_files(&needing("zenith", "numsol", "acme@numsol:v2")),
+    );
+    let proj = s.project(&["acme@numsol:v1", "acme@zenith:v1"]);
+
+    let out = s.saule(&proj, &["install"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        stdout(&out).contains("raised    acme/numsol v1 -> v2, for acme/zenith"),
+        "{}",
+        stdout(&out)
+    );
+    assert!(
+        s.read("proj/saule.lock")
+            .contains("github.com/acme/numsol v2 ")
+    );
+    s.main_is("from \"zenith\" import both", "println(both())");
+    assert_eq!(stdout(&s.saule(&proj, &["run"])), "zenith+numsol two\n");
+
+    // And again: nothing is fetched back and forth.
+    let again = s.saule(&proj, &["install"]);
+    assert!(
+        stdout(&again).contains("0 installed, 2 already present"),
+        "{}",
+        stdout(&again)
+    );
+}
+
+#[test]
+fn a_path_inside_a_fetched_package_is_an_error_that_names_it() {
+    let s = Scratch::new("transitive-path");
+    s.publish(
+        "zenith",
+        &as_files(&needing("zenith", "numsol", "../numsol")),
+    );
+    let proj = s.project(&["acme@zenith:v1"]);
+
+    let out = s.saule(&proj, &["install"]);
+    assert!(!out.status.success());
+    let err = stderr(&out);
+    assert!(
+        err.contains("package `acme/zenith` depends on `../numsol`"),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_folder_dependency_brings_the_packages_it_lists() {
+    let s = Scratch::new("transitive-folder");
+    s.publish("numsol", &as_files(&library("numsol")));
+    for (rel, body) in needing("zenith", "numsol", "acme@numsol:v1") {
+        s.write(&format!("zenith/{rel}"), &body);
+    }
+    let proj = s.project(&["../zenith"]);
+
+    let out = s.saule(&proj, &["install"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    s.main_is("from \"zenith\" import both", "println(both())");
+    assert_eq!(stdout(&s.saule(&proj, &["run"])), "zenith+numsol\n");
+}
+
+#[test]
+fn two_packages_of_one_name_are_told_apart_with_as() {
+    let s = Scratch::new("transitive-as");
+    s.publish("json-a", &as_files(&library("json")));
+    s.publish("json-b", &as_files(&library("json")));
+    let proj = s.project(&[]);
+
+    assert!(
+        s.saule(&proj, &["install", "acme@json-a:v1"])
+            .status
+            .success()
+    );
+    let clash = s.saule(&proj, &["install", "acme@json-b:v1"]);
+    assert!(clash.status.success(), "{}", stderr(&clash));
+    assert!(
+        stderr(&clash).contains("both imported as `json`"),
+        "{}",
+        stderr(&clash)
+    );
+
+    let out = s.saule(&proj, &["install", "acme@json-b:v1", "--as", "jsonb"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        stdout(&out).contains("from \"jsonb\" import *"),
+        "{}",
+        stdout(&out)
+    );
+    assert!(!stderr(&out).contains("both imported"), "{}", stderr(&out));
+    let config = s.read("proj/saule.config");
+    assert!(
+        config.contains("aliases: [\"acme@json-b=jsonb\"]"),
+        "{config}"
+    );
+
+    s.main_is(
+        "from \"json\" import who\nfrom \"jsonb\" import who as other",
+        "println(who() .. \" \" .. other())",
+    );
+    let run = s.saule(&proj, &["run"]);
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert_eq!(stdout(&run), "json json\n");
+}

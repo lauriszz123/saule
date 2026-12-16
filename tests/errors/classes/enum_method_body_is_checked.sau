@@ -1,0 +1,14 @@
+-- An enum's method body is type-checked as a class's is (#140).
+-- Should be a compile error.
+
+enum Light
+	On
+	Off
+
+	fn label() -> string
+		local wrong: string = 5
+		return wrong
+	end
+end
+
+print(Light.On.label())

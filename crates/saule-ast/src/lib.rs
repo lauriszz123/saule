@@ -21,6 +21,7 @@ mod expr;
 mod ids;
 pub mod ops;
 mod stmt;
+mod test_items;
 mod types;
 mod visit;
 
@@ -28,6 +29,7 @@ pub use decl::*;
 pub use expr::*;
 pub use ids::{TypeSite, assign_ids, visit_exprs_mut, visit_types_mut};
 pub use stmt::*;
+pub use test_items::{TEST_NAME_SEPARATOR, TestItem, TestKind, test_items};
 pub use types::*;
 pub use visit::{Visitor, visit, visit_expr, visit_exprs, visit_stmts};
 

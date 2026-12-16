@@ -31,6 +31,8 @@ local got: string? = Os.getenv("SAULE_TEST_VAR")
 println("getenv set : " .. (got ?? "missing"))
 local missing: string? = Os.getenv("THIS_DOES_NOT_EXIST_AAA")
 println("getenv miss: " .. tostring(missing == nil))
+Os.unsetenv("SAULE_TEST_VAR")
+println("unset      : " .. tostring(Os.getenv("SAULE_TEST_VAR") == nil))
 
 local cwd: string = Os.cwd()
 

@@ -297,6 +297,7 @@ const ORDER = {
 		'coroutines',
 		'imports-and-file-structure',
 		'project-configuration',
+		'testing',
 	],
 	stdlib: [
 		'prelude-always-in-scope',

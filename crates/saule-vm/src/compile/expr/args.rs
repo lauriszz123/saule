@@ -51,7 +51,7 @@ impl Compiler<'_> {
     ) -> Result<(Vec<ArgSlot>, Vec<Spanned<Expr>>), CompileError> {
         let slots: Vec<saule_ast::ParamSlot<'_>> = params
             .iter()
-            .map(|p| saule_ast::ParamSlot::new(&p.name, &p.ty))
+            .map(saule_ast::ParamSlot::of)
             .collect();
         let assigned = saule_ast::resolve_arg_slots(args, &slots);
 

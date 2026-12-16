@@ -109,6 +109,7 @@ pub(crate) fn check_member(
     scope: &Scope,
     errors: &mut Vec<TypeCheckError>,
 ) {
+    check_through_class(obj, name, scope, errors);
     let Some((kind, ty)) = known(obj, scope) else {
         return;
     };
@@ -170,6 +171,59 @@ pub(crate) fn check_iterable(
             ),
             "not iterable",
             iter.span.clone(),
+            errors,
+        );
+    }
+}
+
+/// `Class.member`, or `self.member` in a `static fn` (where `self` is the
+/// class): only a static member is there to read. An instance field or
+/// method read through the class passed the check and stopped the program
+/// with an internal error (lauriszz123/saule#157).
+fn check_through_class(obj: &Spanned<Expr>, name: &str, scope: &Scope, errors: &mut Vec<TypeCheckError>) {
+    let class = match &obj.value {
+        Expr::Ident(n)
+            if scope.lookup(n).is_none()
+                && crate::vars::lookup(n).is_none()
+                && saule_semantic::with_classes(|r| r.contains_key(n)) =>
+        {
+            n.clone()
+        }
+        Expr::Self_ if !scope.has_instance_self => match crate::state::current_class() {
+            Some(c) => c,
+            None => return,
+        },
+        _ => return,
+    };
+    // A class may have an instance field and a static method of one name
+    // (`MenuItem.separator`, a flag on each item and the function making
+    // one): any static member of the name is what the class reads.
+    let instance = saule_semantic::with_classes(|reg| {
+        let mut found = None;
+        let mut cur = Some(class.clone());
+        while let Some(cname) = cur {
+            let Some(info) = reg.get(&cname) else { break };
+            if info.static_fields.contains(name) || info.methods.get(name).is_some_and(|m| m.is_static) {
+                return None;
+            }
+            if found.is_none() && info.field_types.contains_key(name) {
+                found = Some("field");
+            }
+            if found.is_none() && info.methods.contains_key(name) && name != "init" {
+                found = Some("method");
+            }
+            cur = info.parent.clone();
+        }
+        found
+    });
+    if let Some(what) = instance {
+        refuse(
+            format!(
+                "`{name}` is an instance {what} of `{class}`: it is read through an object, \
+                 not through the class"
+            ),
+            "not static",
+            obj.span.end..obj.span.end + name.len() + 1,
             errors,
         );
     }

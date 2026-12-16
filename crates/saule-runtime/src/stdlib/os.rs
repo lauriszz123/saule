@@ -124,6 +124,7 @@ pub fn install(env: &Rc<RefCell<Prelude>>) {
     // environment
     static_fields.insert("getenv".to_string(), native_multi("Os.getenv", os_getenv));
     static_fields.insert("setenv".to_string(), native_multi("Os.setenv", os_setenv));
+    static_fields.insert("unsetenv".to_string(), native_multi("Os.unsetenv", os_unsetenv));
     static_fields.insert("cwd".to_string(), native_multi("Os.cwd", os_cwd));
     static_fields.insert("chdir".to_string(), native_multi("Os.chdir", os_chdir));
 
@@ -134,6 +135,14 @@ pub fn install(env: &Rc<RefCell<Prelude>>) {
     static_fields.insert("exists".to_string(), native_multi("Os.exists", os_exists));
     static_fields.insert("fsInfo".to_string(), native_multi("Os.fsInfo", os_fs_info));
     static_fields.insert("mkdir".to_string(), native_multi("Os.mkdir", os_mkdir));
+    static_fields.insert(
+        "getAttribute".to_string(),
+        native_multi("Os.getAttribute", os_get_attribute),
+    );
+    static_fields.insert(
+        "setAttribute".to_string(),
+        native_multi("Os.setAttribute", os_set_attribute),
+    );
     static_fields.insert(
         "tmpname".to_string(),
         native_multi("Os.tmpname", os_tmpname),
@@ -229,6 +238,7 @@ pub fn register_sigs() {
     // environment
     register("Os.getenv", vec![s()], vec![str_opt()]);
     register("Os.setenv", vec![s(), s()], vec![nil()]);
+    register("Os.unsetenv", vec![s()], vec![nil()]);
     register("Os.cwd", vec![], vec![s()]);
     register("Os.chdir", vec![s()], vec![b()]);
 
@@ -243,6 +253,12 @@ pub fn register_sigs() {
         vec![t_nullable(t_named("FsInfo"))],
     );
     register("Os.mkdir", vec![s(), t_nullable(b())], vec![b()]);
+    register("Os.getAttribute", vec![s(), s()], vec![t_nullable(s())]);
+    register(
+        "Os.setAttribute",
+        vec![s(), s(), t_nullable(s())],
+        vec![b()],
+    );
     register("Os.tmpname", vec![], vec![s()]);
 
     // process
@@ -507,6 +523,15 @@ fn os_setenv(args: &[Value]) -> Result<Vec<Value>, String> {
     Ok(nil_vec())
 }
 
+fn os_unsetenv(args: &[Value]) -> Result<Vec<Value>, String> {
+    let name = expect_string("Os.unsetenv", args, 0)?;
+    // SAFETY: as `os_setenv`.
+    unsafe {
+        std::env::remove_var(name);
+    }
+    Ok(nil_vec())
+}
+
 fn os_cwd(_args: &[Value]) -> Result<Vec<Value>, String> {
     let path = std::env::current_dir()
         .map(|p| p.to_string_lossy().into_owned())
@@ -570,6 +595,107 @@ fn os_mkdir(args: &[Value]) -> Result<Vec<Value>, String> {
     Ok(bool_vec(ok))
 }
 
+/// `Os.getAttribute(path, name) -> string?`: the file's extended attribute
+/// `name` (`user.xdg.tags`), `nil` where it has none, its file system keeps
+/// none, or the platform has none.
+fn os_get_attribute(args: &[Value]) -> Result<Vec<Value>, String> {
+    let path = expect_string("Os.getAttribute", args, 0)?;
+    let name = expect_string("Os.getAttribute", args, 1)?;
+    Ok(match attribute::get(&path, &name) {
+        Some(value) => vec![str_value(value)],
+        None => vec![Value::Nil],
+    })
+}
+
+/// `Os.setAttribute(path, name, value?) -> boolean`: the file's extended
+/// attribute `name` set to `value`, or taken away for `nil`; `false`
+/// where it could not be (no such file, a file system that keeps none).
+fn os_set_attribute(args: &[Value]) -> Result<Vec<Value>, String> {
+    let path = expect_string("Os.setAttribute", args, 0)?;
+    let name = expect_string("Os.setAttribute", args, 1)?;
+    let value = match args.get(2) {
+        Some(Value::Str(s)) => Some((**s).clone()),
+        Some(Value::Nil) | None => None,
+        Some(other) => {
+            return Err(super::wrong_arg(
+                "Os.setAttribute",
+                2,
+                "a `string` or `nil`",
+                other,
+            ))
+        }
+    };
+    Ok(bool_vec(attribute::set(&path, &name, value.as_deref())))
+}
+
+/// Extended attributes, where the platform has them (Linux, through libc).
+mod attribute {
+    #[cfg(target_os = "linux")]
+    pub fn get(path: &str, name: &str) -> Option<String> {
+        use std::ffi::CString;
+        let path = CString::new(path).ok()?;
+        let name = CString::new(name).ok()?;
+        // Asked once for how long it is, then read.
+        // SAFETY: both strings are NUL-terminated and live for the call; a
+        // null buffer of size 0 asks only for the length.
+        let len = unsafe { libc::getxattr(path.as_ptr(), name.as_ptr(), std::ptr::null_mut(), 0) };
+        if len < 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; len as usize];
+        // SAFETY: `buf` is `len` bytes long, as the call is told.
+        let got = unsafe {
+            libc::getxattr(
+                path.as_ptr(),
+                name.as_ptr(),
+                buf.as_mut_ptr().cast(),
+                buf.len(),
+            )
+        };
+        if got < 0 {
+            return None;
+        }
+        buf.truncate(got as usize);
+        String::from_utf8(buf).ok()
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn set(path: &str, name: &str, value: Option<&str>) -> bool {
+        use std::ffi::CString;
+        let (Ok(path), Ok(name)) = (CString::new(path), CString::new(name)) else {
+            return false;
+        };
+        match value {
+            // SAFETY: the strings are NUL-terminated, the value's bytes as
+            // long as said, all living for the call.
+            Some(value) => unsafe {
+                libc::setxattr(
+                    path.as_ptr(),
+                    name.as_ptr(),
+                    value.as_ptr().cast(),
+                    value.len(),
+                    0,
+                ) == 0
+            },
+            // Taken away: one that was not there is not there now.
+            None => unsafe {
+                libc::removexattr(path.as_ptr(), name.as_ptr()) == 0
+                    || std::io::Error::last_os_error().raw_os_error() == Some(libc::ENODATA)
+            },
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn get(_path: &str, _name: &str) -> Option<String> {
+        None
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn set(_path: &str, _name: &str, _value: Option<&str>) -> bool {
+        false
+    }
+}
+
 fn os_tmpname(_args: &[Value]) -> Result<Vec<Value>, String> {
     // Compose a unique-enough path under the platform temp dir. We don't
     // create the file (matching Lua's `os.tmpname` contract), so callers can
@@ -624,6 +750,13 @@ fn shell() -> (&'static str, &'static str) {
 
 fn os_execute(args: &[Value]) -> Result<Vec<Value>, String> {
     let cmd = expect_string("Os.execute", args, 0)?;
+    let (faked, words) = crate::stdlib::testing::fake::split_command(&cmd);
+    if let Some(ran) = crate::stdlib::testing::fake::run(&faked, &words) {
+        let ran = ran?;
+        print!("{}", ran.out);
+        eprint!("{}", ran.err);
+        return Ok(vec![Value::Int(ran.code)]);
+    }
     let (program, shell_flag) = shell();
     let status = std::process::Command::new(program)
         .arg(shell_flag)
@@ -676,6 +809,11 @@ fn os_spawn(args: &[Value]) -> Result<Vec<Value>, String> {
         }
     };
     let env = spawn_env(args)?;
+    if let Some(ran) = crate::stdlib::testing::fake::run(&program, &argv) {
+        let ran = ran?;
+        let handle = crate::value::ProcessHandle::finished(&program, ran.code, ran.out.as_bytes(), ran.err.as_bytes());
+        return Ok(vec![Value::Process(Rc::new(RefCell::new(handle)))]);
+    }
     match crate::value::ProcessHandle::spawn(&program, &argv, cwd.as_deref(), &env) {
         Ok(handle) => Ok(vec![Value::Process(Rc::new(RefCell::new(handle)))]),
         Err(_) => Ok(vec![Value::Nil]),
@@ -765,6 +903,11 @@ fn spawn_env(args: &[Value]) -> Result<Vec<(String, String)>, String> {
 /// matching what `Os.execute` already answers in that case.
 fn os_capture(args: &[Value]) -> Result<Vec<Value>, String> {
     let cmd = expect_string("Os.capture", args, 0)?;
+    let (faked, words) = crate::stdlib::testing::fake::split_command(&cmd);
+    if let Some(ran) = crate::stdlib::testing::fake::run(&faked, &words) {
+        let ran = ran?;
+        return Ok(vec![Value::Int(ran.code), str_value(ran.out), str_value(ran.err)]);
+    }
     let (program, shell_flag) = shell();
     let output = std::process::Command::new(program)
         .arg(shell_flag)
@@ -821,10 +964,21 @@ fn os_args(_args: &[Value]) -> Result<Vec<Value>, String> {
 
 // ─── strftime-ish helper ──────────────────────────────────────────────────
 
-/// Implements `%Y %m %d %H %M %S %y %j %w %c %x %X %%`. Unknown specifiers
-/// are passed through literally.
+const MONTHS: [&str; 12] = [
+    "January", "February", "March", "April", "May", "June", "July", "August", "September",
+    "October", "November", "December",
+];
+const WEEKDAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/// Implements `%Y %m %d %e %H %I %M %S %p %y %j %w %a %A %b %B %c %x %X
+/// %%`, names in English. A `-` after the `%` drops a number's padding
+/// (`%-d` is "5", not "05"), as GNU's does. Unknown specifiers are passed
+/// through literally.
 fn format_epoch(format: &str, epoch: i64) -> String {
     let (y, mo, d, hh, mm, ss, wday, yday) = civil_from_epoch(epoch);
+    let month = MONTHS[(mo as usize).clamp(1, 12) - 1];
+    let weekday = WEEKDAYS[(wday as usize) % 7];
+    let hour12 = if hh % 12 == 0 { 12 } else { hh % 12 };
     let mut out = String::with_capacity(format.len() + 16);
     let mut chars = format.chars().peekable();
     while let Some(c) = chars.next() {
@@ -832,25 +986,53 @@ fn format_epoch(format: &str, epoch: i64) -> String {
             out.push(c);
             continue;
         }
+        let bare = chars.peek() == Some(&'-');
+        if bare {
+            chars.next();
+        }
+        // A number at `width` digits, or with none to spare when bare.
+        let number = |n: i64, width: usize| {
+            if bare {
+                n.to_string()
+            } else {
+                format!("{n:0width$}")
+            }
+        };
         match chars.next() {
             Some('Y') => out.push_str(&format!("{y:04}")),
-            Some('m') => out.push_str(&format!("{mo:02}")),
-            Some('d') => out.push_str(&format!("{d:02}")),
-            Some('H') => out.push_str(&format!("{hh:02}")),
-            Some('M') => out.push_str(&format!("{mm:02}")),
-            Some('S') => out.push_str(&format!("{ss:02}")),
-            Some('y') => out.push_str(&format!("{:02}", y % 100)),
-            Some('j') => out.push_str(&format!("{yday:03}")),
+            Some('m') => out.push_str(&number(mo as i64, 2)),
+            Some('d') => out.push_str(&number(d as i64, 2)),
+            Some('e') if bare => out.push_str(&d.to_string()),
+            Some('e') => out.push_str(&format!("{d:>2}")),
+            Some('H') => out.push_str(&number(hh as i64, 2)),
+            Some('I') => out.push_str(&number(hour12 as i64, 2)),
+            Some('M') => out.push_str(&number(mm as i64, 2)),
+            Some('S') => out.push_str(&number(ss as i64, 2)),
+            Some('p') => out.push_str(if hh < 12 { "AM" } else { "PM" }),
+            Some('y') => out.push_str(&number(y % 100, 2)),
+            Some('j') => out.push_str(&number(yday as i64, 3)),
             Some('w') => out.push_str(&wday.to_string()),
+            Some('a') => out.push_str(&weekday[..3]),
+            Some('A') => out.push_str(weekday),
+            Some('b') => out.push_str(&month[..3]),
+            Some('B') => out.push_str(month),
             Some('c') => out.push_str(&format!("{y:04}-{mo:02}-{d:02} {hh:02}:{mm:02}:{ss:02}")),
             Some('x') => out.push_str(&format!("{y:04}-{mo:02}-{d:02}")),
             Some('X') => out.push_str(&format!("{hh:02}:{mm:02}:{ss:02}")),
             Some('%') => out.push('%'),
             Some(other) => {
                 out.push('%');
+                if bare {
+                    out.push('-');
+                }
                 out.push(other);
             }
-            None => out.push('%'),
+            None => {
+                out.push('%');
+                if bare {
+                    out.push('-');
+                }
+            }
         }
     }
     out
@@ -1248,6 +1430,35 @@ mod tests {
     use super::*;
 
     /// The standard prelude, as the compiler builds it for a module.
+    // 2025-12-05 09:21:07 UTC, a Friday; and 2025-12-05 21:04:00.
+    const MORNING: i64 = 1_764_926_467;
+    const EVENING: i64 = 1_764_968_640;
+
+    #[test]
+    fn date_says_months_and_weekdays_by_name() {
+        assert_eq!(format_epoch("%A %d %B %Y", MORNING), "Friday 05 December 2025");
+        assert_eq!(format_epoch("%a %b", MORNING), "Fri Dec");
+    }
+
+    #[test]
+    fn date_drops_a_number_s_padding_after_a_dash() {
+        assert_eq!(format_epoch("%-d %B at %H:%M", MORNING), "5 December at 09:21");
+        assert_eq!(format_epoch("%-m/%-d %-H:%M", MORNING), "12/5 9:21");
+        assert_eq!(format_epoch("[%e] [%-e]", MORNING), "[ 5] [5]");
+    }
+
+    #[test]
+    fn date_has_a_twelve_hour_clock() {
+        assert_eq!(format_epoch("%I:%M %p", MORNING), "09:21 AM");
+        assert_eq!(format_epoch("%-I:%M %p", EVENING), "9:04 PM");
+    }
+
+    #[test]
+    fn date_leaves_what_it_does_not_know_as_written() {
+        assert_eq!(format_epoch("%Q %-Q 100%%", MORNING), "%Q %-Q 100%");
+        assert_eq!(format_epoch("%Y-%m-%d %H:%M:%S", MORNING), "2025-12-05 09:21:07");
+    }
+
     fn prelude() -> Rc<RefCell<Prelude>> {
         crate::init();
         Prelude::with_std()

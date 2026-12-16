@@ -31,8 +31,14 @@ impl Backend {
             }
             self.open_uris.insert(abs, uri.clone());
         }
-        self.docs
-            .insert(uri.to_string(), Document { source, version });
+        self.docs.insert(
+            uri.to_string(),
+            Document {
+                source,
+                version,
+                checked: None,
+            },
+        );
         self.refresh(uri).await;
     }
 
@@ -279,6 +285,15 @@ impl Backend {
         if !unresolved_import {
             let mut resolved = module.clone();
             let (errors, types) = saule_typeck::check_and_resolve_with_types(&mut resolved);
+            // Kept for hover and completion, which read types from it
+            // rather than infer them again (#87). Only for an open
+            // document, and only while it still holds this text.
+            if let Some(mut doc) = self.docs.get_mut(uri.as_str())
+                && doc.source == source
+            {
+                let checked = crate::checked::CheckedTypes::new(&resolved, &types, source);
+                doc.checked = Some(std::sync::Arc::new(checked));
+            }
             let clean = semantic_clean && errors.is_empty();
             for e in errors {
                 out.push(diag_from(&e, source, &line_index));

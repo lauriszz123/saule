@@ -219,6 +219,24 @@ impl Vm {
         if matches!(e, RuntimeError::Yield) {
             return Err(e);
         }
+        // A method called by name runs on a register file of its own (a
+        // local object behind an `extern interface`, a mock of one), so a
+        // `throw` its body did not catch arrives here already reported as
+        // uncaught. It is thrown again, here, for a `catch` in this frame
+        // or one below to take; if none does, the report is the first one,
+        // which points at the `throw` itself.
+        if matches!(e, RuntimeError::Thrown { .. })
+            && let Some(value) = saule_runtime::error::parked_thrown()
+        {
+            self.frames.last_mut().expect("frame").pc = pc as u32;
+            return match self.unwind(value, proto, here) {
+                Ok(()) => {
+                    saule_runtime::error::clear_thrown();
+                    Ok(())
+                }
+                Err(_) => Err(e),
+            };
+        }
         let Some(value) = saule_runtime::call::take_native_throw() else {
             return Err(e);
         };
@@ -798,7 +816,11 @@ impl Vm {
                         let target = cell.borrow().stack_index();
                         match target {
                             Some(i) => self.stack[i as usize] = v,
-                            None => *cell.borrow_mut() = Upvalue::Closed(v),
+                            None => {
+                                // As closing does; see `close_upvalues_slow`.
+                                saule_runtime::gc::on_store(&v);
+                                *cell.borrow_mut() = Upvalue::Closed(v)
+                            }
                         }
                     }
                     Op::CLOSEUP => self.close_upvalues((base + a) as u32),

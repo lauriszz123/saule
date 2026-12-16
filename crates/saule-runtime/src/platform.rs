@@ -116,17 +116,19 @@ fn query<R>(f: impl FnOnce(&dyn Platform) -> R) -> R {
 
 /// Seconds since the Unix epoch.
 pub fn unix_time_secs() -> Option<f64> {
-    query(|p| p.unix_time_secs())
+    // A test's fake clock, when it set one (`Fake.clock`).
+    crate::stdlib::testing::fake::unix_time().or_else(|| query(|p| p.unix_time_secs()))
 }
 
 /// Seconds since the program started.
 pub fn monotonic_secs() -> Option<f64> {
-    query(|p| p.monotonic_secs())
+    crate::stdlib::testing::fake::monotonic().or_else(|| query(|p| p.monotonic_secs()))
 }
 
 /// Block for `secs`; `false` if the host cannot.
 pub fn sleep(secs: f64) -> bool {
-    query(|p| p.sleep(secs))
+    // Under a fake clock the clock moves on, and nothing waits.
+    crate::stdlib::testing::fake::sleep(secs) || query(|p| p.sleep(secs))
 }
 
 /// The process id, if the host has one.

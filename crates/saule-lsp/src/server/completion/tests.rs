@@ -29,7 +29,7 @@ fn complete(marked: &str) -> Vec<String> {
         return Vec::new();
     };
     let items = match &found.ctx {
-        Ctx::Member(recv) => member_items(recv, &found),
+        Ctx::Member(recv, checked) => member_items(recv, checked.as_ref(), &found),
         Ctx::BaseClass { exclude } => class_items(exclude),
         Ctx::Interfaces { exclude } => interface_items(exclude),
         Ctx::TypeName => type_items(),
@@ -2276,4 +2276,33 @@ fn a_value_in_a_string_completes_like_code() {
 fn text_around_a_value_in_a_string_completes_nothing() {
     let got = complete("fn f()\n  local total = 1\n  println(\"to@ ${total}\")\nend\n");
     assert!(!got.contains(&"total".to_string()), "{got:?}");
+}
+
+// ─── the checker's types (#87) ──────────────────────────────────────────────
+
+const MATCHED: &str = "class Ship\n  fn sail()\n  end\nend\nlocal s = match 1\n  case 1 then Ship()\n  case _ then Ship()\nend\ns.@\n";
+
+/// A value that comes out of a `match` is whatever its arms make, which
+/// only the checker works out; completion offers its members from that.
+#[test]
+fn a_matched_values_members_come_from_the_checker() {
+    assert_eq!(complete(MATCHED), ["sail"]);
+}
+
+/// Where the checker did not check this text, completion infers the
+/// receiver itself, as it always did — and has no rule for a `match`.
+#[test]
+fn without_the_checkers_types_completion_infers_the_receiver_itself() {
+    saule_runtime::init();
+    let offset = MATCHED.find('@').unwrap();
+    let src = MATCHED.replace('@', "");
+    let (patched, _) = splice_sentinel(&src, offset).unwrap();
+    let module = parse_tolerant(&patched, None).unwrap();
+    let _ = saule_semantic::analyze(&module);
+    let found = Walk::run_checked(&module, None).expect("a member position");
+    let Ctx::Member(recv, checked) = &found.ctx else {
+        panic!("not a member position");
+    };
+    assert!(checked.is_none());
+    assert!(member_items(recv, None, &found).is_empty());
 }

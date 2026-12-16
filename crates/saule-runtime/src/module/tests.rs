@@ -165,3 +165,27 @@ fn an_overlay_that_declines_falls_back_to_disk() {
     );
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn a_file_importing_its_own_name_finds_the_module_and_not_itself() {
+    // `tests/weather.sau` importing "weather": its own name beside it is
+    // passed over, and the project's `src/weather.sau` is found.
+    let root = tmp("itself");
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::create_dir_all(root.join("tests")).unwrap();
+    std::fs::write(root.join("src/weather.sau"), "-- the module\n").unwrap();
+    let test = root.join("tests/weather.sau");
+    std::fs::write(&test, "-- its test\n").unwrap();
+    with_deps(&root, Vec::new());
+
+    assert_eq!(
+        resolve_import(ImportedFrom::File(&test), "weather"),
+        Some(root.join("src/weather.sau"))
+    );
+    // Another file beside it still finds it, its sibling, first.
+    let other = root.join("tests/other.sau");
+    assert_eq!(resolve_import(ImportedFrom::File(&other), "weather"), Some(test.clone()));
+    // Knowing only the folder, the sibling is all there is to go by.
+    assert_eq!(resolve_import_path(&root.join("tests"), "weather"), Some(test));
+    std::fs::remove_dir_all(&root).ok();
+}

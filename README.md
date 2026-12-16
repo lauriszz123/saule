@@ -128,9 +128,9 @@ matching, generics, error handling and the module system.
 | `saule repl [file\|project]` | Start an interactive REPL session |
 | `saule build` | Build a project into one executable |
 | `saule check` | Typecheck without executing |
-| `saule test` | Run every `fn test_*` in `tests/` and `*_test.sau` |
+| `saule test` | Run the tests in `tests/` and `*_test.sau` files |
 | `saule fmt -w <file>` | Format source in place (without `-w` it prints the result) |
-| `saule init [--lib]` | Scaffold a project or a library |
+| `saule init [--lib] [--license ID]` | Scaffold a project or a library, with a license |
 | `saule install` / `update` / `remove` / `list` | Manage dependencies |
 | `saule publish [--dry-run] [--no-release]` | Validate and publish a package |
 | `saule disasm` | Show the bytecode |
@@ -151,7 +151,9 @@ A package is `<owner>@<repo>`, optionally pinned with `:<version>`. It is
 installed once, globally, and shared by every project. Dependencies resolve to
 exact commits recorded in `saule.lock` — commit that file. A library declares
 its own import name, so where it lives is independent of what is typed to
-import it. Use [`saule publish`](LANGUAGE.md#publishing-packages) to validate
+import it. What a package depends on is installed with it, at the highest
+version anything asks for; two packages claiming one import name are told
+apart with `saule install <owner>@<repo> --as <name>`. Use [`saule publish`](LANGUAGE.md#publishing-packages) to validate
 a package, push a version tag, and optionally create a GitHub Release.
 
 A path dependency is different in kind: it is used *where it lies*, so

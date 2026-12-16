@@ -394,7 +394,9 @@ fn runtime_for(given: &Path, exe: &Path) -> PathBuf {
     }
     // The shortest any system reads of that line.
     if first_line(&runtime).len() > 127 {
-        refuse(&format!("`{text}` is too long for the first line of a program"));
+        refuse(&format!(
+            "`{text}` is too long for the first line of a program"
+        ));
     }
     runtime
 }
@@ -451,7 +453,7 @@ pub(crate) fn run_embedded() -> Option<i32> {
         }
     };
 
-    Some(run(&exe, &embedded, std::env::args().skip(1).collect()))
+    Some(run(&exe, embedded, std::env::args().skip(1).collect()))
 }
 
 /// `saule run FILE [ARGS]` where FILE is a program `saule build --shared`
@@ -476,12 +478,14 @@ pub(crate) fn run_given() -> Option<i32> {
             return Some(1);
         }
     };
-    Some(run(&file, &embedded, std::env::args().skip(3).collect()))
+    Some(run(&file, embedded, std::env::args().skip(3).collect()))
 }
 
 /// Run the program in `embedded`, the archive at the end of `file`, with
-/// `args` as its `Os.args()`. Its exit code.
-fn run(file: &Path, embedded: &archive::Embedded, args: Vec<String>) -> i32 {
+/// `args` as its `Os.args()`. Its exit code. The archive is let go of once
+/// the program is decoded: its files are unpacked by then, and a
+/// standalone build's native packages are megabytes no one reads again.
+fn run(file: &Path, embedded: archive::Embedded, args: Vec<String>) -> i32 {
     let manifest = Manifest::read(embedded.get(archive::MANIFEST).unwrap_or_default());
     let Some(bytecode) = embedded.get(archive::PROGRAM) else {
         eprintln!("error: {} has no program in it", file.display());
@@ -491,7 +495,7 @@ fn run(file: &Path, embedded: &archive::Embedded, args: Vec<String>) -> i32 {
     // Bundled files and packages live on disk, where the program and the
     // loader expect them; with neither, the file's folder is the root. A
     // shared program's packages are the runtime's, in the home it has.
-    let root = match cache::unpack(&manifest.name, embedded) {
+    let root = match cache::unpack(&manifest.name, &embedded) {
         Ok(Some(dir)) => {
             if !manifest.shared {
                 saule_project::home::set_override(dir.clone());
@@ -530,6 +534,7 @@ fn run(file: &Path, embedded: &archive::Embedded, args: Vec<String>) -> i32 {
             return 1;
         }
     };
+    drop(embedded);
 
     let source: NamedSource<String> = (*program.entry_chunk().source).clone();
     // `SAULE_PROFILE=1` (or a file): a built app has no command line of

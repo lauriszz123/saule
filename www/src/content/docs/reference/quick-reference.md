@@ -59,6 +59,8 @@ of every construct, see the [Grammar](/saule/reference/grammar/).
 | `10f`, `10F`               | `float`   | Suffix form of `10.0`                     |
 | `1e9`, `2e-7`, `6.022E+23` | `float`   | Exponent: ×10ⁿ, always a `float`          |
 | `"text"`                   | `string`  |                                           |
+| `"${n} HP"`                | `string`  | A value in it; `${x:.2f}` formats it      |
+| `[[text]]`                 | `string`  | Taken as written: no escapes, no `${…}`   |
 | `true`, `false`            | `boolean` |                                           |
 | `nil`                      | —         | Only assignable to a nullable (`T?`) slot |
 

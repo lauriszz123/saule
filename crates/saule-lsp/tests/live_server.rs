@@ -370,6 +370,30 @@ fn a_change_on_disk_reaches_importers_open_or_closed() {
 /// showed nothing when a function was renamed in the file it lived in, and
 /// the first to say so was the program, when it was started.
 #[test]
+fn a_test_imports_helpers_kept_beside_the_tests_and_the_program_does_not() {
+    let project = Project::new(&[]);
+    project.write(
+        "saule.config",
+        "name: \"t\"\nversion: \"0.1.0\"\nsrc_dirs: [\"src\"]\n",
+    );
+    for folder in ["src", "tests/support", "tests/model"] {
+        std::fs::create_dir_all(project.path(folder)).unwrap();
+    }
+    const HELPER: &str = "export fn twice(n: integer) -> integer\n  return n * 2\nend\n";
+    const USES: &str = "from support.Twice import twice\nprintln(twice(2))\n";
+    project.write("tests/support/Twice.sau", HELPER);
+    project.write("tests/model/twice_test.sau", USES);
+    project.write("src/main.sau", USES);
+    let (test, main) = (project.path("tests/model/twice_test.sau"), project.path("src/main.sau"));
+    let mut server = Server::start(Some(&project.0));
+    server.open(&test);
+    assert_eq!(server.errors(&test), Vec::<String>::new());
+    server.open(&main);
+    let errors = server.errors(&main);
+    assert!(errors.iter().any(|e| e.contains("support.Twice")), "{errors:?}");
+}
+
+#[test]
 fn an_import_of_a_name_the_module_does_not_export_is_an_error() {
     const TOOLS: &str = "export fn twice(n: integer) -> integer\n  return n * 2\nend\n";
     const USES: &str = "from \"tools\" import twice\nprintln(twice(21))\n";
@@ -643,6 +667,26 @@ fn saving_rereads_the_disk_for_clients_that_cannot_watch_files() {
     );
     server.settle();
     assert!(!server.errors(&main).is_empty());
+}
+
+/// Hover reads the checker's types for a file that checked (#87): inside
+/// `if a != nil`, `b` is the `integer` the checker narrowed it to. Once a
+/// syntax error stops the check, hover infers the type itself again, and
+/// that has no narrowing.
+#[test]
+fn hover_reads_the_checkers_types_while_the_file_checks() {
+    let source =
+        "fn f(a: integer?)\n  if a != nil then\n    local b = a\n    print(b)\n  end\nend\n";
+    let project = Project::new(&[("a.sau", source)]);
+    let file = project.path("a.sau");
+    let mut server = Server::start(Some(&project.0));
+    server.open(&file);
+    let narrowed = server.hover(&file, 2, 10);
+    assert!(narrowed.contains("b: integer\n"), "{narrowed}");
+
+    server.change(&file, &format!("{source}local broken = (\n"));
+    let inferred = server.hover(&file, 2, 10);
+    assert!(inferred.contains("b: integer?"), "{inferred}");
 }
 
 #[test]

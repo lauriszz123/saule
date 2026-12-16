@@ -10,11 +10,10 @@
 //! `saule_semantic::analyze_with_seed` under the analysis lock, exactly
 //! like the diagnostic pipeline.
 //!
-//! Resolution is intentionally conservative: we don't have a per-span
-//! type table from typeck yet, so member / method hovers only fire when
-//! the receiver is `self` or a known class name (static access). This
-//! still covers the high-leverage cases (`fn` signatures, class /
-//! interface / enum heads, parameters, `self.foo`, `Class.method`).
+//! Types come from the checker where the diagnostics pass checked this
+//! same text ([`hover_at_checked`], see [`crate::checked`]), and from the
+//! walker's own inference otherwise: broken code, text edited since, and
+//! what the checker did not type.
 //!
 //! Each match returns `(markdown, span)`; the LSP layer uses `span` for
 //! the `Hover.range` field so editors can highlight the exact node.
@@ -104,7 +103,27 @@ pub fn hover_at_with_source(
     offset: usize,
     imports: &ImportContext,
 ) -> Option<(String, Range<usize>)> {
-    walker::run(module, source, offset, imports)
+    #[cfg(test)]
+    {
+        // Every hover test runs the way the editor does on a file that
+        // checked: through the checker's types first.
+        let checked = tests::checked_types(module);
+        walker::run(module, source, offset, imports, Some(&checked))
+    }
+    #[cfg(not(test))]
+    walker::run(module, source, offset, imports, None)
+}
+
+/// [`hover_at_with_source`], reading types from `checked` — the checker's,
+/// for this same text — before inferring any itself (#87).
+pub fn hover_at_checked(
+    module: &Module,
+    source: &str,
+    offset: usize,
+    imports: &ImportContext,
+    checked: &crate::checked::ExprTypes,
+) -> Option<(String, Range<usize>)> {
+    walker::run(module, source, offset, imports, Some(checked))
 }
 
 /// Build an [`ImportContext`] for `module` by walking every `import`

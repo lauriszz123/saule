@@ -163,6 +163,24 @@ pub(crate) struct TestArgs {
     /// Only run tests whose name contains this text.
     #[arg(long, value_name = "TEXT")]
     pub filter: Option<String>,
+
+    /// Take each picture snapshot as drawn now, in place of the one kept.
+    #[arg(long)]
+    pub update_snapshots: bool,
+
+    /// With `--filter`: only the test or group of exactly that full name
+    /// (a group with everything in it).
+    #[arg(long, requires = "filter")]
+    pub exact: bool,
+
+    /// List the tests, each with its file and line, without running them.
+    #[arg(long)]
+    pub list: bool,
+
+    /// Write one JSON object a line (each test listed, or each result), for
+    /// an editor's test explorer.
+    #[arg(long)]
+    pub json: bool,
 }
 
 /// `saule disasm [TARGET] [--deps]`
@@ -405,6 +423,11 @@ pub(crate) struct InitArgs {
     /// Scaffold a library — importable by other projects, with no entry point.
     #[arg(long)]
     pub lib: bool,
+
+    /// License to write as LICENSE and `license:`: MIT, Apache-2.0,
+    /// BSD-3-Clause, MPL-2.0 or none. A library is asked, MIT by default.
+    #[arg(long, value_name = "ID")]
+    pub license: Option<String>,
 }
 
 /// `saule install [<package>]`
@@ -441,6 +464,11 @@ pub(crate) struct InstallArgs {
     /// Omit to install what this project's `dependencies:` already name.
     #[arg(value_name = "PACKAGE", value_parser = package_arg)]
     pub package: Option<String>,
+
+    /// Import the package under this name instead of its own, recorded in
+    /// `aliases:` — for two packages that claim the same name.
+    #[arg(long = "as", value_name = "NAME")]
+    pub alias: Option<String>,
 }
 
 /// `saule update [<package>]`

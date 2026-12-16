@@ -286,9 +286,20 @@ fn compile_loaded(mut units: Vec<Unit>, entry_idx: usize) -> Result<Program, Pro
         // files it imports. The first one is reported, semantic before
         // type, because the type pass assumes a structurally valid module.
         let seed = saule_runtime::module::collect_import_seed(&unit.ast, &dir);
-        let (errors, bindings) = saule_semantic::analyze_with_bindings(&unit.ast, seed);
+        let (errors, mut bindings) = saule_semantic::analyze_with_bindings(&unit.ast, seed);
         if let Some(e) = errors.first() {
             return Err(in_unit(unit, e));
+        }
+        // `Mock.of(X)` in a test: the mock classes are written once the
+        // first analysis knows the classes they extend, and the module is
+        // analysed again with them in it.
+        if crate::mock::expand(&mut unit.ast) {
+            let seed = saule_runtime::module::collect_import_seed(&unit.ast, &dir);
+            let (errors, again) = saule_semantic::analyze_with_bindings(&unit.ast, seed);
+            if let Some(e) = errors.first() {
+                return Err(in_unit(unit, e));
+            }
+            bindings = again;
         }
         // Resolving, not just checking: these units were parsed here, from
         // disk, so their `as` nodes have never met a typechecker. Compiling
@@ -756,7 +767,6 @@ fn load_units_from_source(
         synthetic,
         label.to_string(),
         source,
-        base,
         None,
         0,
         &mut units,
@@ -790,15 +800,10 @@ fn load_one(
         Failure::Unreadable(format!("could not read `{shown}`: {e}"))
     })?;
     let label = saule_runtime::project::pretty_path(&abs);
-    let dir = abs
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
     load_source_unit(
         abs,
         label,
         source,
-        dir,
         via,
         unit_offset,
         units,
@@ -812,7 +817,6 @@ fn load_source_unit(
     abs: PathBuf,
     label: String,
     source: String,
-    dir: PathBuf,
     via: Option<Range<usize>>,
     unit_offset: usize,
     units: &mut Vec<Unit>,
@@ -859,7 +863,10 @@ fn load_source_unit(
         else {
             continue;
         };
-        let Some(target_path) = saule_runtime::module::resolve_import_path(&dir, raw) else {
+        let Some(target_path) = saule_runtime::module::resolve_import(
+            saule_runtime::module::ImportedFrom::File(&abs),
+            raw,
+        ) else {
             return Err(import_error(
                 saule_runtime::module::unresolved_import_message(raw),
                 &d.span,

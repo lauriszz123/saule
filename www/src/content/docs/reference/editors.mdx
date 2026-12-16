@@ -18,6 +18,9 @@ three editors get the same feature set:
 - **Inlay hints** — inferred local types and parameter-name labels
 - **Signature help** — parameter popups while typing call arguments
 - **Formatting** — full-document and range formatting
+- **Tests** — a ▶ over each `test` and `describe` block, and one for the
+  whole file, and tests in the outline inside their groups (see
+  [Tests](#tests))
 
 Each plugin lives in its own repository:
 
@@ -72,6 +75,8 @@ code --install-extension saule.saule
 
 - **Saule: Run File** / **Saule: Run Project** — `saule run` on the active file
   or from the workspace root.
+- **Saule: Run All Tests**, **Saule: Run Tests in File**, **Saule: Run Test
+  at Cursor** — run tests in the Testing panel.
 - **Saule: Restart Language Server** — relaunch the server, e.g. after a fresh
   `cargo build`.
 - **Saule: Show Language Server Output** — open the server's output channel.
@@ -104,6 +109,9 @@ require("saule.lsp").setup()
 Either way the server is found on `$PATH` or in `~/.saule/bin`, which the installer
 covers. `vim.g.saule_lsp_path` overrides it.
 
+`:SauleRun` and `:SauleRunFile` run the project or the current file;
+`:SauleTest`, `:SauleTestFile` and `:SauleTestNearest` run tests.
+
 ## IntelliJ IDEA
 
 Works in **Community and Ultimate** (and other JetBrains IDEs) — it rides on the
@@ -121,9 +129,26 @@ Beyond the shared LSP features it adds:
   produces.
 - **Run configurations** — the gutter icon on any `.sau` file runs the project
   if the file sits inside a `saule.config` tree, and the single file otherwise.
+- **Saule Test configurations** — a ▶ beside each test and group, with the
+  results as a tree.
 
 Colouring, brace matching, and indent-while-typing come from a native IntelliJ
 lexer rather than the server, so they stay responsive.
+
+## Tests
+
+Each plugin runs [`saule test`](/saule/language/testing/) for one test, a
+group, a file or the whole project. It finds the tests with `saule test
+--list --json` and reads results from `--json`.
+
+| | VS Code | IntelliJ IDEA | Neovim |
+|---|---|---|---|
+| Run one test or group | ▶ over it; **Run Test at Cursor** | ▶ in the gutter; right-click ▸ Run | ▶ lens (`vim.lsp.codelens.run()`); `:SauleTestNearest` |
+| Run a file's tests | ▶ over the first test; **Run Tests in File** | right-click the file ▸ Run | `:SauleTestFile` |
+| Run every test | Testing panel; **Run All Tests** | right-click `tests/` or the project ▸ Run | `:SauleTest [filter]` |
+| Results | Testing panel, each failure at its test | a tree in the Run tool window | ✓ / ✗ on each test's line, failures in the quickfix list |
+
+A failure shows what `saule test` says of it: the values compared and where.
 
 ## Syntax highlighting
 

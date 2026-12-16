@@ -303,7 +303,11 @@ impl Db {
     /// `untitled:` buffer. Computed every time, since there is no stable
     /// key to cache it under.
     pub fn seed_of(&self, module: &saule_ast::Module, dir: &Path) -> saule_semantic::ModuleSeed {
-        seed::collect(self, module, dir)
+        seed::collect(
+            self,
+            module,
+            saule_runtime::module::ImportedFrom::Folder(dir),
+        )
     }
 
     /// Lex and parse `source` on its own, with no memoisation and no file
@@ -454,10 +458,14 @@ impl Db {
         // Read through `imports` rather than `parsed`, so this query's only
         // edge into the file being edited is the one that survives typing.
         let imports = self.imports(path);
-        let Some(dir) = path.parent() else {
+        if path.parent().is_none() {
             return saule_semantic::ModuleSeed::default();
-        };
-        seed::collect(self, &imports.module, dir)
+        }
+        seed::collect(
+            self,
+            &imports.module,
+            saule_runtime::module::ImportedFrom::File(path),
+        )
     }
 }
 

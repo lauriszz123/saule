@@ -23,10 +23,12 @@
 
 mod config;
 mod deps;
+mod graph;
 pub mod home;
 mod info;
 mod scan;
 pub mod spec;
+pub use graph::resolve_graph;
 
 use std::path::{Path, PathBuf};
 
@@ -65,14 +67,15 @@ pub fn src_dirs_or_default(root: &Path, config: &Config) -> Vec<PathBuf> {
 
 impl ProjectInfo {
     /// Build the interpreter's view of a project from its root and config,
-    /// failing if any dependency cannot be resolved.
+    /// with every project its dependencies bring in too (see
+    /// [`resolve_graph`]), failing if any cannot be resolved.
     pub fn resolve(root: &Path, config: &Config) -> Result<ProjectInfo, String> {
         let root = canonical(root);
         Ok(ProjectInfo {
             name: config.name.clone().unwrap_or_default(),
             version: config.version.clone().unwrap_or_default(),
             src_dirs: config.src_dirs.iter().map(|s| root.join(s)).collect(),
-            dependencies: resolve_dependencies(&root, &config.dependencies)?,
+            dependencies: resolve_graph(&root, config, true)?,
             root,
         })
     }
@@ -84,7 +87,7 @@ impl ProjectInfo {
             name: config.name.clone().unwrap_or_default(),
             version: config.version.clone().unwrap_or_default(),
             src_dirs: config.src_dirs.iter().map(|s| root.join(s)).collect(),
-            dependencies: resolve_dependencies_lenient(&root, &config.dependencies),
+            dependencies: resolve_graph(&root, config, false).unwrap_or_default(),
             root,
         }
     }

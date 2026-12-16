@@ -24,13 +24,13 @@ use crate::Db;
 pub(crate) fn collect(
     db: &Db,
     module: &saule_ast::Module,
-    dir: &Path,
+    from: saule_runtime::module::ImportedFrom<'_>,
 ) -> saule_semantic::ModuleSeed {
     let overlay = |path: &Path| db.text(path).map(|t| t.to_string());
     let modules = |path: &Path| db.walk_tree(path);
-    saule_runtime::module::collect_import_seed_io(
+    saule_runtime::module::collect_import_seed_from(
         module,
-        dir,
+        from,
         saule_runtime::module::SeedIo {
             overlay: &overlay,
             modules: Some(&modules),

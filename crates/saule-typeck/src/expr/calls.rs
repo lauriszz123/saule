@@ -58,6 +58,9 @@ fn callee_signature_and_return(
             if let Some(info) = funcs::lookup(name) {
                 return Some((from_params(&info.params, info.type_params.clone()), None));
             }
+            if scope.lookup(name).is_some() {
+                return None;
+            }
             let sig = crate::sigs::lookup(name)?;
             Some(((sig.params, Vec::new(), sig.type_params), None))
         }
@@ -130,7 +133,9 @@ pub(crate) fn variadic_slot(callee: &Expr, scope: &Scope) -> Option<Option<Varia
             if let Some(info) = funcs::lookup(name) {
                 return Some(from_params(&info.params, info.type_params.clone()));
             }
-            if let Some(sig) = crate::sigs::lookup(name) {
+            if scope.lookup(name).is_none()
+                && let Some(sig) = crate::sigs::lookup(name)
+            {
                 return Some(from_native(sig));
             }
         }
@@ -443,10 +448,7 @@ pub(crate) fn bind_native_named_args(
         return None;
     };
 
-    let slots: Vec<saule_ast::ParamSlot<'_>> = params
-        .iter()
-        .map(|p| saule_ast::ParamSlot::new(&p.name, &p.ty))
-        .collect();
+    let slots: Vec<saule_ast::ParamSlot<'_>> = params.iter().map(saule_ast::ParamSlot::of).collect();
     let assigned = saule_ast::resolve_arg_slots(args, &slots);
 
     let mut filled: Vec<Option<&Spanned<Expr>>> = vec![None; params.len()];

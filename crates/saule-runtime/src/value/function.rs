@@ -16,11 +16,44 @@ use super::Value;
 /// native like `Table.sort` able to run a comparator the VM compiled, and
 /// what lets a class answer `toString`. It does not weaken the dependency
 /// rule: this crate names only the trait, and the VM implements it.
+/// A variable a closure captured (`VM_DESIGN.md` §7). **Open** while its
+/// scope runs: it names the register the variable lives in, so the closure
+/// and the scope see each other's writes. **Closed** once the scope ends:
+/// the value has moved into the cell.
+///
+/// Lives here rather than in `saule-vm` so the cycle collector can follow a
+/// closed cell to what it holds; the VM is the only one that makes them.
+#[derive(Debug)]
+pub enum Upvalue {
+    /// Absolute index into the VM's register stack.
+    Open(u32),
+    Closed(Value),
+}
+
+impl Upvalue {
+    pub fn stack_index(&self) -> Option<u32> {
+        match self {
+            Upvalue::Open(i) => Some(*i),
+            Upvalue::Closed(_) => None,
+        }
+    }
+}
+
 pub trait VmFunction: fmt::Debug {
     /// `Some(name)` for a named declaration, `None` for a lambda.
     fn vm_name(&self) -> Option<&str>;
     /// Downcast hook — the VM recovers its own closure type through this.
     fn as_any(&self) -> &dyn std::any::Any;
+    /// The variables this function captured, each in the cell it shares
+    /// with its enclosing scope and any other closure of that scope.
+    ///
+    /// For the cycle collector (`crate::gc`): every `Rc` here must be one
+    /// this function holds, once per entry, and nothing it holds may be
+    /// left out of the count for a reason other than not being listed —
+    /// an unlisted reference only keeps a cycle alive.
+    fn captures(&self) -> &[std::rc::Rc<std::cell::RefCell<Upvalue>>] {
+        &[]
+    }
 
     /// Run this function over `args` and return everything it returned.
     ///

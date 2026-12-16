@@ -17,6 +17,7 @@ mod cli;
 mod disasm;
 mod fmt;
 mod init;
+mod licenses;
 mod pkg;
 mod project;
 mod repl;
@@ -172,14 +173,21 @@ fn real_main(stack_size: usize) {
         Command::Build(args) => bundle::cmd_build(args),
         Command::Check(args) => check::cmd_check(args.target, args.dump_type_coverage, args.json),
         Command::Fmt(args) => fmt::cmd_fmt(&args),
-        Command::Init(args) => init::cmd_init(&args.name, args.lib),
-        Command::Install(args) => pkg::cmd_install(args.package),
+        Command::Init(args) => init::cmd_init(&args.name, args.lib, args.license.as_deref()),
+        Command::Install(args) => pkg::cmd_install(args.package, args.alias),
         Command::Update(args) => pkg::cmd_update(args.package, args.check),
         Command::Remove(args) => pkg::cmd_remove(&args.package, args.purge),
         Command::List(args) => pkg::cmd_list(args.global),
         Command::Upgrade(args) => upgrade::cmd_upgrade(args),
         Command::Disasm(args) => disasm::cmd_disasm(args.target, args.deps),
-        Command::Test(args) => test::cmd_test(args.target, args.filter),
+        Command::Test(args) => test::cmd_test(
+            args.target,
+            args.filter,
+            args.update_snapshots,
+            args.exact,
+            args.list,
+            if args.json { test::Format::Json } else { test::Format::Text },
+        ),
         Command::Publish(args) => pkg::publish::cmd_publish(args),
     }
 }
@@ -401,6 +409,7 @@ mod tests {
             Some(Command::Init(args)) => {
                 assert_eq!(args.name, "demo");
                 assert!(args.lib);
+                assert_eq!(args.license, None);
             }
             other => panic!("expected init, got {other:?}"),
         }

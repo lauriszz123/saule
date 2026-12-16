@@ -4,15 +4,27 @@
 //! and a **library** (`--lib`), which has no entry point and exists to be
 //! imported. A library exposes itself through `src/init.sau` — the same
 //! folder-module rule imports use everywhere else.
+//!
+//! A library gets a `LICENSE` and a `license:` too, asked for or given with
+//! `--license` (see `licenses`); an app only when `--license` says so.
 
 use std::{fs, path::PathBuf, process};
 
-pub(crate) fn cmd_init(name: &str, lib: bool) {
+use crate::licenses;
+
+pub(crate) fn cmd_init(name: &str, lib: bool, license: Option<&str>) {
     let root = PathBuf::from(name);
     if root.exists() {
         eprintln!("error: `{name}` already exists");
         process::exit(1);
     }
+    let license = match licenses::choose(license, lib) {
+        Ok(license) => license,
+        Err(why) => {
+            eprintln!("error: {why}");
+            process::exit(1);
+        }
+    };
     if let Err(e) = fs::create_dir_all(root.join("src")) {
         eprintln!("error creating project directory: {e}");
         process::exit(1);
@@ -28,10 +40,14 @@ pub(crate) fn cmd_init(name: &str, lib: bool) {
     } else {
         "entry: \"src/main.sau\"\n".to_string()
     };
+    let license_line = license
+        .map(|l| format!("license: \"{}\"\n", l.id()))
+        .unwrap_or_default();
     let config = format!(
         "name: \"{name}\"\n\
          version: \"0.1.0\"\n\
          {shape}\
+         {license_line}\
          src_dirs: [\"src\"]\n\
          min_saule_version: \"{}\"\n\
          \n\
@@ -48,11 +64,17 @@ pub(crate) fn cmd_init(name: &str, lib: bool) {
 
     let gitignore = "*.log\n";
 
-    let readme = if lib {
+    let mut readme = if lib {
         library_readme(name)
     } else {
         format!("# {name}\n\nA Saule project. Run with:\n\n```sh\nsaule run\n```\n")
     };
+    if let Some(license) = license {
+        readme.push_str(&format!(
+            "\n## License\n\n{}, see [LICENSE](LICENSE).\n",
+            license.id()
+        ));
+    }
 
     let write = |relpath: &str, contents: &str| -> Result<(), std::io::Error> {
         fs::write(root.join(relpath), contents)
@@ -65,6 +87,13 @@ pub(crate) fn cmd_init(name: &str, lib: bool) {
         .and_then(|_| write(entry, body))
         .and_then(|_| write(".gitignore", gitignore))
         .and_then(|_| write("README.md", &readme))
+        .and_then(|_| match license {
+            Some(license) => write(
+                "LICENSE",
+                &license.text(licenses::this_year(), &licenses::holder(name)),
+            ),
+            None => Ok(()),
+        })
     {
         eprintln!("error writing project files: {e}");
         process::exit(1);
@@ -74,6 +103,10 @@ pub(crate) fn cmd_init(name: &str, lib: bool) {
         println!("Created library `{name}`");
         println!("  edit {name}/src/init.sau — its exports are the package's API");
         println!("  depend on it with  dependencies: [\"../{name}\"]");
+        match license {
+            Some(license) => println!("  licensed {} — see LICENSE", license.id()),
+            None => println!("  no license: nobody else may use it until it has one"),
+        }
     } else {
         println!("Created project `{name}`");
         println!("  cd {name}");

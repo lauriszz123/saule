@@ -580,9 +580,9 @@ CLOSURE  r5 P[0]       ; upvalue 0 of P[0] points at parent register r5
 The closure holds an **open** upvalue into `r5`. Reading it reads the stack
 slot — which by then holds the closure. There is no `Rc` cycle at all while the
 upvalue is open. When the scope exits, `CLOSEUP r5` closes it, and *that* does
-create a cycle (closure → cell → closure). This is the one place a cycle is
-genuinely unavoidable without a tracing collector; it is exactly as leaky as
-today's behaviour and no worse. See §24.3.
+create a cycle (closure → cell → closure). Closing reports the value to the
+cycle collector, which follows closures and closed cells, so the loop is
+reclaimed once nothing else holds it. See §24.3.
 
 ---
 
@@ -1817,16 +1817,16 @@ wrong field. Silently.
 independently. Additionally, in debug builds, have `GETF` assert the receiver's
 class layout pointer matches the one the instruction was compiled against.
 
-### 24.3 Reference cycles remain
+### 24.3 Reference cycles
 
-The VM does not fix the `Rc` cycle problem `PRODUCTION.md:218` describes. A
-closure that closes over itself still leaks (§7.3).
-
-What the VM *does* change is that it makes a future fix tractable: the GC roots
-become the register stack, module slots, and open upvalues — a small, explicit,
-enumerable set — rather than an arbitrary graph of `Rc<RefCell<Environment>>`.
-A cycle collector or a tracing GC becomes a well-defined project instead of an
-open-ended one. Worth stating as a strategic benefit; not a deliverable here.
+The VM itself does not fix the `Rc` cycle problem `PRODUCTION.md:218`
+describes; `saule-runtime/src/gc.rs` does, as a cycle collector that runs
+alongside refcounting. It follows tables, instances, enum payloads, closures
+and closed upvalue cells, so a closure that closes over itself (§7.3), or over
+the object that holds it, is collected (#89). The VM's part is reporting each
+write into a closed cell, like a store into a table. What the collector still
+treats as opaque — native closures, a suspended coroutine's frames — keeps its
+cycles alive; the safety argument for that is in `gc.rs`.
 
 ### 24.4 256 registers
 

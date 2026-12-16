@@ -18,7 +18,7 @@ use crate::value::{SauleStr, Value};
 
 /// Does `v` carry an operator overload named `method`? Walks the class
 /// chain, so a subclass inherits its parent's overloads.
-fn has_overload(v: &Value, method: &str) -> bool {
+pub(crate) fn has_overload(v: &Value, method: &str) -> bool {
     match v {
         Value::Instance(inst) => {
             let class = inst.borrow().class.clone();

@@ -1461,6 +1461,30 @@ mod error_handling {
         assert_str(src, "boom");
     }
     #[test]
+    fn a_throw_through_an_extern_interface_call_is_caught() {
+        let src = r#"
+            extern interface Getter
+                fn get() -> integer
+            end
+            class Real implements Getter
+                fn init()
+                end
+                fn get() -> integer
+                    throw Error("in real")
+                end
+            end
+            local g: Getter = Real()
+            local caught: string = ""
+            try
+                g.get()
+            catch e: Error
+                caught = e.message
+            end
+            caught
+        "#;
+        assert_str(src, "in real");
+    }
+    #[test]
     fn try_body_completes_without_throw() {
         let src = r#"
             local x: integer = 0
@@ -1804,6 +1828,56 @@ do (v)
 end
 "#;
     assert!(eval(src).is_err());
+}
+
+#[test]
+fn a_last_lambda_fills_the_required_callback_its_position_gives_it() {
+    // Not the later optional callback, which would leave `onPressed` empty
+    // (saule#138).
+    let src = r#"
+class C
+    onPressed: fn() -> integer
+    menu: (fn() -> integer)?
+    fn init(label: string, onPressed: fn() -> integer, menu: (fn() -> integer)? = nil)
+        self.onPressed = onPressed
+        self.menu = menu
+    end
+end
+
+local c = C("x", fn()
+    return 7
+end)
+local plain = 0
+if c.menu == nil then
+    plain = 1
+end
+c.onPressed() * 10 + plain
+"#;
+    assert_eq!(eval(src).unwrap(), Value::Int(71));
+}
+
+#[test]
+fn a_trailing_block_still_skips_an_optional_callback_for_the_last() {
+    let src = r#"
+class D
+    picked: integer
+    fn init(onTap: (fn() -> integer)? = nil, content: (fn() -> integer)? = nil)
+        self.picked = 0
+        if onTap != nil then
+            self.picked = 1
+        end
+        if content != nil then
+            self.picked = self.picked + 2
+        end
+    end
+end
+
+local d = D() do
+    return 1
+end
+d.picked
+"#;
+    assert_eq!(eval(src).unwrap(), Value::Int(2));
 }
 
 #[test]

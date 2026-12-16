@@ -21,7 +21,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::resolve_import_path;
+use super::{ImportedFrom, resolve_import};
 use super::seed::{SeedIo, local_names, parsed_module};
 
 /// A module with its aliases written out, and the aliases it exports.
@@ -214,7 +214,6 @@ fn edges(abs: &Path, parsed: &Arc<Module>) -> Arc<Vec<Edge>> {
         return edges;
     }
 
-    let dir = abs.parent().map(Path::to_path_buf).unwrap_or_default();
     let mut out = Vec::new();
     for stmt in &parsed.stmts {
         let Stmt::Decl(d) = &stmt.value else { continue };
@@ -232,7 +231,7 @@ fn edges(abs: &Path, parsed: &Arc<Module>) -> Arc<Vec<Edge>> {
         {
             continue;
         }
-        if let Some(target) = resolve_import_path(&dir, path) {
+        if let Some(target) = resolve_import(ImportedFrom::File(abs), path) {
             out.push(Edge {
                 names: names.clone(),
                 exported: *exported,

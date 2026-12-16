@@ -1,7 +1,7 @@
 //! The `saule.config` format.
 //!
 //! Deliberately not TOML or YAML: one `key: "value"` per line, `key: ["a",
-//! "b"]` for the two list-valued keys, `--` line comments, blank lines
+//! "b"]` for the list-valued keys, `--` line comments, blank lines
 //! ignored. Small enough that a hand-rolled parser is cheaper than a
 //! dependency — but *only* if there is exactly one of them, which is what
 //! this module is for.
@@ -43,6 +43,13 @@ pub struct Config {
     /// the compiled code, relative to the project root. `None` when the
     /// config doesn't say, which `saule build` reads as `["assets"]`.
     pub bundle: Option<Vec<String>>,
+    /// The SPDX id of the license the project is under (`MIT`,
+    /// `Apache-2.0`, …), as `saule init` writes it. `None` when it says
+    /// none.
+    pub license: Option<String>,
+    /// `owner@repo=name` entries: a package imported under another name
+    /// than its own (see [`crate::spec::parse_alias`]).
+    pub aliases: Vec<String>,
 }
 
 /// What a project *is*, which decides whether it can be run at all.
@@ -78,6 +85,8 @@ impl Config {
                 "min_saule_version" => out.min_saule_version = Some(unquote(value)),
                 "dependencies" => out.dependencies = parse_list(value),
                 "bundle" => out.bundle = Some(parse_list(value)),
+                "license" => out.license = Some(unquote(value)),
+                "aliases" => out.aliases = parse_list(value),
                 _ => {}
             }
         }
@@ -151,6 +160,8 @@ src_dirs: ["src", "vendor/src"]
 min_saule_version: "26.4"
 dependencies: ["../json", "~/libs/http"]
 bundle: ["assets", "levels/one.txt"]
+license: "MIT"
+aliases: ["acme@json=acmejson"]
 "#,
         );
         assert_eq!(cfg.name.as_deref(), Some("demo"));
@@ -164,6 +175,8 @@ bundle: ["assets", "levels/one.txt"]
             cfg.bundle.as_deref(),
             Some(&["assets".to_string(), "levels/one.txt".to_string()][..])
         );
+        assert_eq!(cfg.license.as_deref(), Some("MIT"));
+        assert_eq!(cfg.aliases, ["acme@json=acmejson"]);
     }
 
     #[test]

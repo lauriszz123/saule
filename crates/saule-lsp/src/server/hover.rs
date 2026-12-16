@@ -20,6 +20,7 @@ impl Backend {
     pub(super) async fn hover_at(&self, uri: &Url, pos: Position) -> Option<Hover> {
         let entry = self.docs.get(uri.as_str())?;
         let source = entry.source.clone();
+        let checked = entry.checked.clone();
         drop(entry);
 
         // The recovered tree, like every other request: a syntax error being
@@ -59,7 +60,11 @@ impl Backend {
         // info this map adds is purely additive).
         let import_ctx = hover::build_import_context(&module, &source, module_dir.as_deref());
 
-        let (md, span) = hover::hover_at_with_source(&module, &source, offset, &import_ctx)?;
+        // The checker's types, where it checked this very text.
+        let types = checked
+            .map(|c| c.for_module(&module, &source))
+            .unwrap_or_default();
+        let (md, span) = hover::hover_at_checked(&module, &source, offset, &import_ctx, &types)?;
         Some(Hover {
             contents: HoverContents::Markup(MarkupContent {
                 kind: MarkupKind::Markdown,

@@ -10,6 +10,7 @@
 // it is still compiled because completion reaches into parts of it.
 #![cfg_attr(not(feature = "server"), allow(dead_code, unused_imports))]
 
+mod checked;
 mod exprty;
 mod hover;
 mod line_index;

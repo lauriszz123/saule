@@ -4,6 +4,133 @@ Newest first. Releases not listed here had no notes written for them; see
 [GitHub Releases](https://github.com/lauriszz123/saule/releases) and the commit
 history.
 
+## 26.39
+
+### Added
+
+- **`test`, `describe`, `before`, `after` and `expect`.** A test reads
+  `test "adds a place" do … end`, grouped in `describe` blocks with `before`
+  and `after` hooks, and checks with `expect(value).toBe(expected)`,
+  `toEqual`, `toContain`, `toThrow(ErrorClass)`, `toThrow("part of the
+  message")` and the rest, each turned around with `.not`. A failure shows
+  the expected and received values at the failing line. A name called with only a string, or nothing, may leave out the
+  parentheses before a trailing block (`view do … end` was an error).
+  `fn test_*` tests still run
+  ([#144](https://github.com/lauriszz123/saule/issues/144)).
+- **`Mock.of(Class)`.** A stand-in for a class in tests. It is the class to
+  the checker and at run time, records each call, and answers what
+  `Mock.stub` or `Mock.on` set. `Mock.calls` reads the calls back
+  ([#145](https://github.com/lauriszz123/saule/issues/145)).
+- **Editors see what a test imports from `tests/`.** The language server
+  resolves a test's imports as `saule test` does, so a helper in
+  `tests/support/` is no longer an error in the editor
+  ([#155](https://github.com/lauriszz123/saule/issues/155)).
+- **A `throw` through an `extern interface` call can be caught.** A
+  method called through one on an object of this process, or on a mock of
+  one, ran apart from its caller, and a `throw` it did not catch ended the
+  program whatever `try` was around the call. A `Mock.on` function's
+  `throw` is the mock's own, to be caught the same way
+  ([#154](https://github.com/lauriszz123/saule/issues/154)).
+- **`Mock.of` takes an interface.** A mock of an interface, an `extern
+  interface` included, has every method it asks for, so a test can stand in
+  for a service in another process. A mocked method with a default
+  parameter compiles
+  ([#153](https://github.com/lauriszz123/saule/issues/153)).
+- **`String.format` and `${…}` formats as in C.** The `+`, space and `#`
+  flags work (`+5`, ` 5`, `0xff`, `010`), zero padding goes after the sign
+  (`-0005`, not `000-5`), `%e` writes its exponent with a sign and two
+  digits (`1.2346e+09`) and six places when none are given, and `%g` gives
+  six significant digits, as `%f` or `%e` by size, without trailing noughts
+  ([#152](https://github.com/lauriszz123/saule/issues/152)).
+- **Docs.** The tour, the first-program guide and the quick reference show
+  `${…}` in strings, with a format, and the quick reference has rows for an
+  interpolated string and a `[[ … ]]` one. The editors page compares running
+  tests in VS Code, IntelliJ IDEA and Neovim
+  ([#151](https://github.com/lauriszz123/saule/issues/151)).
+- **Tests in editors.** `saule test --list` lists each test and group with
+  its file and line without running them, `--json` writes one event a line
+  for a test explorer, and `--exact` runs one test or group by its full name.
+  The language server puts a ▶ over each test and group (and one for the
+  whole file), and the outline lists tests inside their groups. Every `Mock`,
+  `Fake` and `Expectation` function has hover text and parameter names. The
+  website has a Testing page, and the grammar colours `test "name" do`,
+  `describe`, `before` and `after` as the calls they are
+  ([#150](https://github.com/lauriszz123/saule/issues/150)).
+- **Tests import helpers kept in `tests/`** (`from support.Web import Web`)
+  ([#149](https://github.com/lauriszz123/saule/issues/149)).
+- **`saule test --update-snapshots`**, and libraries can tell they run
+  under test: `SAULE_TEST` is `1` and `SAULE_TEST_ROOT` is the project's
+  folder ([#148](https://github.com/lauriszz123/saule/issues/148)).
+- **`Fake`.** A test fakes the clock (`Fake.clock`, `Fake.advance`, and
+  `Os.sleep` then waits for nothing), other programs started through `Os`
+  (`Fake.command`, `Fake.allow`), and the home folder (`Fake.home`), and
+  everything is undone when the test ends
+  ([#146](https://github.com/lauriszz123/saule/issues/146)).
+- **`saule test` takes a folder or file inside a project**, and runs its
+  tests with the project's sources and dependencies.
+- **What a dependency depends on comes with it.** `saule install` installs
+  the whole graph: whatever a dependency lists in its own `saule.config`,
+  and theirs, recursively, each pinned in `saule.lock`. A project lists only
+  what it imports itself. Two projects asking for one package at different
+  versions get the higher one. A path dependency on this machine brings its
+  own dependencies too; a path inside a fetched package is an error that
+  names it. Two packages claiming one import name are told apart with
+  `saule install owner@repo --as name`, recorded in the new `aliases:` key
+  ([#75](https://github.com/lauriszz123/saule/issues/75)).
+- **`saule init --lib` writes a license.** It asks which one (MIT,
+  Apache-2.0, BSD-3-Clause, MPL-2.0 or none; MIT by default, and MIT without
+  asking where nobody can answer), writes `LICENSE` with the year and
+  `git config user.name`, and records `license:` in `saule.config`.
+  `--license <id>` skips the question; an app gets one only with it
+  ([#81](https://github.com/lauriszz123/saule/issues/81)).
+- **Hover and completion read the checker's types.** Where the file checked,
+  the language server takes each expression's type from the checker instead
+  of working it out again, so a value narrowed by `if a != nil` hovers as
+  `integer`, not `integer?`, and a `match` result hovers and completes as
+  its type, not `any`. Its own inference is kept for broken code and text
+  edited since the last check ([#87](https://github.com/lauriszz123/saule/issues/87)).
+- **`Os.date` names months and weekdays**, keeps a 12-hour clock, and drops
+  a number's padding with `%-` (`%-d`) ([#156](https://github.com/lauriszz123/saule/issues/156)).
+- **`Os.unsetenv`** takes an environment variable away ([#164](https://github.com/lauriszz123/saule/issues/164)).
+- **`Os.getAttribute` and `Os.setAttribute`** read and write a file's
+  extended attributes (`user.xdg.tags`) ([#165](https://github.com/lauriszz123/saule/issues/165)).
+- **`saule test` honours `SAULE_PROFILE`**, sampling the tests as
+  `saule run` does ([#160](https://github.com/lauriszz123/saule/issues/160)).
+
+### Fixed
+
+- **Reference cycles through a closure or an enum payload are freed.** A
+  closure that captured the object holding it (`b.onClick = fn() … b …
+  end`), a closure kept in its own captured variable, and a cycle through an
+  enum payload (`n.next = Link.To(n)`) leaked for the life of the program;
+  the cycle collector now follows enum payloads, closures and what they
+  captured. 200,000 such objects went from 46–65 MB to 12 MB
+  ([#89](https://github.com/lauriszz123/saule/issues/89)).
+- A block-bodied lambda as the last argument fills the required function
+  parameter its position gives it, not a later optional one ([#138](https://github.com/lauriszz123/saule/issues/138)).
+- `saule check` reports an import cycle at each import that leads back, as
+  `saule run` refuses it ([#139](https://github.com/lauriszz123/saule/issues/139)).
+- `saule check` checks enum method bodies, so their errors are reported, and
+  `t[k] ?? d` in one answers `d` instead of throwing ([#140](https://github.com/lauriszz123/saule/issues/140)).
+- A `match` arm that ends in `throw` leaves the match's type to the other
+  arms instead of widening it to `any` ([#141](https://github.com/lauriszz123/saule/issues/141)).
+- `String.sub`, `String.byte` and `String.match` on a long non-ASCII string
+  no longer cost the whole string on every call ([#142](https://github.com/lauriszz123/saule/issues/142)).
+- A test file named after the module it imports (`tests/weather.sau`
+  importing `"weather"`) finds the project's module, not itself
+  ([#147](https://github.com/lauriszz123/saule/issues/147)).
+- `saule check` refuses an instance member read through its class, `self.n`
+  in a static function included, which stopped at run time with an internal
+  error. A class value is still typed as an instance elsewhere
+  ([#157](https://github.com/lauriszz123/saule/issues/157), still open).
+- `Fake.home` points `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME`
+  into the fake home too ([#158](https://github.com/lauriszz123/saule/issues/158)).
+- `self.method()` in a static function calls the class's static method
+  ([#161](https://github.com/lauriszz123/saule/issues/161)).
+- A built program lets go of its archive once its program is decoded,
+  instead of holding it while it runs ([#162](https://github.com/lauriszz123/saule/issues/162)).
+
+
 ## 26.38
 
 ### Fixed

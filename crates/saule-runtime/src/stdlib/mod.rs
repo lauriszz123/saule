@@ -47,6 +47,7 @@ pub mod pty;
 pub mod sigs;
 pub mod string;
 pub mod table;
+pub mod testing;
 pub mod version;
 
 /// Install every `auto_prelude` package's bindings into `env`. Called
@@ -77,6 +78,7 @@ pub fn register_builtin_packages() {
     register(&version::VERSION_PACKAGE);
     register(&coroutine::COROUTINE_PACKAGE);
     register(&errors::ERRORS_PACKAGE);
+    register(&testing::TESTING_PACKAGE);
     #[cfg(any(unix, windows))]
     register(&ipc::IPC_PACKAGE);
     #[cfg(any(unix, windows))]

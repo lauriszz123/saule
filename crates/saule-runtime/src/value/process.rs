@@ -291,6 +291,32 @@ impl ProcessHandle {
         })
     }
 
+    /// A program that has already run: what a test's fake answers
+    /// `Os.spawn` with (`Fake.command`). Its output is all there, its exit
+    /// code is known, and there is nothing to write to.
+    pub fn finished(program: &str, code: i64, out: &[u8], err: &[u8]) -> ProcessHandle {
+        let ended = |bytes: &[u8]| {
+            Stream(Arc::new((
+                Mutex::new(StreamState {
+                    data: bytes.iter().copied().collect(),
+                    eof: true,
+                    unbounded: false,
+                }),
+                Condvar::new(),
+            )))
+        };
+        ProcessHandle {
+            child: None,
+            stdin: None,
+            stdout: ended(out),
+            stderr: ended(err),
+            pid: 0,
+            status: Some(code),
+            drained: true,
+            program: program.to_string(),
+        }
+    }
+
     pub fn pid(&self) -> u32 {
         self.pid
     }

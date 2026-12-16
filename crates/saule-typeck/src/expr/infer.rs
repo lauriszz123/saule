@@ -69,7 +69,11 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                     ret: Box::new(info.return_ty?),
                 })
             }),
-        Expr::Self_ => current_class().map(Type::Named),
+        // In a class, the class. In an enum's method there is no current
+        // class, and `self` is what the method's scope bound it to: the enum.
+        Expr::Self_ => current_class()
+            .map(Type::Named)
+            .or_else(|| scope.lookup("self").cloned()),
         // `x as T` produces `T?` whenever the cast can fail — a type test
         // that finds the wrong type, or a parse that finds no number —
         // which is what keeps the escape from `any` sound: the caller has
@@ -349,6 +353,20 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
             {
                 return Some(class_instance_type(n, args, scope));
             }
+            // `Mock.of(Weather)` in a test is a `Weather`: the compiler writes
+            // a subclass of it for the mock, or a class implementing it for
+            // an interface (`saule_vm::mock`).
+            if let Expr::Member { obj, name } = &callee.value
+                && name == "of"
+                && matches!(&obj.value, Expr::Ident(m) if m == "Mock" && !declares(m, scope))
+                && let [CallArg::Positional(class)] = args.as_slice()
+                && let Expr::Ident(class) = &class.value
+                && (with_classes(|reg| reg.get(class).is_some_and(|c| c.type_params.is_empty()))
+                    || (saule_semantic::is_interface(class)
+                        && saule_semantic::interface_type_params(class).is_empty()))
+            {
+                return Some(Type::Named(class.clone()));
+            }
             // `Result.Ok(5)` — constructing a payload variant. Checked
             // before the `Class.method` path because an enum is not in the
             // class registry, so nothing below would answer for it.
@@ -476,9 +494,20 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                     for (expected, found) in actuals {
                         unify_any_fallback(expected, &found, &sig.type_params, &mut subst);
                     }
+                    // A parameter no argument bound, inside a generic result
+                    // (`expect(x)` whose `x` has no known type gives an
+                    // `Expectation<T>`), is unknown: `any`, not the bare name
+                    // `T`, which nothing could ever be passed as.
+                    let mut open = subst.clone();
+                    for p in &sig.type_params {
+                        open.entry(p.clone()).or_insert_with(|| Type::Named("any".into()));
+                    }
                     sig.returns
                         .iter()
-                        .map(|t| substitute(t, &subst, &sig.type_params))
+                        .map(|t| match t {
+                            Type::Generic(_) => substitute(t, &open, &sig.type_params),
+                            _ => substitute(t, &subst, &sig.type_params),
+                        })
                         .collect()
                 };
                 return first_or_tuple(returns);
@@ -500,7 +529,6 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
             // `None` and everything downstream of it went unchecked.
             if let Expr::Ident(name) = &callee.value
                 && funcs::lookup(name).is_none()
-                && crate::sigs::lookup(name).is_none()
                 && let Some(ty) = scope.lookup(name)
                 && let Type::Function { ret, .. } = strip_nullable(ty.clone())
             {
@@ -572,7 +600,8 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
         // widen an otherwise uniform `string` result to `any`.
         // Block-bodied arms aren't inferable today; they're skipped, but
         // their presence still widens the result to `any` rather than
-        // silently dropping a possibly-different branch.
+        // silently dropping a possibly-different branch. One that ends in
+        // `throw` has no value to drop, and leaves the result alone.
         Expr::Match { arms, .. } => {
             let mut any_nullable = false;
             let mut bases: Vec<Type> = Vec::new();
@@ -593,8 +622,15 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                         }
                         bases.push(strip_nullable(t));
                     }
-                    saule_ast::MatchBody::Block(_) => {
-                        had_block = true;
+                    // An arm that ends by throwing gives the match no
+                    // value, so the other arms alone decide its type (#141).
+                    saule_ast::MatchBody::Block(stmts) => {
+                        if !matches!(
+                            stmts.last().map(|s| &s.value),
+                            Some(saule_ast::Stmt::Throw(_))
+                        ) {
+                            had_block = true;
+                        }
                     }
                 }
             }
@@ -720,7 +756,7 @@ pub(crate) fn receiver_method(
     }
     let (class, type_args) = match &obj.value {
         Expr::Ident(n) if with_classes(|r| r.contains_key(n)) => (n.clone(), Vec::new()),
-        Expr::Self_ => (current_class()?, Vec::new()),
+        Expr::Self_ if current_class().is_some() => (current_class()?, Vec::new()),
         _ => {
             let ty = infer(obj, scope)?;
             let (n, args) = named_head(&strip_nullable(ty))?;
@@ -1212,6 +1248,10 @@ pub(crate) fn matches_base(a: &Type, b: &Type) -> bool {
 /// — `File.read` (resolved by looking at the receiver's inferred type).
 pub(crate) fn native_callee_name(callee: &Spanned<Expr>, scope: &Scope) -> Option<String> {
     match &callee.value {
+        // A name the program declares, as a function or a variable, is its
+        // own and not the prelude's: `fn describe(x)` in a program shadows
+        // the prelude's `describe`, at run time and so here.
+        Expr::Ident(n) if declares(n, scope) => None,
         Expr::Ident(n) => Some(n.clone()),
         Expr::Member { obj, name } => {
             // Prefer the receiver Ident as a module name only when it
@@ -1238,6 +1278,15 @@ pub(crate) fn native_callee_name(callee: &Spanned<Expr>, scope: &Scope) -> Optio
         }
         _ => None,
     }
+}
+
+/// Whether the program declares `name` itself — a top-level function, a
+/// variable in scope, or a method of the class being checked, called
+/// without `self.` — which shadows a prelude native of the same name.
+pub(crate) fn declares(name: &str, scope: &Scope) -> bool {
+    funcs::lookup(name).is_some()
+        || scope.lookup(name).is_some()
+        || current_class().is_some_and(|class| saule_semantic::lookup_method(&class, name).is_some())
 }
 
 /// Collapse a returns-list into a single inferred type: single returns stay

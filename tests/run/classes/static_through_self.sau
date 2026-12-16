@@ -1,0 +1,28 @@
+-- In a static method, `self` is the class: its static fields and its
+-- static methods are reached through it (lauriszz123/saule#157).
+class Counter
+	static count: integer = 0
+	fn init()
+	end
+	static fn twice(x: integer) -> integer
+		return x * 2
+	end
+	static fn bump() -> integer
+		self.count += 1
+		return self.twice(self.count)
+	end
+end
+
+class Child extends Counter
+	fn init()
+		self.super()
+	end
+	static fn again() -> integer
+		return self.twice(10)
+	end
+end
+
+assert(Counter.bump() == 2)
+assert(Counter.bump() == 4)
+assert(Child.again() == 20)
+println("ok")

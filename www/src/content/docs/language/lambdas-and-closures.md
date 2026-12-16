@@ -170,6 +170,25 @@ the way every other block in Saule is: a keyword opens it and `end` closes it.
 `do` is the same keyword that introduces a loop body, and it means the same
 thing here — a block of statements follows.
 
+A plain name called with only a string, or with nothing, may leave out the
+parentheses in front of its block. It is how tests are written:
+
+```saule
+describe "addition" do
+    before do
+        println("ready")
+    end
+
+    test "one and two make three" do
+        expect(1 + 2).toBe(3)
+    end
+end
+```
+
+`test "x" do … end` is `test("x") do … end`, and `before do … end` is
+`before() do … end`. Only a name may be called this way, never `a.b "x"`, and
+only with `do` after it, so a loop header (`while running do`) is still a loop.
+
 #### Parameters
 
 A trailing block takes parameters and a return type in parentheses after `do`,

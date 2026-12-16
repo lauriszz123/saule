@@ -331,9 +331,31 @@ thread_local! {
     /// refers to it. One entry is enough because the pattern this exists for
     /// is a loop over a single string; anything else simply misses and pays
     /// what it used to.
-    static STR_MEMO: RefCell<Option<(SauleStr, bool, usize)>> =
-        const { RefCell::new(None) };
+    static STR_MEMO: RefCell<Option<Memo>> = const { RefCell::new(None) };
 }
+
+/// What is remembered of the one long string a loop keeps returning to.
+struct Memo {
+    s: SauleStr,
+    ascii: bool,
+    /// Its length in characters.
+    n: usize,
+    /// Where every [`MARK`]th character starts, in bytes: made at the
+    /// first positional read of a string that is not ASCII, so finding
+    /// character `i` walks at most `MARK - 1` characters from the mark
+    /// before it, not all `i` from the start.
+    marks: Option<Vec<usize>>,
+    /// Its characters, for the pattern functions: made at the first
+    /// match against it, where each match decoded the whole string again.
+    chars: Option<Rc<[char]>>,
+}
+
+/// How many characters apart [`Memo::marks`] are.
+const MARK: usize = 64;
+
+/// The longest string, in characters, whose decoded characters are kept
+/// ([`Memo::chars`], four bytes each).
+const KEEP_CHARS: usize = 1 << 20;
 
 thread_local! {
     /// The 128 one-character ASCII strings, and the empty string, built once.
@@ -448,14 +470,20 @@ fn str_facts(s: &SauleStr) -> (bool, usize) {
     }
     STR_MEMO.with(|m| {
         let mut m = m.borrow_mut();
-        if let Some((cached, ascii, n)) = m.as_ref()
-            && SauleStr::ptr_eq(cached, s)
+        if let Some(memo) = m.as_ref()
+            && SauleStr::ptr_eq(&memo.s, s)
         {
-            return (*ascii, *n);
+            return (memo.ascii, memo.n);
         }
         let ascii = s.is_ascii();
         let n = if ascii { s.len() } else { s.chars().count() };
-        *m = Some((s.clone(), ascii, n));
+        *m = Some(Memo {
+            s: s.clone(),
+            ascii,
+            n,
+            marks: None,
+            chars: None,
+        });
         (ascii, n)
     })
 }
@@ -473,13 +501,79 @@ pub(crate) fn char_len_rc(s: &SauleStr) -> usize {
 /// copy of the whole string **per call**. Every function here used to do it,
 /// which made any loop that scans a string quadratic — 20k single-character
 /// reads across a 320k-char document took 3.7s, against Lua's 0.01s.
+///
+/// A long string that is not ASCII is read from the mark before `ci`
+/// ([`Memo::marks`]): scanning one a character at a time was quadratic.
 #[inline]
 fn byte_at(s: &SauleStr, ci: usize) -> usize {
-    if str_facts(s).0 {
-        ci.min(s.len())
-    } else {
-        s.char_indices().nth(ci).map_or(s.len(), |(b, _)| b)
+    let (ascii, n) = str_facts(s);
+    if ascii {
+        return ci.min(s.len());
     }
+    if ci >= n {
+        return s.len();
+    }
+    let from = with_memo(s, |memo| {
+        let marks = memo.marks.get_or_insert_with(|| {
+            s.char_indices()
+                .step_by(MARK)
+                .map(|(b, _)| b)
+                .collect()
+        });
+        marks[ci / MARK]
+    });
+    match from {
+        Some(b) => s[b..]
+            .char_indices()
+            .nth(ci % MARK)
+            .map_or(s.len(), |(o, _)| b + o),
+        None => s.char_indices().nth(ci).map_or(s.len(), |(b, _)| b),
+    }
+}
+
+/// `f` of what is remembered of `s`, where `s` is the string remembered
+/// (a long one, just asked about: see [`str_facts`]).
+fn with_memo<R>(s: &SauleStr, f: impl FnOnce(&mut Memo) -> R) -> Option<R> {
+    if s.len() <= 32 {
+        return None;
+    }
+    str_facts(s);
+    STR_MEMO.with(|m| {
+        let mut m = m.borrow_mut();
+        m.as_mut()
+            .filter(|memo| SauleStr::ptr_eq(&memo.s, s))
+            .map(f)
+    })
+}
+
+/// The characters of `s`, for a pattern: those remembered of a long string
+/// a loop matches against again and again, else decoded for this call.
+enum Decoded {
+    Kept(Rc<[char]>),
+    Now(Chars),
+}
+
+impl std::ops::Deref for Decoded {
+    type Target = [char];
+    fn deref(&self) -> &[char] {
+        match self {
+            Decoded::Kept(chars) => chars,
+            Decoded::Now(chars) => chars,
+        }
+    }
+}
+
+fn decoded(s: &SauleStr) -> Decoded {
+    if char_len_rc(s) <= KEEP_CHARS
+        && let Some(chars) = with_memo(s, |memo| {
+            memo.chars
+                .get_or_insert_with(|| s.chars().collect())
+                .clone()
+        })
+    {
+        return Decoded::Kept(chars);
+    }
+    Decoded::Now(Chars::of(s))
 }
 
 // ─── functions ──────────────────────────────────────────────────────────────
@@ -503,7 +597,7 @@ fn str_byte(args: &[Value]) -> Result<Value, String> {
             None => Ok(Value::Nil),
         };
     }
-    match s.chars().nth((pos as usize) - 1) {
+    match s[byte_at(&s, pos as usize - 1)..].chars().next() {
         Some(c) => Ok(Value::Int(c as i64)),
         None => Ok(Value::Nil),
     }
@@ -831,8 +925,19 @@ fn format_one(
     };
     let left_align = flags.contains('-');
     let zero_pad = flags.contains('0') && !left_align;
+    let alternate = flags.contains('#');
+    // What goes before a number that is not negative: `+` or a space.
+    let plus = if flags.contains('+') {
+        "+"
+    } else if flags.contains(' ') {
+        " "
+    } else {
+        ""
+    };
 
-    let core = match spec {
+    // A number is written as its sign, a prefix (`0x`), and its digits, so
+    // that zero padding goes between the two, as C puts it: `-0005`.
+    let (sign, prefix, digits) = match spec {
         's' => {
             // Rendered as `..` and `tostring` render it, so a class's
             // `toString` is called.
@@ -840,19 +945,33 @@ fn format_one(
                 Value::Str(s) => (**s).clone(),
                 other => crate::ops::display_value_native(other)?,
             };
-            if let Some(p) = precision {
+            let s = if let Some(p) = precision {
                 s.chars().take(p).collect::<String>()
             } else {
                 s
-            }
+            };
+            ("", "", s)
         }
         'd' | 'i' => {
             let n = as_int(arg, spec)?;
-            format!("{n}")
+            let sign = if n < 0 { "-" } else { plus };
+            (sign, "", n.unsigned_abs().to_string())
         }
-        'x' => format!("{:x}", as_int(arg, spec)?),
-        'X' => format!("{:X}", as_int(arg, spec)?),
-        'o' => format!("{:o}", as_int(arg, spec)?),
+        'x' | 'X' | 'o' => {
+            let n = as_int(arg, spec)?;
+            let digits = match spec {
+                'x' => format!("{n:x}"),
+                'X' => format!("{n:X}"),
+                _ => format!("{n:o}"),
+            };
+            let prefix = match spec {
+                _ if !alternate || n == 0 => "",
+                'x' => "0x",
+                'X' => "0X",
+                _ => "0",
+            };
+            ("", prefix, digits)
+        }
         'c' => {
             let n = as_int(arg, spec)?;
             let Some(c) = u32::try_from(n).ok().and_then(char::from_u32) else {
@@ -860,18 +979,29 @@ fn format_one(
                     "String.format `%c`: {n} is not a valid character code — `%c` takes a Unicode scalar value: 0 to 1114111, excluding 55296 to 57343"
                 ));
             };
-            c.to_string()
+            ("", "", c.to_string())
         }
         'f' | 'g' | 'e' => {
             let x = as_float(arg, spec)?;
-            match (spec, precision) {
-                ('f', Some(p)) => format!("{x:.*}", p),
-                ('f', None) => format!("{x:.6}"),
-                ('e', Some(p)) => format!("{x:.*e}", p),
-                ('e', None) => format!("{x:e}"),
-                ('g', Some(_)) | ('g', None) => format!("{x}"),
-                _ => unreachable!(),
-            }
+            let sign = if x.is_sign_negative() && !x.is_nan() {
+                "-"
+            } else {
+                plus
+            };
+            let x = x.abs();
+            let digits = if x.is_nan() {
+                "nan".to_string()
+            } else if x.is_infinite() {
+                "inf".to_string()
+            } else {
+                let p = precision.unwrap_or(6);
+                match spec {
+                    'f' => format!("{x:.p$}"),
+                    'e' => c_exponent(x, p),
+                    _ => c_general(x, p, alternate),
+                }
+            };
+            (sign, "", digits)
         }
         other => {
             return Err(format!(
@@ -881,27 +1011,72 @@ fn format_one(
         }
     };
 
-    // Apply width padding.
-    let Some(w) = width else { return Ok(core) };
-    if core.chars().count() >= w {
-        return Ok(core);
+    let len = sign.chars().count() + prefix.len() + digits.chars().count();
+    let pad = width.map_or(0, |w| w.saturating_sub(len));
+    let numeric = !matches!(spec, 's' | 'c');
+    let finite = !(digits == "inf" || digits == "nan");
+    let mut out = String::with_capacity(len + pad);
+    if left_align {
+        out.push_str(sign);
+        out.push_str(prefix);
+        out.push_str(&digits);
+        out.extend(std::iter::repeat_n(' ', pad));
+    } else if zero_pad && numeric && finite {
+        out.push_str(sign);
+        out.push_str(prefix);
+        out.extend(std::iter::repeat_n('0', pad));
+        out.push_str(&digits);
+    } else {
+        out.extend(std::iter::repeat_n(' ', pad));
+        out.push_str(sign);
+        out.push_str(prefix);
+        out.push_str(&digits);
     }
-    let pad = w - core.chars().count();
-    let pad_char = if zero_pad && matches!(spec, 'd' | 'i' | 'x' | 'X' | 'o' | 'f' | 'e' | 'g') {
-        '0'
+    Ok(out)
+}
+
+/// `x` (not negative, finite) as C's `%.{p}e`: one digit, `p` places, and
+/// an exponent with its sign and at least two digits, `1.2346e+09`.
+fn c_exponent(x: f64, p: usize) -> String {
+    let rust = format!("{x:.p$e}");
+    let (mantissa, exponent) = rust.split_once('e').unwrap_or((&rust, "0"));
+    let exponent: i32 = exponent.parse().unwrap_or(0);
+    let sign = if exponent < 0 { '-' } else { '+' };
+    format!("{mantissa}e{sign}{:02}", exponent.unsigned_abs())
+}
+
+/// `x` (not negative, finite) as C's `%.{p}g`: `p` significant digits, as
+/// `%f` where the exponent is from -4 to below `p` and as `%e` otherwise,
+/// with the noughts after the point left out unless `alternate` (`#`).
+fn c_general(x: f64, p: usize, alternate: bool) -> String {
+    let p = p.max(1);
+    // The exponent `%e` would show, after rounding to `p` digits.
+    let rounded = format!("{x:.*e}", p - 1);
+    let exponent: i32 = rounded
+        .split_once('e')
+        .and_then(|(_, e)| e.parse().ok())
+        .unwrap_or(0);
+    let p_i = i32::try_from(p).unwrap_or(i32::MAX);
+    let text = if exponent < -4 || exponent >= p_i {
+        c_exponent(x, p - 1)
     } else {
-        ' '
+        let places = usize::try_from(p_i - 1 - exponent).unwrap_or(0);
+        format!("{x:.places$}")
     };
-    Ok(if left_align {
-        let mut s = core;
-        s.extend(std::iter::repeat_n(pad_char, pad));
-        s
+    if alternate {
+        return text;
+    }
+    // Noughts after the point, and then the point, left out.
+    let (number, exponent) = match text.split_once('e') {
+        Some((m, e)) => (m.to_string(), format!("e{e}")),
+        None => (text, String::new()),
+    };
+    let number = if number.contains('.') {
+        number.trim_end_matches('0').trim_end_matches('.').to_string()
     } else {
-        let mut s = String::with_capacity(w);
-        s.extend(std::iter::repeat_n(pad_char, pad));
-        s.push_str(&core);
-        s
-    })
+        number
+    };
+    format!("{number}{exponent}")
 }
 
 fn as_int(v: &Value, spec: char) -> Result<i64, String> {
@@ -1026,7 +1201,7 @@ fn str_match(args: &[Value]) -> Result<Value, String> {
         });
     }
 
-    let chars = Chars::of(&s);
+    let chars = decoded(&s);
     let pchars = Chars::of(&pat);
     let start = resolve_index(init, chars.len());
 
@@ -1480,6 +1655,105 @@ mod tests {
 
     fn s(text: &str) -> Value {
         Value::Str(SauleStr::new(text.to_string()))
+    }
+
+    /// `String.format(fmt, args…)`, as text.
+    fn fmt(format: &str, args: &[Value]) -> String {
+        let mut all = vec![s(format)];
+        all.extend_from_slice(args);
+        format_args_impl(&all).unwrap()
+    }
+
+    /// A long text with characters beyond ASCII spread through it.
+    fn mixed(n: usize) -> String {
+        (0..n).map(|i| if i % 37 == 5 { '°' } else if i % 101 == 7 { 'ž' } else { (b'a' + (i % 26) as u8) as char }).collect()
+    }
+
+    #[test]
+    fn sub_and_byte_read_every_character_of_a_long_text_that_is_not_ascii() {
+        let text = mixed(1000);
+        let chars: Vec<char> = text.chars().collect();
+        let v = s(&text);
+        for i in 1..=chars.len() as i64 + 2 {
+            let one = str_sub(&[v.clone(), Value::Int(i), Value::Int(i)]).unwrap();
+            let want = chars.get(i as usize - 1).map(|c| c.to_string()).unwrap_or_default();
+            assert!(matches!(&one, Value::Str(got) if got.as_str() == want), "sub at {i}");
+            let byte = str_byte(&[v.clone(), Value::Int(i)]).unwrap();
+            match chars.get(i as usize - 1) {
+                Some(c) => assert!(matches!(byte, Value::Int(n) if n == *c as i64), "byte at {i}"),
+                None => assert!(matches!(byte, Value::Nil), "byte past the end at {i}"),
+            }
+        }
+        // A run across several marks.
+        let run = str_sub(&[v.clone(), Value::Int(60), Value::Int(300)]).unwrap();
+        let want: String = chars[59..300].iter().collect();
+        assert!(matches!(&run, Value::Str(got) if got.as_str() == want));
+    }
+
+    #[test]
+    fn match_from_a_position_in_a_long_text_that_is_not_ascii() {
+        let v = s(&format!("{}\"temp\": 21.5°, \"wind\": 3", mixed(500)));
+        let m = str_match(&[v.clone(), s("\"temp\": ([%d.]+)"), Value::Int(400)]).unwrap();
+        let Value::Table(t) = m else { panic!("no match") };
+        assert!(matches!(t.borrow().get(&Value::Int(1)), Value::Str(x) if x.as_str() == "21.5"));
+        // Asked again, from the same kept characters.
+        let again = str_match(&[v, s("\"wind\": (%d+)"), Value::Int(500)]).unwrap();
+        let Value::Table(t) = again else { panic!("no match") };
+        assert!(matches!(t.borrow().get(&Value::Int(1)), Value::Str(x) if x.as_str() == "3"));
+    }
+
+    /// The scanner #142 was about: a character at a time, and a match at
+    /// each, across a text with one `°` in it. Walking from the start for
+    /// each made this minutes; from the marks it is milliseconds.
+    #[test]
+    fn scanning_a_long_text_that_is_not_ascii_is_not_quadratic() {
+        let text = format!("°{}", "a".repeat(200_000));
+        let v = s(&text);
+        let started = std::time::Instant::now();
+        for i in (1..=200_001i64).step_by(7) {
+            str_sub(&[v.clone(), Value::Int(i), Value::Int(i)]).unwrap();
+            str_byte(&[v.clone(), Value::Int(i)]).unwrap();
+        }
+        for i in (1..=200_001i64).step_by(4001) {
+            str_match(&[v.clone(), s("a+"), Value::Int(i)]).unwrap();
+        }
+        assert!(started.elapsed().as_secs_f64() < 2.0, "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn format_flags_are_as_in_c() {
+        let (i, f) = (Value::Int, Value::Float);
+        assert_eq!(fmt("[%+d][% d][%+d]", &[i(5), i(5), i(-5)]), "[+5][ 5][-5]");
+        assert_eq!(fmt("[%05d][%05.1f][%-5d|]", &[i(-5), f(-2.5), i(-5)]), "[-0005][-02.5][-5   |]");
+        assert_eq!(fmt("[%#x][%#X][%#o][%#x][%06x]", &[i(255), i(255), i(8), i(0), i(255)]), "[0xff][0XFF][010][0][0000ff]");
+        assert_eq!(fmt("[%#06x]", &[i(255)]), "[0x00ff]");
+        assert_eq!(fmt("[%+.2f][% .1f]", &[f(3.0), f(2.25)]), "[+3.00][ 2.2]");
+        assert_eq!(fmt("[%5s][%-5s|][%.2s]", &[s("ab"), s("ab"), s("abc")]), "[   ab][ab   |][ab]");
+    }
+
+    #[test]
+    fn format_exponent_is_as_in_c() {
+        let f = Value::Float;
+        assert_eq!(fmt("%.4e", &[f(1_234_567_890.0)]), "1.2346e+09");
+        assert_eq!(fmt("%e", &[f(1e-8)]), "1.000000e-08");
+        assert_eq!(fmt("%.0e", &[f(5.0)]), "5e+00");
+        assert_eq!(fmt("%010.3e", &[f(-12.5)]), "-1.250e+01");
+        assert_eq!(fmt("%e", &[f(1e300)]), "1.000000e+300");
+    }
+
+    #[test]
+    fn format_general_is_as_in_c() {
+        let f = Value::Float;
+        assert_eq!(fmt("[%g][%g][%g][%g]", &[f(3.0), f(0.0001), f(1_234_567.0), f(100_000.0)]), "[3][0.0001][1.23457e+06][100000]");
+        assert_eq!(fmt("[%.3g][%g][%g][%#.3g]", &[f(1.23456), f(1e-10), f(0.0), f(1.0)]), "[1.23][1e-10][0][1.00]");
+        assert_eq!(fmt("[%+g][%.10g][%g]", &[f(2.5), f(0.1), f(0.00001234)]), "[+2.5][0.1][1.234e-05]");
+    }
+
+    #[test]
+    fn format_not_a_number_and_infinity_are_named_as_in_c() {
+        let f = Value::Float;
+        assert_eq!(fmt("[%f][%e][%g]", &[f(f64::NAN), f(f64::INFINITY), f(f64::NEG_INFINITY)]), "[nan][inf][-inf]");
+        assert_eq!(fmt("[%05.1f]", &[f(f64::NEG_INFINITY)]), "[ -inf]");
     }
 
     /// What a native answered, in a form two answers can be compared in.

@@ -198,6 +198,47 @@ impl Parser {
                         span,
                     );
                 }
+                // `test "adds a place" do … end` — a call whose one argument is
+                // a string, followed by a trailing block, may leave out the
+                // parentheses: `test("adds a place") do … end`. It is how tests
+                // and their groups are named (#144). Only a plain name may be
+                // called this way, and only when `do` follows the string, so
+                // nothing that parsed before parses differently: a name with
+                // a string after it was an error.
+                Token::String(_) | Token::Interpolated(_)
+                    if !self.no_trailing_block
+                        && matches!(expr.value, Expr::Ident(_))
+                        && matches!(self.peek_at(1).value, Token::Do) =>
+                {
+                    let label = self.primary_expr()?;
+                    let block = self.parse_trailing_block()?;
+                    let span = expr.span.start..block.span.end;
+                    expr = Spanned::new(
+                        Expr::Call {
+                            callee: Box::new(expr),
+                            args: vec![CallArg::Positional(label), CallArg::Positional(block)],
+                            type_args: None,
+                        },
+                        span,
+                    );
+                }
+                // `before do … end` — the same for a call whose one argument
+                // is the block: `before() do … end`. Again only a plain name,
+                // which before this was an error in front of `do`; a loop
+                // header turns the form off, so `while running do` is still
+                // a loop.
+                Token::Do if !self.no_trailing_block && matches!(expr.value, Expr::Ident(_)) => {
+                    let block = self.parse_trailing_block()?;
+                    let span = expr.span.start..block.span.end;
+                    expr = Spanned::new(
+                        Expr::Call {
+                            callee: Box::new(expr),
+                            args: vec![CallArg::Positional(block)],
+                            type_args: None,
+                        },
+                        span,
+                    );
+                }
                 Token::Bang => {
                     let bang = self.advance();
                     let span = expr.span.start..bang.span.end;

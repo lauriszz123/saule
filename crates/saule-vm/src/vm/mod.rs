@@ -834,6 +834,15 @@ impl Vm {
         Some(self.invoke(&handle, &[], 0..0))
     }
 
+    /// Call a function value with no arguments, after `run` has executed
+    /// the module bodies: a test, or one of its `before` or `after` blocks.
+    pub fn call_value(&mut self, callee: &Value) -> Result<(), RuntimeError> {
+        match callee {
+            Value::VmFunction(handle) => self.invoke(handle, &[], 0..0).map(|_| ()),
+            other => saule_runtime::call::call_value(other, &[], 0..0).map(|_| ()),
+        }
+    }
+
     /// Invoke a static method by name, after `run` has executed the module
     /// body.
     ///

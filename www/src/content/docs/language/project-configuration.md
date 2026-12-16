@@ -33,6 +33,8 @@ Recognised keys:
 | `src_dirs`          | List of directories to search when resolving imports                                                                                                                                                                                              |
 | `dependencies`      | Packages (`owner@repo`, pinned with `:version`) and paths to other Saule projects (each must itself contain a `saule.config`); `~/` expands to the home directory. Managed with `saule install` / `update` / `remove` — see [Packages](/saule/language/project-configuration/#packages) |
 | `min_saule_version` | Refuses to run if the toolchain reports a lower version                                                                                                                                                                                           |
+| `aliases`           | `owner@repo=name` entries: a package imported as `name` instead of its own name, for two packages that claim one (`saule install owner@repo --as name`) — see [What packages need](#what-packages-need)                                       |
+| `license`           | The SPDX id of the project's license (`"MIT"`, `"Apache-2.0"`, …), written by `saule init` with the `LICENSE` file                                                                                                                                |
 | `bundle`            | Files and directories `saule build` packs into the executable, relative to the project root (default `["assets"]`, when it exists) — see [Building an executable](/saule/language/project-configuration/#building-an-executable)                                                        |
 | `indent_style`      | Formatting: `"tab"` or `"space"` (default `"space"`)                                                                                                                                                                                              |
 | `indent_width`      | Formatting: columns per indent level, 1–16 (default `2`)                                                                                                                                                                                          |
@@ -81,6 +83,31 @@ those commits on a fresh clone, and `saule update` is what moves them. Packages
 are shared across projects, one copy per ref, so two projects locking the same
 branch to different commits will replace each other's copy when each runs
 `saule install`. Pinning a tag avoids this.
+
+#### What packages need
+
+A project lists only what it imports itself. Whatever a dependency lists in
+its own `saule.config` comes with it, and theirs with them: `saule install`
+installs the whole graph, `saule.lock` records every package in it, and an
+`import` inside a dependency finds what that dependency lists.
+
+- **One version of each package.** An entry's version is the least it takes,
+  so when two projects in the graph ask for one package at different
+  versions, the higher one is installed (`raised acme/numsol v1 -> v2, for
+  acme/zenith`). There are no version ranges.
+- **Paths are a machine's own.** A path entry in a project on this machine is
+  followed from that project's folder, so a library being worked on beside
+  the app brings its packages too. A fetched package may list only packages:
+  a path in one is a folder on its author's computer, and an error.
+- **One name, one project.** Every dependency is imported by its `name:`. Two
+  that claim the same one are an error, except that a project's own entry
+  stands in for one of that name further down — the way to try a local copy
+  of a library something else depends on. Otherwise give one of them another
+  name:
+
+```sh
+saule install acme@json --as acmejson   # recorded as aliases: ["acme@json=acmejson"]
+```
 
 Installing a package can run code: a native package is built with `cargo build`.
 See [SECURITY.md](https://github.com/lauriszz123/saule/blob/main/SECURITY.md).
@@ -164,36 +191,8 @@ already pinned to its commit in `saule.lock` are not repinned.
 
 ### Tests
 
-`saule test` runs every top-level function named `test_...` that takes no
-parameters, in any `.sau` file under `tests/` and any file ending `_test.sau` in
-the source directories:
-
-```saule
-fn add(a: integer, b: integer) -> integer
-  return a + b
-end
-
-fn test_adds()
-  assert(add(1, 2) == 3, "one and two make three")
-end
-```
-
-A test fails if an `assert` fails, a `throw` goes uncaught, or a runtime error
-occurs, and the rest still run. `saule test --filter adds` runs only the tests
-whose name contains `adds`, and the command exits 1 if any test failed. Each file
-runs as its own program, so tests in one file share its top-level variables.
-
-Give a test file a name no module has: `tests/calc.sau` importing `"calc"` finds
-itself first.
-
-A package's **import name** comes from its own `name:`, not from its repository
-name, which is why Saule needs no central index. `saule install` prints the
-`import` line to use.
-
-The two `indent_*` keys are what `saule fmt` and the language server both read,
-so a project's declared style survives a Reformat in the IDE and a `saule fmt -w`
-in a terminal alike. They override the editor's own Code Style settings; the
-`saule fmt --indent <n>` / `--tabs` / `--spaces` flags override them in turn.
+A project's tests are kept in `tests/`, and run with `saule test`: see
+[Testing](/saule/language/testing/).
 
 ### Recommended Project Structure
 

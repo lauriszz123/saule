@@ -304,18 +304,34 @@ Run a project's tests.
 saule test [OPTIONS] [TARGET]
 ```
 
+`TARGET` is the project by default; a folder or file inside a project runs only
+the tests in it.
+
 | Option | Description |
 |---|---|
-| `--filter <TEXT>` | Only run tests whose name contains this text |
+| `--filter <TEXT>` | Only run tests whose full name ("group › test") contains this text |
+| `--update-snapshots` | Take each picture snapshot as drawn now, in place of the one kept |
+| `--exact` | With `--filter`: only the test or group of exactly that full name |
+| `--list` | List the tests and groups, each with its file and line, without running them |
+| `--json` | One JSON object a line: each test listed, or each result, for an editor's test explorer |
 
-A test is a top-level function named `test_...` with no parameters. In a project
+A test is a `test "name" do … end` block, or a top-level function named
+`test_...` with no parameters. In a project
 it is looked for in `tests/` and in files ending `_test.sau` in the source
 directories; given a file, only that file is run. The program's `Main.main` is not
-called.
+called. Tests import the project's sources, and helpers kept in `tests/`
+(`tests/support/Web.sau` as `support.Web`). A file never imports itself, so
+`tests/weather.sau` importing `"weather"` gets the project's module.
 
 A test fails if an `assert` fails, a `throw` goes uncaught, or a runtime error
 occurs, and the rest still run. The exit status is 1 if any test failed or a test
 file does not compile, and 0 otherwise, including when there are no tests.
+
+Libraries see that they run under test in the environment: `SAULE_TEST` is
+`1`, `SAULE_TEST_ROOT` is the project's folder (the file's own folder outside a
+project), and `SAULE_UPDATE_SNAPSHOTS` is `1` with `--update-snapshots`. Shine
+then opens windows with no screen, and picture snapshots are kept in
+`tests/snapshots`.
 
 ## `saule init`
 

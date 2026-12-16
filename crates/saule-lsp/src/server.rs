@@ -38,6 +38,8 @@ mod native_names;
 mod nav;
 mod sighelp;
 #[cfg(feature = "server")]
+mod lens;
+#[cfg(feature = "server")]
 mod symbols;
 
 #[cfg(feature = "server")]
@@ -78,6 +80,9 @@ pub use completion::complete;
 pub(crate) struct Document {
     pub(crate) source: String,
     pub(crate) version: i32,
+    /// The checker's types from the last time this document was checked,
+    /// for whichever text that was (see [`crate::checked`]).
+    pub(crate) checked: Option<std::sync::Arc<crate::checked::CheckedTypes>>,
 }
 
 #[cfg(feature = "server")]
@@ -333,11 +338,22 @@ impl Backend {
                 Some(cached) => cached.clone(),
                 None => {
                     let loaded = saule_project::load(&root);
-                    self.projects.insert(root, loaded.clone());
+                    self.projects.insert(root.clone(), loaded.clone());
                     loaded
                 }
             };
-            if let Some(info) = info {
+            if let Some(mut info) = info {
+                // A test, and a helper beside the tests, imports from
+                // `tests/` as `saule test` lets it (`tests/support/...`).
+                // Only there: the program itself cannot reach the tests.
+                let tests = root.join("tests");
+                let tests = std::fs::canonicalize(&tests).unwrap_or(tests);
+                let within = dir
+                    .map(|d| std::fs::canonicalize(d).unwrap_or_else(|_| d.to_path_buf()))
+                    .is_some_and(|d| d.starts_with(&tests));
+                if within && tests.is_dir() && !info.src_dirs.contains(&tests) {
+                    info.src_dirs.push(tests);
+                }
                 saule_project::set(info);
                 return;
             }
@@ -449,6 +465,10 @@ impl LanguageServer for Backend {
                 references_provider: Some(OneOf::Left(true)),
                 document_highlight_provider: Some(OneOf::Left(true)),
                 document_symbol_provider: Some(OneOf::Left(true)),
+                // "Run" over each test (`lens.rs`).
+                code_lens_provider: Some(tower_lsp::lsp_types::CodeLensOptions {
+                    resolve_provider: Some(false),
+                }),
                 inlay_hint_provider: Some(tower_lsp::lsp_types::OneOf::Left(true)),
                 completion_provider: Some(tower_lsp::lsp_types::CompletionOptions {
                     // `.` opens member completion; the rest re-trigger after
@@ -720,6 +740,13 @@ impl LanguageServer for Backend {
             .document_symbols(&params.text_document.uri)
             .await
             .map(DocumentSymbolResponse::Nested))
+    }
+
+    async fn code_lens(
+        &self,
+        params: tower_lsp::lsp_types::CodeLensParams,
+    ) -> Result<Option<Vec<tower_lsp::lsp_types::CodeLens>>> {
+        Ok(self.code_lenses(&params.text_document.uri).await)
     }
 
     async fn inlay_hint(&self, params: InlayHintParams) -> Result<Option<Vec<InlayHint>>> {

@@ -71,7 +71,7 @@ pub fn complete(source: &str, offset: usize) -> Vec<CompletionItem> {
         return Vec::new();
     };
     let items = match &found.ctx {
-        Ctx::Member(recv) => member_items(recv, &found),
+        Ctx::Member(recv, checked) => member_items(recv, checked.as_ref(), &found),
         Ctx::TypeName => type_items(),
         Ctx::BaseClass { exclude } => class_items(exclude),
         Ctx::Interfaces { exclude } => interface_items(exclude),
@@ -136,6 +136,7 @@ impl Backend {
     ) -> Option<CompletionResponse> {
         let entry = self.docs.get(uri.as_str())?;
         let source = entry.source.clone();
+        let checked = entry.checked.clone();
         drop(entry);
 
         let line_index = LineIndex::new(&source);
@@ -183,7 +184,12 @@ impl Backend {
         // annotated with a `type` alias is what the alias stands for.
         let module = saule_semantic::aliases::written_out(&module);
 
-        let Some(found) = Walk::run(&module) else {
+        // The checker's types, for the text before the caret: the spliced
+        // buffer is the document up to there.
+        let types = checked
+            .map(|c| c.before(&module, &source, offset - prefix.len()))
+            .unwrap_or_default();
+        let Some(found) = Walk::run_checked(&module, Some(&types)) else {
             // Nothing in the tree stands for the caret. An interface body is
             // the one position where that is itself the answer.
             if Walk::in_interface_body(&module, offset - prefix.len()) {
@@ -201,7 +207,7 @@ impl Backend {
         }
 
         let items = match &found.ctx {
-            Ctx::Member(recv) => member_items(recv, &found),
+            Ctx::Member(recv, checked) => member_items(recv, checked.as_ref(), &found),
             Ctx::TypeName => type_items(),
             Ctx::BaseClass { exclude } => class_items(exclude),
             Ctx::Interfaces { exclude } => interface_items(exclude),
