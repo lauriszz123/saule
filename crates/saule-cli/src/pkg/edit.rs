@@ -118,6 +118,43 @@ struct Found {
     items: Vec<String>,
 }
 
+/// Set the `aliases:` entry `entry` (`owner@repo=name`), replacing any for
+/// the same package.
+pub(crate) fn set_alias(text: &str, entry: &str) -> Edited {
+    let package = saule_project::spec::parse_alias(entry).map(|(p, _)| p);
+    let keep = |existing: &str| match (&package, saule_project::spec::parse_alias(existing)) {
+        (Some(new), Some((old, _))) => !old.same_package(new),
+        _ => existing.trim() != entry.trim(),
+    };
+    match find_list(text, "aliases") {
+        Some(found) => {
+            let mut items: Vec<String> = found
+                .items
+                .iter()
+                .filter(|e| keep(e))
+                .map(|e| quote(e))
+                .collect();
+            items.push(quote(entry));
+            let rewritten = replace_list_of(text, &found, "aliases", &items);
+            Edited {
+                changed: rewritten != text,
+                text: rewritten,
+            }
+        }
+        None => {
+            let mut out = text.to_string();
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            }
+            out.push_str(&format!("aliases: [{}]\n", quote(entry)));
+            Edited {
+                text: out,
+                changed: true,
+            }
+        }
+    }
+}
+
 /// Find `key: [...]`, returning its span and current items.
 ///
 /// Single-line only, which is the shape the format documents and every
@@ -149,9 +186,14 @@ fn find_list(text: &str, key: &str) -> Option<Found> {
     None
 }
 
-/// Rewrite the located line with `items`.
+/// Rewrite the located `dependencies:` line with `items`.
 fn replace_list(text: &str, found: &Found, items: &[String]) -> String {
-    let line = format!("{}dependencies: [{}]", found.indent, items.join(", "));
+    replace_list_of(text, found, "dependencies", items)
+}
+
+/// Rewrite the located `key:` line with `items`.
+fn replace_list_of(text: &str, found: &Found, key: &str, items: &[String]) -> String {
+    let line = format!("{}{key}: [{}]", found.indent, items.join(", "));
     let mut out = String::with_capacity(text.len() + line.len());
     out.push_str(&text[..found.line.start]);
     out.push_str(&line);
@@ -175,6 +217,27 @@ fn quote(entry: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_alias_is_added_and_replaced_for_the_same_package() {
+        let added = set_alias("name: \"demo\"\n", "acme@json=acmejson");
+        assert_eq!(
+            added.text,
+            "name: \"demo\"\naliases: [\"acme@json=acmejson\"]\n"
+        );
+        let again = set_alias(&added.text, "acme@json=jsonish");
+        assert_eq!(
+            again.text,
+            "name: \"demo\"\naliases: [\"acme@json=jsonish\"]\n"
+        );
+        let other = set_alias(&again.text, "acme@yaml=y");
+        assert!(
+            other
+                .text
+                .contains("[\"acme@json=jsonish\", \"acme@yaml=y\"]")
+        );
+        assert!(!set_alias(&other.text, "acme@yaml=y").changed);
+    }
 
     #[test]
     fn an_entry_is_appended_to_an_existing_list() {

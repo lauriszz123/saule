@@ -195,6 +195,30 @@ impl Dependency {
     }
 }
 
+impl PackageSpec {
+    /// Whether `other` is the same package, at whatever version.
+    pub fn same_package(&self, other: &PackageSpec) -> bool {
+        self.host == other.host && self.owner == other.owner && self.repo == other.repo
+    }
+}
+
+/// One `aliases:` entry, `owner@repo=name`: the package imported as `name`
+/// instead of the name its own `saule.config` gives it, for when two
+/// packages claim the same one (`saule install owner@repo --as name`). A
+/// version on the package is allowed and means nothing: an alias names the
+/// package at any version. `None` for anything else.
+pub fn parse_alias(raw: &str) -> Option<(PackageSpec, String)> {
+    let (package, name) = raw.trim().rsplit_once('=')?;
+    let name = name.trim();
+    if name.is_empty() {
+        return None;
+    }
+    match Dependency::parse(package.trim()).ok()? {
+        Dependency::Package(spec) => Some((spec, name.to_string())),
+        Dependency::Path(_) => None,
+    }
+}
+
 /// Read `owner@repo[:version]`, or `None` if `raw` is not that shape.
 ///
 /// Deliberately strict about the owner: it must be a plain name, which is
@@ -248,6 +272,20 @@ fn is_repo_name(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_alias_names_a_package_at_any_version() {
+        let (spec, name) = parse_alias("acme@json=acmejson").expect("an alias");
+        assert_eq!(
+            (spec.slug(), name.as_str()),
+            ("acme/json".into(), "acmejson")
+        );
+        let (spec, _) = parse_alias(" acme@json:v2 = acmejson ").expect("an alias");
+        assert!(spec.same_package(&pkg("acme@json:v1")));
+        assert_eq!(parse_alias("../json=x"), None, "a path has no alias");
+        assert_eq!(parse_alias("acme@json="), None);
+        assert_eq!(parse_alias("acme@json"), None);
+    }
 
     fn pkg(raw: &str) -> PackageSpec {
         match Dependency::parse(raw).expect("parses") {

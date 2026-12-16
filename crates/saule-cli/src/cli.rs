@@ -464,6 +464,11 @@ pub(crate) struct InstallArgs {
     /// Omit to install what this project's `dependencies:` already name.
     #[arg(value_name = "PACKAGE", value_parser = package_arg)]
     pub package: Option<String>,
+
+    /// Import the package under this name instead of its own, recorded in
+    /// `aliases:` — for two packages that claim the same name.
+    #[arg(long = "as", value_name = "NAME")]
+    pub alias: Option<String>,
 }
 
 /// `saule update [<package>]`
