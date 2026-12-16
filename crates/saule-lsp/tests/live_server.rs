@@ -669,6 +669,26 @@ fn saving_rereads_the_disk_for_clients_that_cannot_watch_files() {
     assert!(!server.errors(&main).is_empty());
 }
 
+/// Hover reads the checker's types for a file that checked (#87): inside
+/// `if a != nil`, `b` is the `integer` the checker narrowed it to. Once a
+/// syntax error stops the check, hover infers the type itself again, and
+/// that has no narrowing.
+#[test]
+fn hover_reads_the_checkers_types_while_the_file_checks() {
+    let source =
+        "fn f(a: integer?)\n  if a != nil then\n    local b = a\n    print(b)\n  end\nend\n";
+    let project = Project::new(&[("a.sau", source)]);
+    let file = project.path("a.sau");
+    let mut server = Server::start(Some(&project.0));
+    server.open(&file);
+    let narrowed = server.hover(&file, 2, 10);
+    assert!(narrowed.contains("b: integer\n"), "{narrowed}");
+
+    server.change(&file, &format!("{source}local broken = (\n"));
+    let inferred = server.hover(&file, 2, 10);
+    assert!(inferred.contains("b: integer?"), "{inferred}");
+}
+
 #[test]
 fn hover_and_navigation_survive_a_syntax_error_elsewhere() {
     let source = "fn add(a: integer) -> integer\n  return a\nend\nlocal total: integer = add(1)\nlocal broken = (\n";

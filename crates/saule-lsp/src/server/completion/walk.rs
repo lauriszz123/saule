@@ -8,6 +8,7 @@ use saule_ast::{
 };
 
 use super::*;
+use crate::checked::ExprTypes;
 
 mod module_vars;
 
@@ -63,8 +64,9 @@ impl Block {
 }
 
 pub(crate) enum Ctx {
-    /// `receiver.<caret>` — the receiver expression.
-    Member(Spanned<Expr>),
+    /// `receiver.<caret>` — the receiver expression, and the type the
+    /// checker gave it where it checked this text (#87).
+    Member(Spanned<Expr>, Option<Type>),
     /// A type annotation or return type.
     TypeName,
     /// `class Foo extends <caret>` — a base class. `exclude` holds the names
@@ -136,7 +138,10 @@ pub(crate) struct Found {
 }
 
 /// Descends the tree to the sentinel, maintaining the scope stack.
-pub(crate) struct Walk {
+pub(crate) struct Walk<'a> {
+    /// The checker's types for this parse, where it checked the text before
+    /// the caret (see [`crate::checked`]).
+    checked: Option<&'a ExprTypes>,
     scope: Vec<Visible>,
     class: Option<String>,
     found: Option<Found>,
@@ -174,7 +179,7 @@ pub(crate) struct Walk {
     module_vars: Vec<module_vars::ModuleVar>,
 }
 
-impl Walk {
+impl<'a> Walk<'a> {
     /// Is `offset` inside an interface body?
     ///
     /// An interface body takes `fn` and nothing else, so a half-typed member
@@ -206,7 +211,22 @@ impl Walk {
     }
 
     pub(crate) fn run(module: &Module) -> Option<Found> {
+        #[cfg(test)]
+        {
+            // Every completion test runs the way the editor does on a file
+            // that checked: through the checker's types first.
+            let checked = crate::checked::of_module(module);
+            Walk::run_checked(module, Some(&checked))
+        }
+        #[cfg(not(test))]
+        Walk::run_checked(module, None)
+    }
+
+    /// [`Walk::run`], reading the receiver of a `.` from `checked` — the
+    /// checker's types for this parse — before inferring it.
+    pub(crate) fn run_checked(module: &Module, checked: Option<&'a ExprTypes>) -> Option<Found> {
         let mut w = Walk {
+            checked,
             scope: Vec::new(),
             class: None,
             found: None,
@@ -222,6 +242,26 @@ impl Walk {
         };
         w.block(&module.stmts);
         w.found
+    }
+
+    /// What the checker made of `e`. Not for `self`, nor for a name that is
+    /// a class, an enum or a module used as one (`Player.`, `Math.`): those
+    /// offer statics and variants, not an instance's members.
+    fn checked_type(&self, e: &Expr) -> Option<Type> {
+        let ty = self.checked?.get(e)?;
+        match e {
+            Expr::Self_ => None,
+            Expr::Ident(n)
+                if super::infer::Scope::binding(self, n).is_none()
+                    && (saule_semantic::registry::with_classes(|r| r.contains_key(n))
+                        || saule_semantic::registry::with_enums(|r| r.contains_key(n))
+                        || saule_semantic::registry::with_interfaces(|r| r.contains_key(n))
+                        || saule_typeck::sigs::is_module(n)) =>
+            {
+                None
+            }
+            _ => Some(ty.clone()),
+        }
     }
 
     fn record(&mut self, ctx: Ctx) {
@@ -713,7 +753,8 @@ impl Walk {
             }
             Expr::Member { obj, name } | Expr::SafeMember { obj, name } => {
                 if name == SENTINEL {
-                    self.record(Ctx::Member((**obj).clone()));
+                    let checked = self.checked_type(&obj.value);
+                    self.record(Ctx::Member((**obj).clone(), checked));
                 } else {
                     self.expr(obj);
                 }
@@ -1110,7 +1151,7 @@ fn native_params(qualified: &str) -> Option<Vec<Param>> {
 
 /// A loop variable is typed while the walk is still descending, before there
 /// is a [`Found`], so the walk answers inference's questions itself.
-impl super::infer::Scope for Walk {
+impl super::infer::Scope for Walk<'_> {
     fn bindings(&self) -> &[Visible] {
         &self.scope
     }

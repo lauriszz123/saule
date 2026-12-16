@@ -80,6 +80,9 @@ pub use completion::complete;
 pub(crate) struct Document {
     pub(crate) source: String,
     pub(crate) version: i32,
+    /// The checker's types from the last time this document was checked,
+    /// for whichever text that was (see [`crate::checked`]).
+    pub(crate) checked: Option<std::sync::Arc<crate::checked::CheckedTypes>>,
 }
 
 #[cfg(feature = "server")]

@@ -18,6 +18,7 @@ use saule_ast::{CallArg, Decl, Expr, Module, Param, Spanned, Stmt, Type};
 use super::ImportContext;
 use super::render::{collect_enum_variant_fields, render_function_sig, render_type};
 use super::util::locate_word_in;
+use crate::checked::ExprTypes;
 
 /// Collapse an inferred type to the single value it yields in a
 /// single-value context: a multi-return tuple becomes its first
@@ -40,10 +41,12 @@ pub(super) fn run(
     source: &str,
     offset: usize,
     imports: &ImportContext,
+    checked: Option<&ExprTypes>,
 ) -> Option<(String, Range<usize>)> {
     let mut cx = Cx {
         source,
         offset,
+        checked,
         enclosing_class: None,
         enclosing_return_ty: None,
         call_hint: None,
@@ -91,6 +94,10 @@ enum LocalKind {
 struct Cx<'a> {
     source: &'a str,
     offset: usize,
+    /// The checker's types for this parse, where the diagnostics pass
+    /// checked this same text (see [`crate::checked`]): asked before the
+    /// walker infers anything itself.
+    checked: Option<&'a ExprTypes>,
     enclosing_class: Option<String>,
     /// Declared return type of the innermost enclosing
     /// function/method. `None` when outside any function or when the

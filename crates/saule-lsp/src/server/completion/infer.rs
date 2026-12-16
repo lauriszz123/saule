@@ -1,6 +1,8 @@
 //! The narrow type inference completion needs to answer "what is the
 //! receiver of this `.`?" — depth-limited, and deliberately weaker
-//! than the checker's.
+//! than the checker's. The checker's own type for the receiver comes
+//! first, where it checked the text before the caret (see
+//! [`crate::checked`]); this is the fallback.
 
 use saule_ast::{Expr, Type};
 use saule_semantic::registry::{lookup_field_type, lookup_method, with_classes, with_enums};

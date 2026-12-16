@@ -11,6 +11,11 @@ use std::sync::Once;
 /// Install the interpreter's stdlib registry hooks exactly once.
 /// Without this, `saule_typeck::sigs::lookup` and friends are empty
 /// and stdlib hover tests can't find anything.
+/// The checker's types for `module` (see [`crate::checked::of_module`]).
+pub(super) fn checked_types(module: &saule_ast::Module) -> crate::checked::ExprTypes {
+    crate::checked::of_module(module)
+}
+
 fn init_stdlib() {
     static ONCE: Once = Once::new();
     ONCE.call_once(saule_runtime::init);
@@ -3964,4 +3969,45 @@ fn hover_inside_a_string_value_shows_the_name() {
     let src = "class Dog\n  name: string = \"\"\nend\nfn f(d: Dog) -> string\n  return \"hi ${d.name}!\"\nend\n";
     let md = hover_src(src, "name}").expect("hover on the field in the string");
     assert!(md.contains("name") && md.contains("string"), "{md}");
+}
+
+// ─── the checker's types (#87) ──────────────────────────────────────────────
+
+const NARROWED: &str =
+    "fn f(a: integer?)\n  if a != nil then\n    local b = a\n    print(b)\n  end\nend\n";
+
+/// Inside `if a != nil` the checker holds `a` to `integer`, and so does
+/// hover now. The walker's own inference has no narrowing, and said
+/// `integer?`.
+#[test]
+fn a_narrowed_value_hovers_as_the_checker_narrowed_it() {
+    let md = hover(NARROWED, "b =").expect("hover");
+    assert!(md.contains("b: integer\n"), "{md}");
+}
+
+/// The value of a `match` is what its arms make of it, which only the
+/// checker works out: the walker said `any`.
+#[test]
+fn a_match_value_hovers_as_the_checker_typed_it() {
+    let src = "enum Shape\n  Circle(r: number)\n  Dot\nend\nlocal s: Shape = Shape.Dot\n\
+               local area = match s\n  case Shape.Circle(r) then r * r\n  case Shape.Dot then 0.0\nend\n\
+               local aa = area\n";
+    let md = hover(src, "aa =").expect("hover");
+    assert!(md.contains("aa: float"), "{md}");
+}
+
+/// Where the checker did not check this text — an edit since, broken code —
+/// hover infers the type itself, as it always did.
+#[test]
+fn without_the_checkers_types_hover_infers_them_itself() {
+    init_stdlib();
+    let pos = NARROWED.find("b =").unwrap() + 1;
+    let tokens = saule_lexer::Lexer::new(NARROWED).tokenize().unwrap();
+    let module = saule_parser::parse(tokens).unwrap();
+    let _ = saule_semantic::analyze(&module);
+    let none = crate::checked::ExprTypes::default();
+    let md = hover_at_checked(&module, NARROWED, pos, &ImportContext::default(), &none)
+        .map(|(m, _)| m)
+        .expect("hover");
+    assert!(md.contains("b: integer?"), "{md}");
 }

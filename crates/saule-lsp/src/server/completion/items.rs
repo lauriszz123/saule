@@ -10,14 +10,24 @@ pub(crate) use render::*;
 
 use crate::server::sighelp::render_type;
 use lsp_types::{CompletionItem, CompletionItemKind};
-use saule_ast::{Decl, Expr, Spanned, Stmt};
+use saule_ast::{Decl, Expr, Spanned, Stmt, Type};
 use saule_semantic::registry::{lookup_field_type, lookup_method, with_classes, with_enums};
 use saule_typeck::sigs::{self};
 
 use super::*;
 
-pub(crate) fn member_items(recv: &Spanned<Expr>, found: &Found) -> Vec<CompletionItem> {
-    match infer(&recv.value, found) {
+/// The members to offer after `recv.`: of the class the checker typed it
+/// as (`checked`), where it did, else of what completion infers it to be.
+pub(crate) fn member_items(
+    recv: &Spanned<Expr>,
+    checked: Option<&Type>,
+    found: &Found,
+) -> Vec<CompletionItem> {
+    let kind = checked
+        .and_then(class_of)
+        .map(Recv::Instance)
+        .or_else(|| infer(&recv.value, found));
+    match kind {
         Some(Recv::SelfClass(c)) => class_members(&c, Visibility::IncludePrivate, MemberSet::All),
         // A stdlib *value* type (`File`) or a native-package class has no
         // entry in the class registry — an instance of one gets its members

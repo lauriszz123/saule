@@ -14,6 +14,12 @@
 //! function below mirrors its corresponding arm, and the overload lookups
 //! call straight into [`saule_typeck::ops`] rather than re-deriving it.
 //!
+//! **The fallback.** Where the diagnostics pass checked the same text, the
+//! walkers read the checker's own types first (see [`crate::checked`]);
+//! these rules answer only what that leaves: a file that did not parse
+//! cleanly, text edited since the last check, and the expressions the
+//! checker did not type.
+//!
 //! One deliberate difference from the checker: where `infer` must return
 //! *some* type and falls back to `any`, these return `None`. The checker
 //! has to type every expression; a walker may decline, and no hint beats a

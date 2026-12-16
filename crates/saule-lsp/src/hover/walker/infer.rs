@@ -44,6 +44,25 @@ impl<'a> Cx<'a> {
         out
     }
 
+    /// What the checker made of `expr`, where it checked this text. Not
+    /// for a name that is a type used as one (`Player.make()`,
+    /// `Color.Red`, `Math.floor`), which the walker reads as the type
+    /// itself rather than as a value.
+    pub(crate) fn checked_type(&self, expr: &Expr) -> Option<Type> {
+        let ty = self.checked?.get(expr)?;
+        if let Expr::Ident(name) = expr
+            && self.lookup_local(name).is_none()
+            && self.module_local(name).is_none()
+            && (saule_semantic::registry::with_classes(|r| r.contains_key(name))
+                || saule_semantic::registry::with_enums(|r| r.contains_key(name))
+                || saule_semantic::registry::with_interfaces(|r| r.contains_key(name))
+                || saule_typeck::sigs::is_module(name))
+        {
+            return None;
+        }
+        Some(ty.clone())
+    }
+
     /// Best-effort type inference for a `local x = <init>` site when
     /// the user didn't write an annotation. Handles the cases that
     /// account for the bulk of real-world `local`s in Saule code:
@@ -57,6 +76,9 @@ impl<'a> Cx<'a> {
     ///
     /// Anything else returns `None`; the caller falls back to `any`.
     pub(crate) fn infer_init_type(&self, init: &Expr) -> Option<Type> {
+        if let Some(ty) = self.checked_type(init) {
+            return Some(ty);
+        }
         match init {
             // Recovery hole — the initializer didn't parse, so there is
             // nothing to infer from. Falls back to `any` like any other
