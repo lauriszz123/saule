@@ -68,6 +68,61 @@ history.
   ([#146](https://github.com/lauriszz123/saule/issues/146)).
 - **`saule test` takes a folder or file inside a project**, and runs its
   tests with the project's sources and dependencies.
+- **What a dependency depends on comes with it.** `saule install` installs
+  the whole graph: whatever a dependency lists in its own `saule.config`,
+  and theirs, recursively, each pinned in `saule.lock`. A project lists only
+  what it imports itself. Two projects asking for one package at different
+  versions get the higher one. A path dependency on this machine brings its
+  own dependencies too; a path inside a fetched package is an error that
+  names it. Two packages claiming one import name are told apart with
+  `saule install owner@repo --as name`, recorded in the new `aliases:` key
+  ([#75](https://github.com/lauriszz123/saule/issues/75)).
+- **`saule init --lib` writes a license.** It asks which one (MIT,
+  Apache-2.0, BSD-3-Clause, MPL-2.0 or none; MIT by default, and MIT without
+  asking where nobody can answer), writes `LICENSE` with the year and
+  `git config user.name`, and records `license:` in `saule.config`.
+  `--license <id>` skips the question; an app gets one only with it
+  ([#81](https://github.com/lauriszz123/saule/issues/81)).
+- **Hover and completion read the checker's types.** Where the file checked,
+  the language server takes each expression's type from the checker instead
+  of working it out again, so a value narrowed by `if a != nil` hovers as
+  `integer`, not `integer?`, and a `match` result hovers and completes as
+  its type, not `any`. Its own inference is kept for broken code and text
+  edited since the last check ([#87](https://github.com/lauriszz123/saule/issues/87)).
+- **`Os.date` names months and weekdays**, keeps a 12-hour clock, and drops
+  a number's padding with `%-` (`%-d`) ([#156](https://github.com/lauriszz123/saule/issues/156)).
+- **`Os.unsetenv`** takes an environment variable away ([#164](https://github.com/lauriszz123/saule/issues/164)).
+- **`Os.getAttribute` and `Os.setAttribute`** read and write a file's
+  extended attributes (`user.xdg.tags`) ([#165](https://github.com/lauriszz123/saule/issues/165)).
+- **`saule test` honours `SAULE_PROFILE`**, sampling the tests as
+  `saule run` does ([#160](https://github.com/lauriszz123/saule/issues/160)).
+
+### Fixed
+
+- A block-bodied lambda as the last argument fills the required function
+  parameter its position gives it, not a later optional one ([#138](https://github.com/lauriszz123/saule/issues/138)).
+- `saule check` reports an import cycle at each import that leads back, as
+  `saule run` refuses it ([#139](https://github.com/lauriszz123/saule/issues/139)).
+- `saule check` checks enum method bodies, so their errors are reported, and
+  `t[k] ?? d` in one answers `d` instead of throwing ([#140](https://github.com/lauriszz123/saule/issues/140)).
+- A `match` arm that ends in `throw` leaves the match's type to the other
+  arms instead of widening it to `any` ([#141](https://github.com/lauriszz123/saule/issues/141)).
+- `String.sub`, `String.byte` and `String.match` on a long non-ASCII string
+  no longer cost the whole string on every call ([#142](https://github.com/lauriszz123/saule/issues/142)).
+- A test file named after the module it imports (`tests/weather.sau`
+  importing `"weather"`) finds the project's module, not itself
+  ([#147](https://github.com/lauriszz123/saule/issues/147)).
+- `saule check` refuses an instance member read through its class, `self.n`
+  in a static function included, which stopped at run time with an internal
+  error. A class value is still typed as an instance elsewhere
+  ([#157](https://github.com/lauriszz123/saule/issues/157), still open).
+- `Fake.home` points `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME`
+  into the fake home too ([#158](https://github.com/lauriszz123/saule/issues/158)).
+- `self.method()` in a static function calls the class's static method
+  ([#161](https://github.com/lauriszz123/saule/issues/161)).
+- A built program lets go of its archive once its program is decoded,
+  instead of holding it while it runs ([#162](https://github.com/lauriszz123/saule/issues/162)).
+
 
 ## 26.38
 
