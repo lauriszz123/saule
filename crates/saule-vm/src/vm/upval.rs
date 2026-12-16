@@ -12,23 +12,12 @@
 //! iteration reuses the register under a fresh open upvalue. No allocation
 //! when nothing captures, and no `strong_count` probe.
 
+//!
+//! The cell itself is [`saule_runtime::value::Upvalue`], so the cycle
+//! collector can follow a closed one (`saule_runtime::gc`).
+
 use saule_runtime::Value;
-
-#[derive(Debug)]
-pub enum Upvalue {
-    /// Absolute index into the VM's register stack.
-    Open(u32),
-    Closed(Value),
-}
-
-impl Upvalue {
-    pub fn stack_index(&self) -> Option<u32> {
-        match self {
-            Upvalue::Open(i) => Some(*i),
-            Upvalue::Closed(_) => None,
-        }
-    }
-}
+pub use saule_runtime::value::Upvalue;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -178,6 +167,9 @@ impl Vm {
             }
             let cell = self.open_upvals.pop().expect("checked");
             let v = std::mem::replace(&mut self.stack[idx as usize], Value::Nil);
+            // A closed cell is a place a cycle can run through, like a
+            // table: `f = fn() f() end` holds itself. See `saule_runtime::gc`.
+            saule_runtime::gc::on_store(&v);
             *cell.borrow_mut() = Upvalue::Closed(v);
         }
     }

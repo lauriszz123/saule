@@ -816,7 +816,11 @@ impl Vm {
                         let target = cell.borrow().stack_index();
                         match target {
                             Some(i) => self.stack[i as usize] = v,
-                            None => *cell.borrow_mut() = Upvalue::Closed(v),
+                            None => {
+                                // As closing does; see `close_upvalues_slow`.
+                                saule_runtime::gc::on_store(&v);
+                                *cell.borrow_mut() = Upvalue::Closed(v)
+                            }
                         }
                     }
                     Op::CLOSEUP => self.close_upvalues((base + a) as u32),

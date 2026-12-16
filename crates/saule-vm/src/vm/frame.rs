@@ -114,6 +114,10 @@ impl VmFunction for Closure {
         self
     }
 
+    fn captures(&self) -> &[Rc<RefCell<Upvalue>>] {
+        &self.upvals
+    }
+
     /// Run this closure from outside the VM.
     ///
     /// The re-entrancy path: a native invoking its callable argument, an

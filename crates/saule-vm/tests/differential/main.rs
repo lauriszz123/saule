@@ -19,6 +19,7 @@ mod assignable;
 mod basics;
 mod classes;
 mod control_flow;
+mod cycles;
 mod dynamic;
 mod enums_match;
 mod errors;

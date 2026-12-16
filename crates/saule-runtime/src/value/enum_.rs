@@ -75,6 +75,33 @@ pub struct EnumVariantObject {
 }
 
 impl EnumVariantObject {
+    /// Call `f` with each value this variant holds: a tuple variant's
+    /// fields, and the table or value `.value` answers with once it has
+    /// one. Each is a reference of this variant's own, listed once, which
+    /// is what the cycle collector counts (`crate::gc`).
+    pub fn each_held(&self, mut f: impl FnMut(&Value)) {
+        for v in self.fields.as_slice() {
+            f(v);
+        }
+        if let Some(v) = self.value.get() {
+            f(v);
+        }
+    }
+
+    /// Whether this variant holds anything a cycle could run through.
+    pub fn holds_any(&self) -> bool {
+        !self.fields.as_slice().is_empty()
+            || self.value.get().is_some_and(|v| {
+                matches!(
+                    v,
+                    Value::Table(_)
+                        | Value::Instance(_)
+                        | Value::EnumVariant(_)
+                        | Value::VmFunction(_)
+                )
+            })
+    }
+
     /// A variant with a value of its own (`Red = "red"`), or with none yet.
     pub fn valued(
         enum_name: SauleStr,
