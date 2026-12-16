@@ -1009,7 +1009,7 @@ fn format_epoch(format: &str, epoch: i64) -> String {
             Some('M') => out.push_str(&number(mm as i64, 2)),
             Some('S') => out.push_str(&number(ss as i64, 2)),
             Some('p') => out.push_str(if hh < 12 { "AM" } else { "PM" }),
-            Some('y') => out.push_str(&number((y % 100) as i64, 2)),
+            Some('y') => out.push_str(&number(y % 100, 2)),
             Some('j') => out.push_str(&number(yday as i64, 3)),
             Some('w') => out.push_str(&wday.to_string()),
             Some('a') => out.push_str(&weekday[..3]),
