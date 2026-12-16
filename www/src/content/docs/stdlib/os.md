@@ -513,6 +513,56 @@ println(Os.tmpname() != Os.tmpname())   -- true
 </div>
 
 <div class="api-list">
+<details class="api-entry" id="os-getattribute">
+<summary><code class="api-sig"><span class="sig-fn">Os.getAttribute</span><span class="sig-punct">(</span><span class="sig-param">path</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">,</span> <span class="sig-param">name</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-type">string</span><span class="sig-punct">?</span></code></summary>
+
+
+The file's extended attribute `name` (Linux's `user.` attributes, such as
+`user.xdg.tags`, which file managers keep tags in), or `nil` where the file has
+none, its file system keeps none, or the platform has none.
+
+```saule
+local path: string = Os.tmpname()
+local f: File = Io.open(path, IoMode.Write)!
+f.close()
+
+-- Where the file system keeps them (a Linux disk; not a temporary one in
+-- memory everywhere, nor Windows), it reads back what was set.
+if Os.setAttribute(path, "user.xdg.tags", "red,work") then
+  println(Os.getAttribute(path, "user.xdg.tags"))   -- red,work
+end
+Os.remove(path)
+```
+
+
+</details>
+</div>
+
+<div class="api-list">
+<details class="api-entry" id="os-setattribute">
+<summary><code class="api-sig"><span class="sig-fn">Os.setAttribute</span><span class="sig-punct">(</span><span class="sig-param">path</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">,</span> <span class="sig-param">name</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">,</span> <span class="sig-param">value</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">?</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-type">boolean</span></code></summary>
+
+
+Sets the file's extended attribute `name` to `value`, or takes it away when
+`value` is `nil`. `false` where it could not be: no such file, a file system
+that keeps none (a FAT USB drive), or a platform with none.
+
+```saule
+local path: string = Os.tmpname()
+local f: File = Io.open(path, IoMode.Write)!
+f.close()
+
+Os.setAttribute(path, "user.xdg.tags", "blue")
+Os.setAttribute(path, "user.xdg.tags", nil)
+println(Os.getAttribute(path, "user.xdg.tags") == nil)   -- true
+Os.remove(path)
+```
+
+
+</details>
+</div>
+
+<div class="api-list">
 <details class="api-entry" id="os-fsinfo">
 <summary><code class="api-sig"><span class="sig-fn">Os.fsInfo</span><span class="sig-punct">(</span><span class="sig-param">path</span><span class="sig-punct">:</span> <span class="sig-type">string</span><span class="sig-punct">?</span><span class="sig-punct">)</span> <span class="sig-arrow">-&gt;</span> <span class="sig-type">FsInfo</span><span class="sig-punct">?</span></code></summary>
 
