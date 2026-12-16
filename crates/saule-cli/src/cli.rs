@@ -423,6 +423,11 @@ pub(crate) struct InitArgs {
     /// Scaffold a library — importable by other projects, with no entry point.
     #[arg(long)]
     pub lib: bool,
+
+    /// License to write as LICENSE and `license:`: MIT, Apache-2.0,
+    /// BSD-3-Clause, MPL-2.0 or none. A library is asked, MIT by default.
+    #[arg(long, value_name = "ID")]
+    pub license: Option<String>,
 }
 
 /// `saule install [<package>]`

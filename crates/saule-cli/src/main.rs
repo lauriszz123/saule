@@ -17,6 +17,7 @@ mod cli;
 mod disasm;
 mod fmt;
 mod init;
+mod licenses;
 mod pkg;
 mod project;
 mod repl;
@@ -172,7 +173,7 @@ fn real_main(stack_size: usize) {
         Command::Build(args) => bundle::cmd_build(args),
         Command::Check(args) => check::cmd_check(args.target, args.dump_type_coverage, args.json),
         Command::Fmt(args) => fmt::cmd_fmt(&args),
-        Command::Init(args) => init::cmd_init(&args.name, args.lib),
+        Command::Init(args) => init::cmd_init(&args.name, args.lib, args.license.as_deref()),
         Command::Install(args) => pkg::cmd_install(args.package),
         Command::Update(args) => pkg::cmd_update(args.package, args.check),
         Command::Remove(args) => pkg::cmd_remove(&args.package, args.purge),
@@ -408,6 +409,7 @@ mod tests {
             Some(Command::Init(args)) => {
                 assert_eq!(args.name, "demo");
                 assert!(args.lib);
+                assert_eq!(args.license, None);
             }
             other => panic!("expected init, got {other:?}"),
         }

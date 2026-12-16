@@ -130,7 +130,7 @@ matching, generics, error handling and the module system.
 | `saule check` | Typecheck without executing |
 | `saule test` | Run the tests in `tests/` and `*_test.sau` files |
 | `saule fmt -w <file>` | Format source in place (without `-w` it prints the result) |
-| `saule init [--lib]` | Scaffold a project or a library |
+| `saule init [--lib] [--license ID]` | Scaffold a project or a library, with a license |
 | `saule install` / `update` / `remove` / `list` | Manage dependencies |
 | `saule publish [--dry-run] [--no-release]` | Validate and publish a package |
 | `saule disasm` | Show the bytecode |
