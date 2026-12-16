@@ -99,6 +99,13 @@ history.
 
 ### Fixed
 
+- **Reference cycles through a closure or an enum payload are freed.** A
+  closure that captured the object holding it (`b.onClick = fn() … b …
+  end`), a closure kept in its own captured variable, and a cycle through an
+  enum payload (`n.next = Link.To(n)`) leaked for the life of the program;
+  the cycle collector now follows enum payloads, closures and what they
+  captured. 200,000 such objects went from 46–65 MB to 12 MB
+  ([#89](https://github.com/lauriszz123/saule/issues/89)).
 - A block-bodied lambda as the last argument fills the required function
   parameter its position gives it, not a later optional one ([#138](https://github.com/lauriszz123/saule/issues/138)).
 - `saule check` reports an import cycle at each import that leads back, as
