@@ -541,6 +541,26 @@ impl TableObject {
     /// `nil` if absent). Array slots are left untouched — use this only
     /// for the map portion.
     pub fn remove(&mut self, key: &Value) -> Value {
+        // A key in the array part: taken out, and every key after it keeps
+        // its own, laid in the map, the array ending before it. Left in
+        // the array, `t[1]` of `{a, b, c}` was never removed at all (a
+        // bar `uikit` forgot stayed in its list of bars, and every
+        // list's fade was laid out by a bar long gone).
+        if let Value::Int(i) = key
+            && *i >= 1
+            && let Some(slot) = (*i as usize).checked_sub(1)
+            && slot < self.array.len()
+        {
+            if slot + 1 == self.array.len() {
+                return self.array.pop().unwrap_or(Value::Nil);
+            }
+            let after = self.array.split_off(slot + 1);
+            let removed = self.array.pop().unwrap_or(Value::Nil);
+            for (n, value) in after.into_iter().enumerate() {
+                self.map.insert(TableKey::Int(*i + 1 + n as i64), value);
+            }
+            return removed;
+        }
         let Some(k) = TableKey::from_value(key) else {
             return Value::Nil;
         };
@@ -551,6 +571,26 @@ impl TableObject {
 #[cfg(test)]
 mod lease_tests {
     use super::*;
+
+    #[test]
+    fn a_key_in_the_array_is_removed_and_the_rest_keep_theirs() {
+        let item = |s: &str| Value::Int(s.len() as i64);
+        let mut t = TableObject::from_array(vec![item("a"), item("bb"), item("ccc")]);
+        assert!(matches!(t.remove(&Value::Int(1)), Value::Int(1)));
+        assert!(matches!(t.get(&Value::Int(1)), Value::Nil), "gone");
+        assert!(matches!(t.get(&Value::Int(2)), Value::Int(2)), "kept its key");
+        assert!(matches!(t.get(&Value::Int(3)), Value::Int(3)), "kept its key");
+        // The last one, and one past the end.
+        assert!(matches!(t.remove(&Value::Int(3)), Value::Int(3)));
+        assert!(matches!(t.get(&Value::Int(3)), Value::Nil));
+        assert!(matches!(t.remove(&Value::Int(9)), Value::Nil));
+        assert!(matches!(t.get(&Value::Int(2)), Value::Int(2)));
+        // From the end of the array.
+        let mut u = TableObject::from_array(vec![item("a"), item("bb")]);
+        assert!(matches!(u.remove(&Value::Int(2)), Value::Int(2)));
+        assert_eq!(u.array_len(), 1);
+        assert!(matches!(u.get(&Value::Int(1)), Value::Int(1)));
+    }
 
     #[test]
     fn an_array_nothing_writes_to_keeps_its_lease_and_is_never_copied() {

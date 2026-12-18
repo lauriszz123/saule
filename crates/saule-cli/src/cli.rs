@@ -612,7 +612,7 @@ impl Channel {
 
 /// A release number as the installer takes it: `26.34`, with or without a
 /// leading `v`.
-fn version_arg(raw: &str) -> Result<String, String> {
+pub(crate) fn version_arg(raw: &str) -> Result<String, String> {
     let v = raw.trim().trim_start_matches('v');
     let mut parts = v.split('.');
     let numeric =

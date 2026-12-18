@@ -60,6 +60,18 @@ remembered, so later upgrades stay on it. Full details, options and a
 build-from-source path are in the
 [installation guide](https://lauriszz123.github.io/saule/guides/installation/).
 
+### Update notices
+
+Release builds check the remembered update channel in the background at most
+once a day per channel. The check uses the same installer lookup as `saule upgrade`: it
+fetches the installer and asks GitHub for release information. It doesn't
+upload your source files or dependency list. The result is cached in
+`SAULE_HOME` (`~/.saule` by default). Normal commands don't wait for the check.
+
+A newer cached release is announced once, on stderr, when stderr is a terminal.
+Checks are skipped in CI and development builds. Set `SAULE_NO_UPDATE_CHECK=1`
+to disable automatic notices and checks; `saule upgrade` still works manually.
+
 ## A taste
 
 ```luau
