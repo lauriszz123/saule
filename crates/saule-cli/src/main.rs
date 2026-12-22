@@ -23,6 +23,7 @@ mod project;
 mod repl;
 mod run;
 mod test;
+mod uninstall;
 mod update_notice;
 mod upgrade;
 
@@ -155,8 +156,12 @@ fn real_main(stack_size: usize) {
     }
 
     let cli = Cli::parse();
-    // `saule upgrade` finds the newest release itself.
-    if !matches!(cli.command, Some(Command::Upgrade(_))) {
+    // `saule upgrade` finds the newest release itself, and a saule being
+    // uninstalled has no use for one.
+    if !matches!(
+        cli.command,
+        Some(Command::Upgrade(_) | Command::Uninstall(_))
+    ) {
         update_notice::maybe_notice();
     }
 
@@ -187,6 +192,7 @@ fn real_main(stack_size: usize) {
         Command::Remove(args) => pkg::cmd_remove(&args.package, args.purge),
         Command::List(args) => pkg::cmd_list(args.global),
         Command::Upgrade(args) => upgrade::cmd_upgrade(args),
+        Command::Uninstall(args) => uninstall::cmd_uninstall(args),
         Command::Disasm(args) => disasm::cmd_disasm(args.target, args.deps),
         Command::Test(args) => test::cmd_test(
             args.target,

@@ -8,6 +8,15 @@ history.
 
 ### Added
 
+- **`saule uninstall`, and an uninstaller next to the installer.**
+  `curl -fsSL https://lauriszz123.github.io/saule/uninstall.sh | sh`, or
+  `irm https://lauriszz123.github.io/saule/uninstall.ps1 | iex` on Windows,
+  undoes what the installer did: Saule's files in `SAULE_HOME`, the line in
+  each shell profile, the fish snippet, and the entry in the Windows user
+  `Path`. The rest of each profile stays exactly as it was, and so does
+  anything else in `SAULE_HOME`. A folder with no `saule` in its `bin` is
+  left alone. Installed packages go only when confirmed, or with `--yes`
+  ([#69](https://github.com/lauriszz123/saule/issues/69)).
 - **`saule install --offline`.** Installs what `saule.lock` records from
   what is installed already, for CI or a machine with no network. Each
   package has to be installed at the commit `saule.lock` records; the first

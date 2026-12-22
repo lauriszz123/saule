@@ -450,3 +450,28 @@ saule upgrade --version 26.35    # and back again
 
 `saule upgrade` is new in 26.36. Earlier versions update by running the install
 command again.
+
+## `saule uninstall`
+
+Remove Saule from this machine.
+
+```sh
+saule uninstall [--yes | --keep-packages]
+```
+
+| Option | Description |
+|---|---|
+| `-y`, `--yes` | Remove installed packages too, without asking |
+| `--keep-packages` | Keep installed packages, without asking |
+
+It runs the same steps as the [uninstaller](/saule/guides/installation/#uninstalling):
+what the installer put in `~/.saule` (`SAULE_HOME`) goes, and so does the line it
+added to each shell profile, or on Windows its entry in the user `Path`. Only what
+Saule wrote is removed: anything else in `SAULE_HOME` stays, and so does the
+folder then. Installed packages go only when confirmed on the terminal or given
+`--yes`; with no terminal to ask on, they stay. Editor plugins are not removed.
+
+On Windows the removal finishes just after the command exits, as Windows cannot
+delete a running `saule.exe`. Close any editor running `saule-lsp` first.
+
+`saule uninstall` is new in 26.40.

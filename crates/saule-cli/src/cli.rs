@@ -81,6 +81,7 @@ pub(crate) enum Command {
     Remove(RemoveArgs),
     List(ListArgs),
     Upgrade(UpgradeArgs),
+    Uninstall(UninstallArgs),
     Disasm(DisasmArgs),
     Test(TestArgs),
 }
@@ -600,6 +601,36 @@ pub(crate) struct UpgradeArgs {
     /// Overwrite a saule the installer did not put there without asking.
     #[arg(long, short = 'y')]
     pub yes: bool,
+}
+
+/// `saule uninstall [--yes | --keep-packages]`
+#[derive(Debug, Args)]
+#[command(
+    about = "Remove Saule from this machine",
+    long_about = "\
+Remove Saule from this machine: what the installer put in SAULE_HOME
+(~/.saule by default), and the line it added to each shell profile (on
+Windows, its entry in the user Path).
+
+  saule uninstall                  asks before removing installed packages
+  saule uninstall --yes            removes them too, without asking
+  saule uninstall --keep-packages  keeps them, without asking
+
+This runs the same steps as `curl -fsSL .../uninstall.sh | sh` (uninstall.ps1
+on Windows). Only what Saule wrote is removed: anything else in SAULE_HOME
+stays, and so does the folder then. Without a terminal to ask on, installed
+packages stay.
+
+Editor plugins are not removed; each editor removes its own."
+)]
+pub(crate) struct UninstallArgs {
+    /// Remove installed packages too, without asking.
+    #[arg(long, short = 'y', conflicts_with = "keep_packages")]
+    pub yes: bool,
+
+    /// Keep installed packages, without asking.
+    #[arg(long)]
+    pub keep_packages: bool,
 }
 
 /// Which releases `saule upgrade` follows. The installer defines both: see

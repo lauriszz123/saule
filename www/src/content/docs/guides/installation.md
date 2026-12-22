@@ -165,7 +165,7 @@ The plugins also look in `~/.saule/bin` directly, so an IDE started from the Doc
 or Finder finds the toolchain even though it never read `~/.zshrc`.
 :::
 
-## Updating and uninstalling
+## Updating
 
 To update, run:
 
@@ -178,10 +178,47 @@ nothing newer. `saule upgrade --check` only reports, and `--version 26.35` goes
 back to an earlier release. See [`saule upgrade`](/saule/reference/cli/#saule-upgrade).
 Saule 26.35 and older have no `saule upgrade`: run the install command again.
 
-To uninstall, delete `~/.saule` (on Windows, `%USERPROFILE%\\.saule`), which also
-removes every installed package. Then remove the line the installer added to the
-shell profile, such as `~/.zshrc`, or on Windows remove `.saule\\bin` from the user
-`Path`.
+## Uninstalling
+
+```sh
+saule uninstall
+```
+
+Or, without a working `saule`, the uninstaller served next to the installer:
+
+```sh
+curl -fsSL https://lauriszz123.github.io/saule/uninstall.sh | sh
+```
+
+```powershell
+irm https://lauriszz123.github.io/saule/uninstall.ps1 | iex
+```
+
+It removes what the installer put in `~/.saule` (`SAULE_HOME`, honoured as the
+installer honours it), the line the installer added to `~/.zshrc`, `~/.bashrc` and
+`~/.profile`, and the fish snippet. On Windows it removes `.saule\bin` from the user
+`Path`. Every profile keeps the rest of its text exactly, and a second run finds
+nothing to remove.
+
+Only what Saule wrote is removed. Anything else in `SAULE_HOME` stays, and so does
+the folder then. A folder with no `saule` in its `bin` is not taken for a Saule
+home, so a mistyped `SAULE_HOME` cannot empty another one.
+
+Installed packages (`packages/` and `native_packages/`) go only when confirmed.
+Without a terminal to ask on, they stay. To answer in advance:
+
+| Run as | Remove packages too | Keep packages |
+|---|---|---|
+| `saule uninstall` | `--yes` | `--keep-packages` |
+| `uninstall.sh` | `\| sh -s -- --yes`, or `SAULE_UNINSTALL_YES=1` | `--keep-packages`, or `SAULE_KEEP_PACKAGES=1` |
+| `uninstall.ps1` | `$env:SAULE_UNINSTALL_YES='1'` | `$env:SAULE_KEEP_PACKAGES='1'` |
+
+On Windows, close any running `saule` and any editor running `saule-lsp` first:
+Windows cannot delete a program that is running.
+
+Editor plugins are installed by each editor, and removed there: the Extensions
+view in VS Code, Settings › Plugins in JetBrains IDEs, and the plugin manager's
+list in Neovim.
 
 ## Editor support
 
