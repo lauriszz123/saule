@@ -14,7 +14,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use tower_lsp::lsp_types::Url;
+use tower_lsp_server::ls_types::Uri;
 
 const CREATED: i32 = 1;
 const CHANGED: i32 = 2;
@@ -39,7 +39,7 @@ impl Drop for Server {
 /// Built by the URL crate rather than by hand: a Windows path is not a URI
 /// with `file://` in front of it, and `canonicalize` hands back `\\?\C:\…`.
 fn uri(path: &Path) -> String {
-    Url::from_file_path(path)
+    Uri::from_file_path(path)
         .expect("test paths are absolute")
         .to_string()
 }

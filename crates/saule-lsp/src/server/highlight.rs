@@ -4,12 +4,12 @@
 //! goto-definition and find-references, so what gets highlighted stays
 //! in sync with what those features see.
 
-use tower_lsp::lsp_types::{DocumentHighlight, DocumentHighlightKind, Position, Url};
+use tower_lsp_server::ls_types::{DocumentHighlight, DocumentHighlightKind, Position, Uri};
 
 use crate::line_index::LineIndex;
 use crate::refs;
 
-use super::{Backend, canonical};
+use super::{Backend, canonical, uri_to_path};
 
 impl Backend {
     /// Resolve the cursor and return one highlight per occurrence in
@@ -17,7 +17,7 @@ impl Backend {
     /// [`DocumentHighlightKind::WRITE`]; reference sites
     /// [`DocumentHighlightKind::READ`]. Returns an empty vec for
     /// closed documents, lex/parse failures, or cursors on whitespace.
-    pub(super) async fn highlights_at(&self, uri: &Url, pos: Position) -> Vec<DocumentHighlight> {
+    pub(super) async fn highlights_at(&self, uri: &Uri, pos: Position) -> Vec<DocumentHighlight> {
         let entry = match self.docs.get(uri.as_str()) {
             Some(e) => e,
             None => return Vec::new(),
@@ -32,9 +32,7 @@ impl Backend {
         // Seed the registries from this file's imports so receiver-class
         // resolution inside `find_symbol_at` matches what the diagnostic
         // pipeline saw last.
-        let module_dir = uri
-            .to_file_path()
-            .ok()
+        let module_dir = uri_to_path(uri)
             .and_then(|p| canonical(&p))
             .and_then(|p| p.parent().map(|d| d.to_path_buf()));
         let _guard = self.analysis_lock.lock().await;

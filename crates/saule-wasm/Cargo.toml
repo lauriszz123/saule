@@ -27,10 +27,10 @@ saule-typeck = { path = "../saule-typeck" }
 saule-fmt = { path = "../saule-fmt" }
 # The language server's completion engine, so the playground suggests what
 # an editor would: scope- and type-aware rather than matched by text.
-# `server` off: that is tower-lsp, tokio and native loading, none of which
+# `server` off: that is tower-lsp-server, tokio and native loading, none of which
 # builds for wasm, and none of which completion needs.
 saule-lsp = { path = "../saule-lsp", default-features = false }
-lsp-types = "0.94.1"
+ls-types = "0.0.6"
 # `native-packages` off: the browser cannot dlopen a shared library, and
 # leaving it on would pull `libloading`, which does not build for wasm.
 saule-runtime = { path = "../saule-runtime", default-features = false }

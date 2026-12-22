@@ -36,9 +36,9 @@ pub(crate) use repair::*;
 pub(crate) use textual::*;
 pub(crate) use walk::*;
 
-use lsp_types::SignatureHelp;
+use ls_types::SignatureHelp;
 #[cfg(feature = "server")]
-use lsp_types::{Position, Url};
+use ls_types::{Position, Uri};
 use saule_ast::{Module, Param, Type};
 use saule_semantic::{lookup_function, lookup_method, with_classes};
 
@@ -46,7 +46,7 @@ use saule_semantic::{lookup_function, lookup_method, with_classes};
 use crate::line_index::LineIndex;
 
 #[cfg(feature = "server")]
-use super::{Backend, canonical};
+use super::{Backend, canonical, uri_to_path};
 
 #[cfg(feature = "server")]
 impl Backend {
@@ -56,7 +56,7 @@ impl Backend {
     /// closed / fails to parse.
     pub(super) async fn signature_help_at(
         &self,
-        uri: &Url,
+        uri: &Uri,
         pos: Position,
     ) -> Option<SignatureHelp> {
         let entry = self.docs.get(uri.as_str())?;
@@ -69,9 +69,7 @@ impl Backend {
         // Seed registries from the last successfully-parsed view of
         // this module so identifier resolution works even when the
         // current edit is mid-keystroke and the parser fails.
-        let module_dir = uri
-            .to_file_path()
-            .ok()
+        let module_dir = uri_to_path(uri)
             .and_then(|p| canonical(&p))
             .and_then(|p| p.parent().map(|d| d.to_path_buf()));
         let _guard = self.analysis_lock.lock().await;
@@ -145,7 +143,7 @@ impl Backend {
     /// screenshot of the popup. Set `SAULE_LSP_TRACE=1` to enable.
     pub(super) async fn trace_signature_help(
         &self,
-        uri: &Url,
+        uri: &Uri,
         pos: Position,
         help: &Option<SignatureHelp>,
     ) {
@@ -172,7 +170,7 @@ impl Backend {
             .unwrap_or("<none>");
         self.client
             .log_message(
-                lsp_types::MessageType::INFO,
+                ls_types::MessageType::INFO,
                 format!(
                     "sighelp {}:{} -> {got}  ::  {marked}",
                     pos.line, pos.character

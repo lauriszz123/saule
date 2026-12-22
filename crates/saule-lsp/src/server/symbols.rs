@@ -10,7 +10,7 @@
 
 use crate::hover::render::render_type_ref;
 use saule_ast::{ClassMember, Decl, EnumVariant, Method, Module, Stmt, TypeRef};
-use tower_lsp::lsp_types::{DocumentSymbol, SymbolKind, Url};
+use tower_lsp_server::ls_types::{DocumentSymbol, SymbolKind, Uri};
 
 use crate::line_index::LineIndex;
 use crate::server::sighelp::render_type;
@@ -20,7 +20,7 @@ use super::Backend;
 impl Backend {
     /// Build the outline for `uri` from the cached source. Returns
     /// `None` when the document is closed or fails to parse.
-    pub(super) async fn document_symbols(&self, uri: &Url) -> Option<Vec<DocumentSymbol>> {
+    pub(super) async fn document_symbols(&self, uri: &Uri) -> Option<Vec<DocumentSymbol>> {
         let entry = self.docs.get(uri.as_str())?;
         let source = entry.source.clone();
         drop(entry);

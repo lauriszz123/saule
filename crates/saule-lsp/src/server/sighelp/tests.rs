@@ -4,7 +4,7 @@
 
 use super::*;
 use std::sync::Once;
-use tower_lsp::lsp_types::{ParameterLabel, SignatureInformation};
+use tower_lsp_server::ls_types::{ParameterLabel, SignatureInformation};
 
 fn init_stdlib() {
     static ONCE: Once = Once::new();

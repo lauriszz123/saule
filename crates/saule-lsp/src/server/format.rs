@@ -3,11 +3,11 @@
 
 use saule_fmt::{Comment, CommentKind, FmtOptions};
 use saule_lexer::Token;
-use tower_lsp::lsp_types::{FormattingOptions, Position, TextEdit, Url};
+use tower_lsp_server::ls_types::{FormattingOptions, Position, TextEdit, Uri};
 
 use crate::line_index::LineIndex;
 
-use super::Backend;
+use super::{Backend, uri_to_path};
 
 /// Map the editor's LSP formatting options onto the printer's configuration.
 ///
@@ -41,9 +41,9 @@ fn fmt_options(options: &FormattingOptions) -> FmtOptions {
 /// keeps Reformat and `saule fmt -w` producing byte-identical files. A
 /// project that declares nothing leaves the editor in charge, which is the
 /// previous behaviour. See `saule_fmt::config` for the full precedence.
-fn resolve_options(uri: &Url, options: &FormattingOptions) -> FmtOptions {
+fn resolve_options(uri: &Uri, options: &FormattingOptions) -> FmtOptions {
     let base = fmt_options(options);
-    let Ok(path) = uri.to_file_path() else {
+    let Some(path) = uri_to_path(uri) else {
         // Untitled / non-file buffers have no project to consult.
         return base;
     };
@@ -60,7 +60,7 @@ impl Backend {
     /// buffer untouched on error.
     pub(super) async fn format_document(
         &self,
-        uri: &Url,
+        uri: &Uri,
         options: &FormattingOptions,
     ) -> Option<Vec<TextEdit>> {
         let entry = self.docs.get(uri.as_str())?;
@@ -77,7 +77,7 @@ impl Backend {
         let line_index = LineIndex::new(&source);
         let end = line_index.position(&source, source.len());
         Some(vec![TextEdit {
-            range: tower_lsp::lsp_types::Range {
+            range: tower_lsp_server::ls_types::Range {
                 start: Position::new(0, 0),
                 end,
             },
@@ -199,7 +199,7 @@ mod tests {
         .unwrap();
         let file = src_dir.join("TestPanel.sau");
         std::fs::write(&file, SRC).unwrap();
-        let uri = Url::from_file_path(&file).unwrap();
+        let uri = Uri::from_file_path(&file).unwrap();
 
         let resolved = resolve_options(&uri, &opts(2, true));
         assert!(resolved.use_tabs, "config should win over insertSpaces");
@@ -216,7 +216,7 @@ mod tests {
         std::fs::write(root.join("saule.config"), "name: \"demo\"\n").unwrap();
         let file = root.join("a.sau");
         std::fs::write(&file, SRC).unwrap();
-        let uri = Url::from_file_path(&file).unwrap();
+        let uri = Uri::from_file_path(&file).unwrap();
 
         let resolved = resolve_options(&uri, &opts(4, true));
         assert_eq!(resolved, fmt_options(&opts(4, true)));

@@ -5,7 +5,7 @@
 
 use saule_lsp::server::Backend;
 use saule_lsp::transport;
-use tower_lsp::{LspService, Server};
+use tower_lsp_server::{LspService, Server};
 
 /// Stack for every thread that runs analysis.
 ///
@@ -13,7 +13,7 @@ use tower_lsp::{LspService, Server};
 /// over a tree that mirrors the user's source — the parser, type checker,
 /// hover walker and formatter all descend it — so stack depth is bounded by how
 /// deeply the *input* nests, not by anything the server chooses. Windows gives
-/// a process's main thread 1 MiB; macOS and Linux give 8. `tower_lsp::Server`
+/// a process's main thread 1 MiB; macOS and Linux give 8. `tower_lsp_server::Server`
 /// polls the service inline in the future it is driving, so on Windows every
 /// handler ran on that 1 MiB with tower-lsp's own async state machines already
 /// sitting on it.
