@@ -21,6 +21,21 @@ history.
   is not a terminal, or with `SAULE_NO_UPDATE_CHECK=1`. Built by
   Hexadecimall ([#159](https://github.com/lauriszz123/saule/issues/159)).
 
+### Fixed
+
+- **A class imported under another name is that class.** After
+  `from shine import Graphics, Canvas as Picture`, what the import brings
+  in names shine's class `Picture` too, so `Graphics.getCanvas()` fits a
+  `Picture?`, and a `Canvas` that another import binds stays another class
+  ([#143](https://github.com/lauriszz123/saule/issues/143)).
+- **`Table.removeKey` takes out a key in a table's array part.** It did
+  nothing for one; the keys after it keep theirs
+  ([#169](https://github.com/lauriszz123/saule/issues/169)).
+- **A member read or write by name compiles past a chunk's 255th
+  constant.** The compiler refused one. It is now `GETFXW` or `SETFXW`,
+  with the name in an `EXTRAARG`
+  ([#170](https://github.com/lauriszz123/saule/issues/170)).
+
 ## 26.39
 
 ### Added
