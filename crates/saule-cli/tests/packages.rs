@@ -404,7 +404,11 @@ fn offline_wants_the_commit_saule_lock_records() {
 
     let out = s.saule(&proj, &["install", "--offline"]);
     assert!(!out.status.success(), "{}", stdout(&out));
-    assert!(stderr(&out).contains("is not installed at v1 (0000000"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("is not installed at v1 (0000000"),
+        "{}",
+        stderr(&out)
+    );
 }
 
 /// Without a commit in saule.lock there is nothing to install offline.
@@ -418,7 +422,11 @@ fn offline_needs_the_commit_from_saule_lock() {
 
     let out = s.saule(&proj, &["install", "--offline"]);
     assert!(!out.status.success(), "{}", stdout(&out));
-    assert!(stderr(&out).contains("no commit in saule.lock"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("no commit in saule.lock"),
+        "{}",
+        stderr(&out)
+    );
 }
 
 /// Installs are global and shared: a second project gets the package without
