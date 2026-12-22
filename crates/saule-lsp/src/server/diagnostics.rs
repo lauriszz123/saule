@@ -6,20 +6,20 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use saule_ast::{Decl, Module, Stmt};
-use tower_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, Url};
+use tower_lsp_server::ls_types::{Diagnostic, DiagnosticSeverity, Uri};
 
 use crate::line_index::LineIndex;
 
-use super::{Backend, Document, canonical, path_to_uri};
+use super::{Backend, Document, canonical, path_to_uri, uri_to_path};
 
 impl Backend {
     /// so stale results from an older revision can be discarded.
-    pub(super) async fn update(&self, uri: Url, source: String, version: i32) {
+    pub(super) async fn update(&self, uri: Uri, source: String, version: i32) {
         // Into the database first: this file's new text is an input to
         // every answer derived from it, including every *other* file's
         // import seed. What survives the edit is decided by the dependency
         // graph, not here.
-        if let Some(abs) = uri.to_file_path().ok().and_then(|p| canonical(&p)) {
+        if let Some(abs) = uri_to_path(&uri).and_then(|p| canonical(&p)) {
             self.with_db(|db| db.set_overlay(&abs, source.clone()));
             // A file made after startup is only ever *announced* by file
             // watching, which some clients never offer — Neovim on Linux
@@ -45,8 +45,8 @@ impl Backend {
     /// Re-analyse `uri` from the cached source (or disk) and publish
     /// diagnostics, then chase the reverse-import graph and re-publish
     /// every file that imports this one so cross-file errors stay live.
-    pub(super) async fn refresh(&self, uri: Url) {
-        let abs = uri.to_file_path().ok().and_then(|p| canonical(&p));
+    pub(super) async fn refresh(&self, uri: Uri) {
+        let abs = uri_to_path(&uri).and_then(|p| canonical(&p));
         if let Some(a) = &abs {
             self.refresh_path(a, uri.clone()).await;
             self.refresh_importers(a).await;
@@ -111,8 +111,8 @@ impl Backend {
         let open: Vec<String> = self.docs.iter().map(|d| d.key().clone()).collect();
         paths.extend(
             open.iter()
-                .filter_map(|uri| Url::parse(uri).ok())
-                .filter_map(|uri| uri.to_file_path().ok())
+                .filter_map(|uri| uri.parse::<Uri>().ok())
+                .filter_map(|uri| uri_to_path(&uri))
                 .filter_map(|p| canonical(&p)),
         );
         for path in paths {
@@ -139,7 +139,7 @@ impl Backend {
 
     /// Analyse a single file by absolute path. Source is taken from the
     /// open-document cache if present, otherwise read from disk.
-    pub(super) async fn refresh_path(&self, abs: &Path, uri: Url) {
+    pub(super) async fn refresh_path(&self, abs: &Path, uri: Uri) {
         let uri = self.open_uris.get(abs).map_or(uri, |open| open.clone());
         let (source, version) = if let Some(entry) = self.docs.get(uri.as_str()) {
             let s = entry.source.clone();
@@ -173,7 +173,7 @@ impl Backend {
 
     async fn collect_diagnostics(
         &self,
-        uri: &Url,
+        uri: &Uri,
         source: &str,
         module_dir: Option<PathBuf>,
         abs_path: Option<&Path>,

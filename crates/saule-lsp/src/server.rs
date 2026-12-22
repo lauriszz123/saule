@@ -52,9 +52,9 @@ use dashmap::DashMap;
 #[cfg(feature = "server")]
 use tokio::sync::Mutex;
 #[cfg(feature = "server")]
-use tower_lsp::jsonrpc::Result;
+use tower_lsp_server::jsonrpc::Result;
 #[cfg(feature = "server")]
-use tower_lsp::lsp_types::{
+use tower_lsp_server::ls_types::{
     DidChangeTextDocumentParams, DidChangeWatchedFilesParams,
     DidChangeWatchedFilesRegistrationOptions, DidCloseTextDocumentParams,
     DidOpenTextDocumentParams, DidSaveTextDocumentParams, DocumentFormattingParams,
@@ -64,10 +64,10 @@ use tower_lsp::lsp_types::{
     InitializeParams, InitializeResult, InitializedParams, InlayHint, InlayHintParams, Location,
     MessageType, OneOf, ReferenceParams, Registration, SaveOptions, ServerCapabilities, ServerInfo,
     SignatureHelp, SignatureHelpOptions, SignatureHelpParams, TextDocumentSyncCapability,
-    TextDocumentSyncKind, TextDocumentSyncOptions, TextDocumentSyncSaveOptions, TextEdit, Url,
+    TextDocumentSyncKind, TextDocumentSyncOptions, TextDocumentSyncSaveOptions, TextEdit, Uri,
 };
 #[cfg(feature = "server")]
-use tower_lsp::{Client, LanguageServer};
+use tower_lsp_server::{Client, LanguageServer};
 
 pub use completion::complete;
 
@@ -98,7 +98,7 @@ pub struct Backend {
     /// `file:///C:/...`. Anything reaching an open file by way of its path, as
     /// refreshing an importer does, has to come back through here to find its
     /// buffer and to answer under the name the editor knows it by.
-    pub(crate) open_uris: DashMap<PathBuf, Url>,
+    pub(crate) open_uris: DashMap<PathBuf, Uri>,
     /// Every `.sau` file discovered under any workspace root, whether
     /// or not it's currently open. Keyed by absolute canonical path —
     /// the same key shape we use for the import graph.
@@ -169,7 +169,7 @@ impl Backend {
     /// Only a clean parse updates the shape. Learning from a recovered tree
     /// would feed the repair's own guesses back into it, and a wrong guess
     /// would then reinforce itself for the rest of the session.
-    pub(crate) fn syntax(&self, uri: &Url, source: &str) -> saule_ast::Module {
+    pub(crate) fn syntax(&self, uri: &Uri, source: &str) -> saule_ast::Module {
         self.parsed(uri, source).module.clone()
     }
 
@@ -178,8 +178,8 @@ impl Backend {
     /// Both the tree and the shape memory live in [`saule_db::Db`], so a
     /// handler that asks twice on one keystroke — Neovim fires `didChange`,
     /// completion, signature help and inlay hints together — parses once.
-    pub(crate) fn parsed(&self, uri: &Url, source: &str) -> std::sync::Arc<saule_db::Parsed> {
-        match uri.to_file_path().ok().and_then(|p| canonical(&p)) {
+    pub(crate) fn parsed(&self, uri: &Uri, source: &str) -> std::sync::Arc<saule_db::Parsed> {
+        match uri_to_path(uri).and_then(|p| canonical(&p)) {
             Some(abs) => {
                 let open = self.docs.contains_key(uri.as_str());
                 self.with_db(|db| {
@@ -236,11 +236,11 @@ impl Backend {
     /// import paths resolve against.
     pub(crate) fn import_seed(
         &self,
-        uri: &Url,
+        uri: &Uri,
         module: &saule_ast::Module,
         dir: &Path,
     ) -> saule_semantic::ModuleSeed {
-        let doc_path = uri.to_file_path().ok();
+        let doc_path = uri_to_path(uri);
         self.import_seed_at(doc_path.as_deref(), module, dir)
     }
 
@@ -408,7 +408,6 @@ impl Backend {
 }
 
 #[cfg(feature = "server")]
-#[tower_lsp::async_trait]
 impl LanguageServer for Backend {
     async fn initialize(&self, params: InitializeParams) -> Result<InitializeResult> {
         // Capture every workspace root the client advertised so the
@@ -417,7 +416,7 @@ impl LanguageServer for Backend {
         let mut roots: Vec<PathBuf> = Vec::new();
         if let Some(folders) = params.workspace_folders {
             for folder in folders {
-                if let Ok(p) = folder.uri.to_file_path() {
+                if let Some(p) = uri_to_path(&folder.uri) {
                     roots.push(p);
                 }
             }
@@ -425,7 +424,7 @@ impl LanguageServer for Backend {
         #[allow(deprecated)]
         if roots.is_empty()
             && let Some(root_uri) = params.root_uri
-            && let Ok(p) = root_uri.to_file_path()
+            && let Some(p) = uri_to_path(&root_uri)
         {
             roots.push(p);
         }
@@ -466,11 +465,11 @@ impl LanguageServer for Backend {
                 document_highlight_provider: Some(OneOf::Left(true)),
                 document_symbol_provider: Some(OneOf::Left(true)),
                 // "Run" over each test (`lens.rs`).
-                code_lens_provider: Some(tower_lsp::lsp_types::CodeLensOptions {
+                code_lens_provider: Some(tower_lsp_server::ls_types::CodeLensOptions {
                     resolve_provider: Some(false),
                 }),
-                inlay_hint_provider: Some(tower_lsp::lsp_types::OneOf::Left(true)),
-                completion_provider: Some(tower_lsp::lsp_types::CompletionOptions {
+                inlay_hint_provider: Some(tower_lsp_server::ls_types::OneOf::Left(true)),
+                completion_provider: Some(tower_lsp_server::ls_types::CompletionOptions {
                     // `.` opens member completion; the rest re-trigger after
                     // a type annotation or a new argument.
                     trigger_characters: Some(vec![
@@ -511,6 +510,8 @@ impl LanguageServer for Backend {
                 name: "saule-lsp".to_string(),
                 version: Some(saule_version::FULL.to_string()),
             }),
+            // clangd's extension; positions are UTF-16, the protocol's default.
+            offset_encoding: None,
         })
     }
 
@@ -535,21 +536,21 @@ impl LanguageServer for Backend {
     /// startup.
     async fn did_change_watched_files(&self, params: DidChangeWatchedFilesParams) {
         let mut structural = false;
-        let mut touched: Vec<(PathBuf, Url)> = Vec::new();
+        let mut touched: Vec<(PathBuf, Uri)> = Vec::new();
 
         for event in &params.changes {
             // `saule.config` decides how imports resolve at all, so a
             // change to it invalidates every cached seed and the project
             // info the resolver reads.
-            if event.uri.path().ends_with("saule.config") {
+            if event.uri.path().as_str().ends_with("saule.config") {
                 self.reload_project_info().await;
                 structural = true;
                 continue;
             }
-            let Some(abs) = event.uri.to_file_path().ok().and_then(|p| canonical(&p)) else {
+            let Some(abs) = uri_to_path(&event.uri).and_then(|p| canonical(&p)) else {
                 // A deleted path can't be canonicalised — it's gone. Fall
                 // back to the raw path so removal still finds its entry.
-                if let Ok(raw) = event.uri.to_file_path() {
+                if let Some(raw) = uri_to_path(&event.uri) {
                     self.workspace_files.remove(&raw);
                     self.rev_imports.remove(&raw);
                     self.with_db(|db| db.file_changed(&raw));
@@ -644,18 +645,18 @@ impl LanguageServer for Backend {
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
         let uri = params.text_document.uri;
         self.docs.remove(uri.as_str());
-        if let Some(abs) = uri.to_file_path().ok().and_then(|p| canonical(&p)) {
+        if let Some(abs) = uri_to_path(&uri).and_then(|p| canonical(&p)) {
             self.open_uris.remove(&abs);
         }
         // The overlay stops answering for this path, so importers now
         // see the on-disk text instead of the buffer — a different seed.
-        if let Some(abs) = uri.to_file_path().ok().and_then(|p| canonical(&p)) {
+        if let Some(abs) = uri_to_path(&uri).and_then(|p| canonical(&p)) {
             self.with_db(|db| db.clear_overlay(&abs));
         }
         // Don't clear diagnostics — the file is still part of the
         // workspace. Re-analyse from disk so the Problems pane keeps
         // showing any errors that were live when the user closed it.
-        let abs = uri.to_file_path().ok().and_then(|p| canonical(&p));
+        let abs = uri_to_path(&uri).and_then(|p| canonical(&p));
         if let Some(abs) = &abs
             && self.workspace_files.contains_key(abs)
         {
@@ -744,8 +745,8 @@ impl LanguageServer for Backend {
 
     async fn code_lens(
         &self,
-        params: tower_lsp::lsp_types::CodeLensParams,
-    ) -> Result<Option<Vec<tower_lsp::lsp_types::CodeLens>>> {
+        params: tower_lsp_server::ls_types::CodeLensParams,
+    ) -> Result<Option<Vec<tower_lsp_server::ls_types::CodeLens>>> {
         Ok(self.code_lenses(&params.text_document.uri).await)
     }
 
@@ -755,8 +756,8 @@ impl LanguageServer for Backend {
 
     async fn completion(
         &self,
-        params: tower_lsp::lsp_types::CompletionParams,
-    ) -> Result<Option<tower_lsp::lsp_types::CompletionResponse>> {
+        params: tower_lsp_server::ls_types::CompletionParams,
+    ) -> Result<Option<tower_lsp_server::ls_types::CompletionResponse>> {
         let p = params.text_document_position;
         Ok(self.completion_at(&p.text_document.uri, p.position).await)
     }
@@ -798,6 +799,35 @@ pub(crate) fn canonical(p: &Path) -> Option<PathBuf> {
 /// `publishDiagnostics`. Returns `None` if the path isn't absolute or
 /// contains invalid UTF-8 the URI crate rejects.
 #[cfg(feature = "server")]
-pub(crate) fn path_to_uri(p: &Path) -> Option<Url> {
-    Url::from_file_path(p).ok()
+pub(crate) fn path_to_uri(p: &Path) -> Option<Uri> {
+    Uri::from_file_path(p)
+}
+
+/// The file a `file://` URI names. `None` for any other scheme, such as an
+/// unsaved buffer's `untitled:`: `Uri::to_file_path` does not look at the
+/// scheme.
+#[cfg(feature = "server")]
+pub(crate) fn uri_to_path(uri: &Uri) -> Option<PathBuf> {
+    if !uri.scheme().as_str().eq_ignore_ascii_case("file") {
+        return None;
+    }
+    uri.to_file_path().map(std::borrow::Cow::into_owned)
+}
+
+#[cfg(all(test, feature = "server"))]
+mod uri_tests {
+    use super::*;
+
+    #[test]
+    fn a_file_uri_is_its_path_and_back() {
+        let dir = std::env::temp_dir();
+        let uri = path_to_uri(&dir).expect("an absolute path has a URI");
+        assert_eq!(uri_to_path(&uri), Some(dir));
+    }
+
+    #[test]
+    fn an_unsaved_buffer_has_no_path() {
+        let uri: Uri = "untitled:Untitled-1".parse().unwrap();
+        assert_eq!(uri_to_path(&uri), None);
+    }
 }

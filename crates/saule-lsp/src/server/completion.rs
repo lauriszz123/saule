@@ -34,12 +34,12 @@ pub(crate) use items::*;
 pub(crate) use repair::*;
 pub(crate) use walk::*;
 
-use lsp_types::{CompletionItem, CompletionItemKind};
+use ls_types::{CompletionItem, CompletionItemKind};
 #[cfg(feature = "server")]
-use lsp_types::{CompletionResponse, Position, Url};
+use ls_types::{CompletionResponse, Position, Uri};
 
 #[cfg(feature = "server")]
-use super::{Backend, canonical};
+use super::{Backend, canonical, uri_to_path};
 #[cfg(feature = "server")]
 use crate::line_index::LineIndex;
 
@@ -131,7 +131,7 @@ fn native_import_items() -> Vec<CompletionItem> {
 impl Backend {
     pub(super) async fn completion_at(
         &self,
-        uri: &Url,
+        uri: &Uri,
         pos: Position,
     ) -> Option<CompletionResponse> {
         let entry = self.docs.get(uri.as_str())?;
@@ -151,9 +151,7 @@ impl Backend {
             return Some(CompletionResponse::Array(filter(items, &prefix)));
         }
 
-        let module_dir = uri
-            .to_file_path()
-            .ok()
+        let module_dir = uri_to_path(uri)
             .and_then(|p| canonical(&p))
             .and_then(|p| p.parent().map(|d| d.to_path_buf()));
 
@@ -165,9 +163,7 @@ impl Backend {
         // remembered shape still describes this text. Asked of the database
         // rather than parsed here, because the patched buffer is not the
         // document and must never be what the shape is learned from.
-        let prior = uri
-            .to_file_path()
-            .ok()
+        let prior = uri_to_path(uri)
             .and_then(|p| canonical(&p))
             .and_then(|abs| self.with_db(|db| db.prior_shape(&abs)));
         let module = parse_tolerant(&patched, prior.as_ref())?;

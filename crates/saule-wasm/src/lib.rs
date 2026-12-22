@@ -318,7 +318,7 @@ pub struct Completion {
 /// members and a bare word offers the locals in scope — not every name the
 /// library has. The ranking is carried by the order of the array.
 pub fn complete(source: &str, offset: usize) -> Vec<Completion> {
-    use lsp_types::{CompletionItemKind as K, Documentation};
+    use ls_types::{CompletionItemKind as K, Documentation};
 
     saule_runtime::init();
     // The engine slices the source at `offset`; one off a char boundary

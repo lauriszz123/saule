@@ -5,7 +5,7 @@
 //! `saule.runTestFile` (`saule test FILE`).
 
 use saule_ast::TestKind;
-use tower_lsp::lsp_types::{CodeLens, Command, Range, Url};
+use tower_lsp_server::ls_types::{CodeLens, Command, Range, Uri};
 
 use crate::line_index::LineIndex;
 
@@ -17,7 +17,7 @@ pub(crate) const RUN_TEST: &str = "saule.runTest";
 pub(crate) const RUN_TEST_FILE: &str = "saule.runTestFile";
 
 impl Backend {
-    pub(super) async fn code_lenses(&self, uri: &Url) -> Option<Vec<CodeLens>> {
+    pub(super) async fn code_lenses(&self, uri: &Uri) -> Option<Vec<CodeLens>> {
         let entry = self.docs.get(uri.as_str())?;
         let source = entry.source.clone();
         drop(entry);
@@ -27,7 +27,7 @@ impl Backend {
     }
 }
 
-fn lenses(uri: &Url, items: &[saule_ast::TestItem], source: &str) -> Vec<CodeLens> {
+fn lenses(uri: &Uri, items: &[saule_ast::TestItem], source: &str) -> Vec<CodeLens> {
     if items.is_empty() {
         return Vec::new();
     }
@@ -79,7 +79,7 @@ mod tests {
     #[test]
     fn a_lens_runs_each_test_and_group_and_the_whole_file() {
         let source = "describe \"Cart\" do\n  test \"adds\" do\n  end\nend\nfn test_old()\nend\n";
-        let uri = Url::parse("file:///p/tests/cart_test.sau").unwrap();
+        let uri = "file:///p/tests/cart_test.sau".parse::<Uri>().unwrap();
         let found = lenses(&uri, &items(source), source);
         let shown: Vec<(u32, String, Option<String>)> = found
             .iter()
@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn a_file_without_tests_has_no_lenses() {
-        let uri = Url::parse("file:///p/src/main.sau").unwrap();
+        let uri = "file:///p/src/main.sau".parse::<Uri>().unwrap();
         assert!(lenses(&uri, &items("fn main()\nend\n"), "fn main()\nend\n").is_empty());
     }
 }

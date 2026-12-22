@@ -23,17 +23,17 @@ mod visit;
 
 use saule_ast::{CallArg, Decl, Expr, Module, Param, Stmt, Type};
 use std::collections::HashMap;
-use tower_lsp::lsp_types::{InlayHint, InlayHintKind, InlayHintLabel, Url};
+use tower_lsp_server::ls_types::{InlayHint, InlayHintKind, InlayHintLabel, Uri};
 
 use crate::line_index::LineIndex;
 
-use super::{Backend, canonical};
+use super::{Backend, canonical, uri_to_path};
 
 impl Backend {
     /// Compute inlay hints for `uri`. Re-runs analysis under the shared
     /// lock so the registries reflect the current document. Returns an
     /// empty vec for closed documents.
-    pub(super) async fn inlay_hints(&self, uri: &Url) -> Vec<InlayHint> {
+    pub(super) async fn inlay_hints(&self, uri: &Uri) -> Vec<InlayHint> {
         let entry = match self.docs.get(uri.as_str()) {
             Some(e) => e,
             None => return Vec::new(),
@@ -46,9 +46,7 @@ impl Backend {
         let module = self.syntax(uri, &source);
         let line_index = LineIndex::new(&source);
 
-        let module_dir = uri
-            .to_file_path()
-            .ok()
+        let module_dir = uri_to_path(uri)
             .and_then(|p| canonical(&p))
             .and_then(|p| p.parent().map(|d| d.to_path_buf()));
         let _guard = self.analysis_lock.lock().await;

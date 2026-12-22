@@ -1,12 +1,12 @@
 //! Hover handler — runs analysis under the shared lock and dispatches
 //! to the standalone `hover` walker module.
 
-use tower_lsp::lsp_types::{Hover, HoverContents, MarkupContent, MarkupKind, Position, Url};
+use tower_lsp_server::ls_types::{Hover, HoverContents, MarkupContent, MarkupKind, Position, Uri};
 
 use crate::hover;
 use crate::line_index::LineIndex;
 
-use super::{Backend, canonical};
+use super::{Backend, canonical, uri_to_path};
 
 impl Backend {
     /// Resolve hover information at `pos` inside `uri`. Re-runs lex /
@@ -17,7 +17,7 @@ impl Backend {
     ///
     /// Returns `None` for closed documents, or nodes that don't have anything
     /// useful to surface (literals, keywords, whitespace).
-    pub(super) async fn hover_at(&self, uri: &Url, pos: Position) -> Option<Hover> {
+    pub(super) async fn hover_at(&self, uri: &Uri, pos: Position) -> Option<Hover> {
         let entry = self.docs.get(uri.as_str())?;
         let source = entry.source.clone();
         let checked = entry.checked.clone();
@@ -31,9 +31,7 @@ impl Backend {
         let line_index = LineIndex::new(&source);
         let offset = line_index.offset(&source, pos);
 
-        let module_dir = uri
-            .to_file_path()
-            .ok()
+        let module_dir = uri_to_path(uri)
             .and_then(|p| canonical(&p))
             .and_then(|p| p.parent().map(|d| d.to_path_buf()));
 

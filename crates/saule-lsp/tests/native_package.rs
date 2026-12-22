@@ -209,7 +209,7 @@ impl Drop for Server {
 /// something else and publishes diagnostics under *that* spelling, so the
 /// test waits for its own and times out.
 fn file_uri(path: &Path) -> String {
-    tower_lsp::lsp_types::Url::from_file_path(path)
+    tower_lsp_server::ls_types::Uri::from_file_path(path)
         .expect("an absolute path")
         .to_string()
 }
