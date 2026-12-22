@@ -302,12 +302,15 @@ impl Scratch {
             .unwrap_or_default()
             .as_nanos();
         let dir = env::temp_dir().join(format!("saule-upgrade-{}-{nonce}", process::id()));
-        let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
-        {
+        let builder = {
             use std::os::unix::fs::DirBuilderExt;
+            let mut builder = fs::DirBuilder::new();
             builder.mode(0o700);
-        }
+            builder
+        };
+        #[cfg(not(unix))]
+        let builder = fs::DirBuilder::new();
         builder
             .create(&dir)
             .map_err(|e| format!("could not create {}: {e}", dir.display()))?;
