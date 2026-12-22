@@ -155,7 +155,10 @@ fn real_main(stack_size: usize) {
     }
 
     let cli = Cli::parse();
-    update_notice::maybe_notice();
+    // `saule upgrade` finds the newest release itself.
+    if !matches!(cli.command, Some(Command::Upgrade(_))) {
+        update_notice::maybe_notice();
+    }
 
     if cli.version {
         // The long form: a development build says so, and says which commit,

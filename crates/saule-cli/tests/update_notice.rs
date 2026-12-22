@@ -24,19 +24,27 @@ impl Scratch {
         cmd.arg("--version")
             .env("SAULE_HOME", &self.0)
             .env("SAULE_INSTALLER", self.0.join("installer.sh"))
+            // The tests run a development build, which skips the check
+            // without this.
+            .env("SAULE_UPDATE_CHECK_IN_DEV", "1")
             .env_remove("CI")
             .env_remove("SAULE_NO_UPDATE_CHECK");
         cmd
     }
 
     fn seed(&self, version: &str) {
+        self.seed_checked(version, 0);
+    }
+
+    /// A cache whose last check was `age` seconds ago and found `version`.
+    fn seed_checked(&self, version: &str, age: u64) {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_secs();
         fs::write(
             self.0.join("update-notice-stable.json"),
-            serde_json::json!({"checked_at": now, "latest": version}).to_string(),
+            serde_json::json!({"checked_at": now - age, "latest": version}).to_string(),
         )
         .unwrap();
     }
@@ -116,10 +124,6 @@ fn terminal_only_notices_and_no_repeat() {
     let (out, stderr) = terminal(&mut scratch.command());
     let installed = String::from_utf8(out.stdout).unwrap();
     assert!(installed.starts_with("saule ") && !installed.contains("notice:"));
-    if installed.contains("-dev") {
-        assert!(stderr.is_empty());
-        return;
-    }
     assert!(
         stderr.contains("notice: saule 99.1 is available"),
         "{stderr}"
@@ -150,12 +154,8 @@ printf '99.3\n'
     )
     .unwrap();
     let started = Instant::now();
-    let (out, stderr) = terminal(&mut scratch.command());
+    let (_, stderr) = terminal(&mut scratch.command());
     assert!(stderr.is_empty());
-    if String::from_utf8(out.stdout).unwrap().contains("-dev") {
-        assert!(!scratch.0.join("update-notice-latest.json").exists());
-        return;
-    }
     assert!(
         started.elapsed() < Duration::from_secs(2),
         "foreground waited for installer"
@@ -196,11 +196,8 @@ exit 1
 "#,
     )
     .unwrap();
-    let (out, stderr) = terminal(&mut scratch.command());
+    let (_, stderr) = terminal(&mut scratch.command());
     assert!(stderr.is_empty());
-    if String::from_utf8(out.stdout).unwrap().contains("-dev") {
-        return;
-    }
     let deadline = Instant::now() + Duration::from_secs(8);
     while !scratch.0.join("attempts").exists() {
         assert!(Instant::now() < deadline, "worker never ran");
@@ -237,8 +234,6 @@ fn parallel_invocations(scratch: &Scratch) -> Vec<String> {
 #[test]
 fn twenty_four_concurrent_commands_announce_exactly_once() {
     let scratch = Scratch::new("concurrent-notice");
-    let version = scratch.command().output().unwrap();
-    let dev = String::from_utf8(version.stdout).unwrap().contains("-dev");
     scratch.seed("99.1");
     let notices = parallel_invocations(&scratch);
     assert_eq!(
@@ -246,7 +241,7 @@ fn twenty_four_concurrent_commands_announce_exactly_once() {
             .iter()
             .filter(|s| s.contains("saule 99.1 is available"))
             .count(),
-        usize::from(!dev)
+        1
     );
     assert!(terminal(&mut scratch.command()).1.is_empty());
 }
@@ -254,8 +249,6 @@ fn twenty_four_concurrent_commands_announce_exactly_once() {
 #[test]
 fn concurrent_cold_cache_recovers_from_corruption_with_one_worker() {
     let scratch = Scratch::new("concurrent-refresh");
-    let version = scratch.command().output().unwrap();
-    let dev = String::from_utf8(version.stdout).unwrap().contains("-dev");
     fs::write(scratch.0.join("update-notice-stable.json"), b"{broken json").unwrap();
     fs::write(
         scratch.0.join("installer.sh"),
@@ -270,10 +263,6 @@ printf '99.4\n'
     )
     .unwrap();
     assert!(parallel_invocations(&scratch).iter().all(String::is_empty));
-    if dev {
-        assert!(!scratch.0.join("attempts").exists());
-        return;
-    }
     fs::write(scratch.0.join("finish-check"), "").unwrap();
     let deadline = Instant::now() + Duration::from_secs(8);
     loop {
@@ -295,22 +284,57 @@ printf '99.4\n'
 #[test]
 fn switching_channels_does_not_repeat_a_release() {
     let scratch = Scratch::new("channels");
-    let version = scratch.command().output().unwrap();
-    let dev = String::from_utf8(version.stdout).unwrap().contains("-dev");
     scratch.seed("99.1");
     fs::copy(
         scratch.0.join("update-notice-stable.json"),
         scratch.0.join("update-notice-latest.json"),
     )
     .unwrap();
-    assert_eq!(
+    assert!(
         terminal(&mut scratch.command())
             .1
-            .contains("99.1 is available"),
-        !dev
+            .contains("99.1 is available")
     );
     fs::write(scratch.0.join("channel"), "latest\n").unwrap();
     assert!(terminal(&mut scratch.command()).1.is_empty());
     fs::write(scratch.0.join("channel"), "stable\n").unwrap();
     assert!(terminal(&mut scratch.command()).1.is_empty());
+}
+
+#[test]
+fn a_check_older_than_a_day_still_announces_and_checks_again() {
+    let scratch = Scratch::new("stale");
+    fs::write(
+        scratch.0.join("installer.sh"),
+        "#!/bin/sh\n[ \"$SAULE_RESOLVE_ONLY\" = 1 ] || exit 2\nprintf 'check\\n' >> \"$SAULE_HOME/attempts\"\nexit 1\n",
+    )
+    .unwrap();
+    scratch.seed_checked("99.1", 25 * 60 * 60);
+    assert!(
+        terminal(&mut scratch.command())
+            .1
+            .contains("saule 99.1 is available")
+    );
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while !scratch.0.join("attempts").exists() {
+        assert!(Instant::now() < deadline, "no new check was started");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(terminal(&mut scratch.command()).1.is_empty());
+}
+
+#[test]
+fn a_development_build_does_not_check_unless_the_tests_ask() {
+    let scratch = Scratch::new("dev");
+    let installed = scratch.command().output().unwrap().stdout;
+    if !String::from_utf8(installed).unwrap().contains("-dev") {
+        return; // a release build, as when CI publishes
+    }
+    scratch.seed_checked("99.1", 25 * 60 * 60);
+    let cache = scratch.0.join("update-notice-stable.json");
+    let before = fs::read(&cache).unwrap();
+    let (_, stderr) = terminal(scratch.command().env_remove("SAULE_UPDATE_CHECK_IN_DEV"));
+    assert!(stderr.is_empty());
+    // Neither announced nor claimed a new check.
+    assert_eq!(fs::read(&cache).unwrap(), before);
 }

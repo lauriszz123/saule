@@ -28,10 +28,10 @@ impl Cache {
             .is_some_and(|age| age < INTERVAL)
     }
 
-    fn notice(&mut self, now: u64, current: &str) -> Option<&str> {
-        if !self.fresh(now) {
-            return None;
-        }
+    /// The release to announce, if the last check found one newer than
+    /// `current` and it has not been announced. A check older than a day
+    /// still counts: the release it found is out, whatever came since.
+    fn notice(&mut self, current: &str) -> Option<&str> {
         let latest = self.latest.as_deref()?;
         let latest = crate::cli::version_arg(latest).ok()?;
         if saule_version::compare(&latest, current) != Ordering::Greater
@@ -104,6 +104,15 @@ fn enabled(is_dev: bool, terminal: bool, ci: bool, opted_out: bool) -> bool {
     !is_dev && terminal && !ci && !opted_out
 }
 
+/// A development build skips the check, except a debug build with
+/// `SAULE_UPDATE_CHECK_IN_DEV=1`: the tests run one and need the check on.
+/// A release build ignores the variable.
+fn is_dev() -> bool {
+    saule_version::IS_DEV
+        && !(cfg!(debug_assertions)
+            && env::var_os("SAULE_UPDATE_CHECK_IN_DEV").is_some_and(|value| value == "1"))
+}
+
 fn ci() -> bool {
     env::var_os("CI").is_some()
 }
@@ -113,12 +122,7 @@ fn opted_out() -> bool {
 }
 
 pub(crate) fn maybe_notice() {
-    if enabled(
-        saule_version::IS_DEV,
-        io::stderr().is_terminal(),
-        ci(),
-        opted_out(),
-    ) {
+    if enabled(is_dev(), io::stderr().is_terminal(), ci(), opted_out()) {
         let _ = foreground();
     }
 }
@@ -131,32 +135,31 @@ fn foreground() -> Option<()> {
     // Never wait behind another invocation or behind the worker.
     store.lock.try_lock().ok()?;
     let mut cache = store.read();
-    if cache.fresh(now) {
-        if let Some(version) = cache.notice(now, saule_version::VERSION).map(str::to_owned) {
-            // Persist first so concurrent invocations cannot repeat a notice.
-            store.write(&cache).ok()?;
-            let other = if channel == "stable" {
-                "latest"
-            } else {
-                "stable"
-            };
-            let other = Store::read_path(&home.join(format!("update-notice-{other}.json")));
-            if other.announced.as_deref() == Some(version.as_str()) {
-                return Some(());
-            }
+    if let Some(version) = cache.notice(saule_version::VERSION).map(str::to_owned) {
+        // Persist first so concurrent invocations cannot repeat a notice.
+        store.write(&cache).ok()?;
+        let other = if channel == "stable" {
+            "latest"
+        } else {
+            "stable"
+        };
+        let other = Store::read_path(&home.join(format!("update-notice-{other}.json")));
+        if other.announced.as_deref() != Some(version.as_str()) {
             let _ = writeln!(
                 io::stderr(),
                 "notice: saule {version} is available (you have {}). Run `saule upgrade` to install it.",
                 saule_version::VERSION
             );
         }
+    }
+    if cache.fresh(now) {
         return Some(());
     }
 
     // Claim the day's attempt before spawning. A failed lookup (or spawn)
     // is throttled too, so offline shells don't launch a worker every time.
+    // The release found last stays until the new check finds one.
     cache.checked_at = Some(now);
-    cache.latest = None;
     store.write(&cache).ok()?;
     drop(store);
     spawn_worker(&channel, now).ok()
@@ -196,7 +199,7 @@ pub(crate) fn run_worker_if_requested() -> bool {
     if !args.next().is_some_and(|arg| arg == WORKER) {
         return false;
     }
-    if !enabled(saule_version::IS_DEV, true, ci(), opted_out()) {
+    if !enabled(is_dev(), true, ci(), opted_out()) {
         return true;
     }
     if let (Some(channel), Some(attempt), None) = (args.next(), args.next(), args.next())
@@ -247,25 +250,33 @@ mod tests {
             latest: Some("26.10".into()),
             announced: None,
         };
-        assert_eq!(cache.notice(100, "26.9"), Some("26.10"));
-        assert_eq!(cache.notice(101, "26.9"), None);
+        assert_eq!(cache.notice("26.9"), Some("26.10"));
+        assert_eq!(cache.notice("26.9"), None);
         cache.latest = Some("26.11".into());
-        assert_eq!(cache.notice(101, "26.11"), None);
-        assert_eq!(cache.notice(101, "26.10"), Some("26.11"));
+        assert_eq!(cache.notice("26.11"), None);
+        assert_eq!(cache.notice("26.10"), Some("26.11"));
     }
 
     #[test]
-    fn ignores_stale_missing_and_malformed_releases() {
+    fn ignores_missing_and_malformed_releases() {
+        let mut cache = Cache {
+            checked_at: Some(100),
+            latest: None,
+            announced: None,
+        };
+        assert_eq!(cache.notice("26.9"), None);
+        cache.latest = Some("26.12\nextra output".into());
+        assert_eq!(cache.notice("26.9"), None);
+    }
+
+    #[test]
+    fn a_check_older_than_a_day_still_announces_what_it_found() {
         let mut cache = Cache {
             checked_at: Some(100),
             latest: Some("26.11".into()),
             announced: None,
         };
-        assert_eq!(cache.notice(99, "26.9"), None);
-        assert_eq!(cache.notice(100 + INTERVAL, "26.9"), None);
-        cache.latest = None;
-        assert_eq!(cache.notice(100, "26.9"), None);
-        cache.latest = Some("26.12\nextra output".into());
-        assert_eq!(cache.notice(100, "26.9"), None);
+        assert!(!cache.fresh(100 + INTERVAL));
+        assert_eq!(cache.notice("26.9"), Some("26.11"));
     }
 }
