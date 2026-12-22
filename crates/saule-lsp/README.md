@@ -20,7 +20,7 @@ signature help, and formatting (whole-document and range).
 | `transport`  | Hardening for the stdin side of the connection            |
 | `line_index` | Byte-offset ↔ line/column mapping                         |
 
-Built on `tower-lsp` + `tokio`. At startup it calls
+Built on `tower-lsp-server` + `tokio`. At startup it calls
 `saule_runtime::init()` so prelude names (`print`, `Math.sqrt`,
 `Iterable`, …) aren't flagged as undefined.
 

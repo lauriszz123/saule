@@ -4,18 +4,18 @@
 
 use std::path::PathBuf;
 
-use tower_lsp::lsp_types::{Location, Position, Url};
+use tower_lsp_server::ls_types::{Location, Position, Uri};
 
 use crate::line_index::LineIndex;
 use crate::refs::{self, Symbol};
 
-use super::{Backend, canonical, path_to_uri};
+use super::{Backend, canonical, path_to_uri, uri_to_path};
 
 /// Cursor resolution result threaded between the resolve step and the
 /// workspace walk: the URI we resolved against (used to bound a local
 /// search) and the symbol the cursor was on.
 pub(super) struct ResolvedCtx {
-    pub(super) uri: Url,
+    pub(super) uri: Uri,
     pub(super) symbol: Symbol,
 }
 
@@ -24,7 +24,7 @@ impl Backend {
     /// definition site(s). Workspace symbols (classes, methods, etc.)
     /// are searched across every `.sau` file under the workspace
     /// roots; locals are bounded to the file in which they're declared.
-    pub(super) async fn definitions_at(&self, uri: &Url, pos: Position) -> Vec<Location> {
+    pub(super) async fn definitions_at(&self, uri: &Uri, pos: Position) -> Vec<Location> {
         let Some(ctx) = self.resolve_symbol(uri, pos).await else {
             return Vec::new();
         };
@@ -33,7 +33,7 @@ impl Backend {
             Symbol::ImportPath(ref path) => {
                 // Definition = the imported file's start. Resolve
                 // against the importer's directory.
-                let Some(importer) = ctx.uri.to_file_path().ok() else {
+                let Some(importer) = uri_to_path(&ctx.uri) else {
                     return Vec::new();
                 };
                 let Some(dir) = importer.parent() else {
@@ -47,7 +47,7 @@ impl Backend {
                 };
                 vec![Location {
                     uri: target_uri,
-                    range: tower_lsp::lsp_types::Range {
+                    range: tower_lsp_server::ls_types::Range {
                         start: Position::new(0, 0),
                         end: Position::new(0, 0),
                     },
@@ -61,7 +61,7 @@ impl Backend {
     /// the workspace. Honours the LSP `include_declaration` flag.
     pub(super) async fn references_at(
         &self,
-        uri: &Url,
+        uri: &Uri,
         pos: Position,
         include_def: bool,
     ) -> Vec<Location> {
@@ -81,7 +81,7 @@ impl Backend {
     /// Lex/parse the document at `uri` and resolve the cursor at `pos`
     /// to a [`Symbol`]. Runs `analyze_with_seed` first so the resolver
     /// can consult the class / interface / enum registries.
-    async fn resolve_symbol(&self, uri: &Url, pos: Position) -> Option<ResolvedCtx> {
+    async fn resolve_symbol(&self, uri: &Uri, pos: Position) -> Option<ResolvedCtx> {
         let entry = self.docs.get(uri.as_str())?;
         let source = entry.source.clone();
         drop(entry);
@@ -89,9 +89,7 @@ impl Backend {
         let module = self.syntax(uri, &source);
         let line_index = LineIndex::new(&source);
         let offset = line_index.offset(&source, pos);
-        let module_dir = uri
-            .to_file_path()
-            .ok()
+        let module_dir = uri_to_path(uri)
             .and_then(|p| canonical(&p))
             .and_then(|p| p.parent().map(|d| d.to_path_buf()));
 
@@ -116,7 +114,7 @@ impl Backend {
     /// `defs_only` is false.
     fn collect_in_file(
         &self,
-        uri: &Url,
+        uri: &Uri,
         symbol: &Symbol,
         defs_only: bool,
         include_def: bool,
@@ -126,8 +124,7 @@ impl Backend {
             .get(uri.as_str())
             .map(|e| e.source.clone())
             .or_else(|| {
-                uri.to_file_path()
-                    .ok()
+                uri_to_path(uri)
                     .and_then(|p| std::fs::read_to_string(&p).ok())
             });
         let Some(source) = source else {

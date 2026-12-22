@@ -14,6 +14,7 @@
 
 mod aliases;
 mod resolve;
+mod rename;
 mod seed;
 #[cfg(test)]
 mod tests;

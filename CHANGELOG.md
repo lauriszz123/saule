@@ -17,6 +17,11 @@ history.
   anything else in `SAULE_HOME`. A folder with no `saule` in its `bin` is
   left alone. Installed packages go only when confirmed, or with `--yes`
   ([#69](https://github.com/lauriszz123/saule/issues/69)).
+- **`saule install --offline`.** Installs what `saule.lock` records from
+  what is installed already, for CI or a machine with no network. Each
+  package has to be installed at the commit `saule.lock` records; the first
+  that is not is named, and nothing is fetched
+  ([#82](https://github.com/lauriszz123/saule/issues/82)).
 - **A notice when a newer release is out.** Release builds look up the
   remembered channel's newest release in the background, at most once a
   day, and say so once, on stderr: ``notice: saule 26.41 is available (you
@@ -24,6 +29,21 @@ history.
   the lookup. Nothing is shown in CI, on development builds, when stderr
   is not a terminal, or with `SAULE_NO_UPDATE_CHECK=1`. Built by
   Hexadecimall ([#159](https://github.com/lauriszz123/saule/issues/159)).
+
+### Fixed
+
+- **A class imported under another name is that class.** After
+  `from shine import Graphics, Canvas as Picture`, what the import brings
+  in names shine's class `Picture` too, so `Graphics.getCanvas()` fits a
+  `Picture?`, and a `Canvas` that another import binds stays another class
+  ([#143](https://github.com/lauriszz123/saule/issues/143)).
+- **`Table.removeKey` takes out a key in a table's array part.** It did
+  nothing for one; the keys after it keep theirs
+  ([#169](https://github.com/lauriszz123/saule/issues/169)).
+- **A member read or write by name compiles past a chunk's 255th
+  constant.** The compiler refused one. It is now `GETFXW` or `SETFXW`,
+  with the name in an `EXTRAARG`
+  ([#170](https://github.com/lauriszz123/saule/issues/170)).
 
 ## 26.39
 

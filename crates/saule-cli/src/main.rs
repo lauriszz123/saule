@@ -187,7 +187,7 @@ fn real_main(stack_size: usize) {
         Command::Check(args) => check::cmd_check(args.target, args.dump_type_coverage, args.json),
         Command::Fmt(args) => fmt::cmd_fmt(&args),
         Command::Init(args) => init::cmd_init(&args.name, args.lib, args.license.as_deref()),
-        Command::Install(args) => pkg::cmd_install(args.package, args.alias),
+        Command::Install(args) => pkg::cmd_install(args.package, args.alias, args.offline),
         Command::Update(args) => pkg::cmd_update(args.package, args.check),
         Command::Remove(args) => pkg::cmd_remove(&args.package, args.purge),
         Command::List(args) => pkg::cmd_list(args.global),

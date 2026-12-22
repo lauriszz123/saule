@@ -442,6 +442,7 @@ Install a package, or everything this project needs.
     saule install lauriszz123@saule-shine:v0.1.0  -- a specific tag or branch
     saule install ../uikit                        -- a project on this machine
     saule install                                 -- everything in saule.config
+    saule install --offline                       -- the same, from what is installed
 
 A package is `<owner>@<repo>`, pinned to a version with `:<version>`. Without
 one, the newest tag is installed and then recorded — so a fresh clone of this
@@ -458,7 +459,12 @@ with a library you are developing alongside the project that uses it.
 
 What the repository holds decides how a package installs: a Saule project (it
 has a saule.config) has its source installed, and a Rust crate is built with
-cargo and its library installed."
+cargo and its library installed.
+
+`--offline` installs what saule.lock records without the network: each
+package must already be installed, at the commit saule.lock names, by this
+project or another. The first one that is not is named, and nothing is
+fetched."
 )]
 pub(crate) struct InstallArgs {
     /// `<owner>@<repo>[:<version>]`, or a path to a project on this machine.
@@ -470,6 +476,11 @@ pub(crate) struct InstallArgs {
     /// `aliases:` — for two packages that claim the same name.
     #[arg(long = "as", value_name = "NAME")]
     pub alias: Option<String>,
+
+    /// Install what saule.lock records from what is already installed, and
+    /// fail rather than fetch.
+    #[arg(long, conflicts_with_all = ["package", "alias"])]
+    pub offline: bool,
 }
 
 /// `saule update [<package>]`

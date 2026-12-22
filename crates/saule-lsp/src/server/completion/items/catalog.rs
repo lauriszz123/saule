@@ -5,7 +5,7 @@ mod module_values;
 
 use super::*;
 use crate::server::sighelp::render_type;
-use lsp_types::{CompletionItem, CompletionItemKind};
+use ls_types::{CompletionItem, CompletionItemKind};
 use saule_ast::{Decl, Expr, Module, Spanned, Stmt, Type};
 use saule_semantic::registry::{
     ClassRegistry, interface_extends, is_subtype_named, lookup_field_type, lookup_method,

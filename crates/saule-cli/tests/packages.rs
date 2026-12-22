@@ -340,6 +340,95 @@ fn install_with_no_argument_installs_what_the_project_records() {
     );
 }
 
+// ─── install --offline ──────────────────────────────────────────────────────
+
+/// What another project installed is enough: the lock's commits are there,
+/// and the repositories need not be.
+#[test]
+fn offline_installs_what_the_lock_records_from_what_is_installed() {
+    let s = Scratch::new("offline-present");
+    s.publish("alpha", &as_files(&library("alpha")));
+    let proj = s.project(&["acme@alpha:v1"]);
+    let out = s.saule(&proj, &["install"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+
+    // A clone of the project, on a machine where the network is gone.
+    std::fs::rename(s.path("repos"), s.path("repos-unreachable")).unwrap();
+    s.write("clone/saule.config", &s.read("proj/saule.config"));
+    s.write("clone/saule.lock", &s.read("proj/saule.lock"));
+    s.write("clone/src/main.sau", &s.read("proj/src/main.sau"));
+    let out = s.saule(&s.path("clone"), &["install", "--offline"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        stdout(&out).contains("0 installed, 1 already present"),
+        "{}",
+        stdout(&out)
+    );
+}
+
+/// A package that is not installed is named, and not fetched, though it
+/// could be.
+#[test]
+fn offline_names_a_package_that_is_not_installed_and_fetches_nothing() {
+    let s = Scratch::new("offline-missing");
+    s.publish("alpha", &as_files(&library("alpha")));
+    s.publish("beta", &as_files(&library("beta")));
+    let proj = s.project(&["acme@alpha:v1", "acme@beta:v1"]);
+    assert!(s.saule(&proj, &["install"]).status.success());
+    s.saule(&proj, &["remove", "acme@beta", "--purge"]);
+    // The project still needs beta.
+    s.project(&["acme@alpha:v1", "acme@beta:v1"]);
+
+    let out = s.saule(&proj, &["install", "--offline"]);
+    assert!(!out.status.success(), "{}", stdout(&out));
+    let err = stderr(&out);
+    assert!(err.contains("acme/beta"), "{err}");
+    assert!(err.contains("--offline"), "{err}");
+    assert!(!s.path("home/packages/github.com/acme/beta/v1").exists());
+}
+
+/// Installed at another commit than the lock's is not installed.
+#[test]
+fn offline_wants_the_commit_saule_lock_records() {
+    let s = Scratch::new("offline-other-commit");
+    s.publish("alpha", &as_files(&library("alpha")));
+    let proj = s.project(&["acme@alpha:v1"]);
+    assert!(s.saule(&proj, &["install"]).status.success());
+    let lock = s.read("proj/saule.lock");
+    let commit = lock
+        .split(|c: char| !c.is_ascii_hexdigit())
+        .find(|w| w.len() == 40)
+        .expect("saule.lock records a whole commit id")
+        .to_string();
+    s.write("proj/saule.lock", &lock.replace(&commit, &"0".repeat(40)));
+
+    let out = s.saule(&proj, &["install", "--offline"]);
+    assert!(!out.status.success(), "{}", stdout(&out));
+    assert!(
+        stderr(&out).contains("is not installed at v1 (0000000"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+/// Without a commit in saule.lock there is nothing to install offline.
+#[test]
+fn offline_needs_the_commit_from_saule_lock() {
+    let s = Scratch::new("offline-unlocked");
+    s.publish("alpha", &as_files(&library("alpha")));
+    let proj = s.project(&["acme@alpha:v1"]);
+    assert!(s.saule(&proj, &["install"]).status.success());
+    std::fs::remove_file(proj.join("saule.lock")).unwrap();
+
+    let out = s.saule(&proj, &["install", "--offline"]);
+    assert!(!out.status.success(), "{}", stdout(&out));
+    assert!(
+        stderr(&out).contains("no commit in saule.lock"),
+        "{}",
+        stderr(&out)
+    );
+}
+
 /// Installs are global and shared: a second project gets the package without
 /// fetching it again, and says so.
 #[test]

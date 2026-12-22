@@ -357,7 +357,13 @@ saule install lauriszz123@saule-shine         # the newest tagged version
 saule install lauriszz123@saule-shine:v0.1.0  # a specific tag or branch
 saule install ../uikit                        # a project on this machine
 saule install                                 # everything in saule.config
+saule install --offline                       # the same, from what is installed
 ```
+
+| Option | Description |
+|---|---|
+| `--as NAME` | Import the package under this name instead of its own, recorded in `aliases:` |
+| `--offline` | Install what `saule.lock` records without the network. Each package has to be installed already at the commit `saule.lock` records; the first that is not is named, and nothing is fetched |
 
 A package is `<owner>@<repo>`, pinned with `:<version>`. Without one, the newest
 tag is installed and recorded, so a fresh clone gets that same version; a

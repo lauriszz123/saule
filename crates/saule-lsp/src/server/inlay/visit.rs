@@ -5,7 +5,7 @@ use saule_ast::{
     CallArg, ClassMember, Decl, Expr, LambdaBody, MatchBody, Method, Module, Param, Spanned, Stmt,
     TableEntry, Type,
 };
-use tower_lsp::lsp_types::InlayHintKind;
+use tower_lsp_server::ls_types::InlayHintKind;
 
 use super::*;
 

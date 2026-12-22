@@ -19,11 +19,11 @@ required-features = ["server"]
 
 [features]
 default = ["server"]
-# The language server proper: the tower-lsp service, its async runtime, the
+# The language server proper: the tower-lsp-server service, its async runtime, the
 # incremental database, and native package loading. None of it builds for
 # wasm32, and none of it is needed to answer a completion for one buffer.
 server = [
-	"dep:tower-lsp",
+	"dep:tower-lsp-server",
 	"dep:tokio",
 	"dep:dashmap",
 	"dep:saule-db",
@@ -47,10 +47,10 @@ saule-vm = { path = "../saule-vm", default-features = false, optional = true }
 saule-fmt = { path = "../saule-fmt" }
 miette = "7.6.0"
 # The protocol's data types, used directly so the library does not need
-# tower-lsp. The same version tower-lsp 0.20 re-exports, so the two are one
-# crate and `tower_lsp::lsp_types::X` and `lsp_types::X` are the same type.
-lsp-types = "0.94.1"
-tower-lsp = { version = "0.20", optional = true }
+# tower-lsp-server. The same crate tower-lsp-server 0.23 re-exports, so
+# `tower_lsp_server::ls_types::X` and `ls_types::X` are the same type.
+ls-types = "0.0.6"
+tower-lsp-server = { version = "0.23", optional = true }
 tokio = { version = "1", optional = true, features = [
 	"rt-multi-thread",
 	"io-std",
