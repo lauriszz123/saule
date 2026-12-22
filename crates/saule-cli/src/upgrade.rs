@@ -24,7 +24,8 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::process::{self, Command, Stdio};
+use std::process::{self, Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
 
 use crate::cli::UpgradeArgs;
 
@@ -180,9 +181,8 @@ fn is_managed(exe: &Path, home: &Path) -> bool {
 }
 
 /// The channel the installer will use when none is given, by its own rule:
-/// what `SAULE_HOME/channel` remembers, or `stable`. Only for the messages;
-/// the installer decides.
-fn remembered_channel(home: &Path) -> String {
+/// what `SAULE_HOME/channel` remembers, or `stable`.
+pub(crate) fn remembered_channel(home: &Path) -> String {
     match fs::read_to_string(home.join("channel")) {
         Ok(s) if matches!(s.trim(), "stable" | "latest") => s.trim().to_string(),
         _ => "stable".to_string(),
@@ -293,17 +293,37 @@ struct Scratch {
 
 impl Scratch {
     fn new() -> Scratch {
-        let dir = env::temp_dir().join(format!("saule-upgrade-{}", process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        if let Err(e) = fs::create_dir_all(&dir) {
-            fail(2, format!("could not create {}: {e}", dir.display()));
-        }
-        Scratch { dir }
+        Self::try_new().unwrap_or_else(|e| fail(2, e))
     }
 
-    /// The installer, as a file to run: `SAULE_INSTALLER` if set, a path or
-    /// a URL, else the site's.
+    fn try_new() -> Result<Self, String> {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir = env::temp_dir().join(format!("saule-upgrade-{}-{nonce}", process::id()));
+        #[cfg(unix)]
+        let builder = {
+            use std::os::unix::fs::DirBuilderExt;
+            let mut builder = fs::DirBuilder::new();
+            builder.mode(0o700);
+            builder
+        };
+        #[cfg(not(unix))]
+        let builder = fs::DirBuilder::new();
+        builder
+            .create(&dir)
+            .map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+        Ok(Self { dir })
+    }
+
     fn fetch_installer(&self) -> Installer {
+        self.try_fetch_installer(None)
+            .unwrap_or_else(|e| fail(2, e))
+    }
+
+    /// A path or URL override lets tests exercise the real installer protocol.
+    fn try_fetch_installer(&self, deadline: Option<Instant>) -> Result<Installer, String> {
         let source = env::var("SAULE_INSTALLER").unwrap_or_else(|_| INSTALLER_URL.to_string());
         let path = self.dir.join(if cfg!(windows) {
             "install.ps1"
@@ -311,26 +331,20 @@ impl Scratch {
             "install.sh"
         });
         if Path::new(&source).is_file() {
-            if let Err(e) = fs::copy(&source, &path) {
-                fail(2, format!("could not read the installer {source}: {e}"));
-            }
-        } else if let Err(why) = download(&source, &path) {
-            fail(
-                2,
-                format!("could not download the installer from {source}: {why}"),
-            );
+            fs::copy(&source, &path)
+                .map_err(|e| format!("could not read the installer {source}: {e}"))?;
+        } else {
+            download(&source, &path, deadline)
+                .map_err(|why| format!("could not download the installer from {source}: {why}"))?;
         }
         let text = fs::read_to_string(&path).unwrap_or_default();
         if !text.contains(RESOLVE_MARKER) {
-            fail(
-                2,
-                format!(
-                    "the installer at {source} cannot say which version it would install, \
-                     so this saule cannot tell whether it is behind. Run the installer by hand"
-                ),
-            );
+            return Err(format!(
+                "the installer at {source} cannot say which version it would install, \
+                 so this saule cannot tell whether it is behind. Run the installer by hand"
+            ));
         }
-        Installer { path, source }
+        Ok(Installer { path, source })
     }
 }
 
@@ -378,12 +392,17 @@ impl Installer {
     }
 
     /// The version the installer would install into `home` on `channel`.
-    fn resolve(&self, home: &Path, channel: Option<&str>) -> String {
+    fn resolve_command(&self, home: &Path, channel: Option<&str>) -> Command {
         let mut cmd = self.command();
         cmd.env("SAULE_RESOLVE_ONLY", "1").env("SAULE_HOME", home);
         if let Some(c) = channel {
             cmd.env("SAULE_CHANNEL", c);
         }
+        cmd
+    }
+
+    fn resolve(&self, home: &Path, channel: Option<&str>) -> String {
+        let mut cmd = self.resolve_command(home, channel);
         // The installer's own errors are worded for a person: let them through.
         let out = cmd
             .stderr(Stdio::inherit())
@@ -457,7 +476,7 @@ fn last_version_line(stdout: &str) -> Option<&str> {
 }
 
 /// Fetch `url` into `to` with what the installer itself would use.
-fn download(url: &str, to: &Path) -> Result<(), String> {
+fn download(url: &str, to: &Path, deadline: Option<Instant>) -> Result<(), String> {
     let attempts: Vec<(&str, Vec<OsString>)> = if cfg!(windows) {
         vec![(
             "powershell",
@@ -484,12 +503,16 @@ fn download(url: &str, to: &Path) -> Result<(), String> {
     };
     let mut why = String::from("no downloader found (curl or wget)");
     for (program, args) in attempts {
-        let status = Command::new(program)
-            .args(&args)
+        let mut cmd = Command::new(program);
+        cmd.args(&args)
             .env("SAULE_UPGRADE_URL", url)
             .env("SAULE_UPGRADE_TO", to)
-            .stdout(Stdio::null())
-            .status();
+            .stdout(Stdio::null());
+        let status = if let Some(deadline) = deadline {
+            bounded_status(cmd.stderr(Stdio::null()), deadline)
+        } else {
+            cmd.status()
+        };
         match status {
             Ok(s) if s.success() => return Ok(()),
             Ok(s) => why = format!("{program} exited with {s}"),
@@ -500,6 +523,76 @@ fn download(url: &str, to: &Path) -> Result<(), String> {
     Err(why)
 }
 
+/// Ask exactly the same installer question as `upgrade`, silently and with
+/// one time budget for downloading the installer and running it.
+pub(crate) fn check_latest(home: &Path, channel: &str, timeout: Duration) -> Option<String> {
+    use std::io::Read;
+
+    let deadline = Instant::now() + timeout;
+    let scratch = Scratch::try_new().ok()?;
+    let installer = scratch.try_fetch_installer(Some(deadline)).ok()?;
+    let output = scratch.dir.join("version");
+    let mut cmd = installer.resolve_command(home, Some(channel));
+    cmd.stdout(fs::File::create(&output).ok()?)
+        .stderr(Stdio::null());
+    if !bounded_status(&mut cmd, deadline).ok()?.success() {
+        return None;
+    }
+    let mut text = String::new();
+    fs::File::open(output)
+        .ok()?
+        .take(4097)
+        .read_to_string(&mut text)
+        .ok()?;
+    (text.len() <= 4096).then_some(())?;
+    let version = last_version_line(&text)?;
+    crate::cli::version_arg(version).ok()
+}
+
+fn bounded_status(cmd: &mut Command, deadline: Instant) -> io::Result<ExitStatus> {
+    let timed_out = || io::Error::new(io::ErrorKind::TimedOut, "update check timed out");
+    if Instant::now() >= deadline {
+        return Err(timed_out());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let mut child = cmd.stdin(Stdio::null()).spawn()?;
+    let result = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Ok(None) => break Err(timed_out()),
+            Err(err) => break Err(err),
+        }
+    };
+    // The installer is a shell script; killing only the shell can leave
+    // its downloader running past the deadline.
+    #[cfg(unix)]
+    // SAFETY: the child is unreaped and was spawned as its own group leader.
+    unsafe {
+        libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("taskkill")
+            .args(["/F", "/T", "/PID", &child.id().to_string()])
+            .creation_flags(0x08000000) // CREATE_NO_WINDOW
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    result
+}
+
 fn fail(code: i32, message: impl AsRef<str>) -> ! {
     eprintln!("error: {}", message.as_ref());
     process::exit(code)
@@ -508,6 +601,17 @@ fn fail(code: i32, message: impl AsRef<str>) -> ! {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn background_command_has_a_deadline() {
+        let start = Instant::now();
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "sleep 10 & wait"]);
+        let err = bounded_status(&mut cmd, start + Duration::from_millis(100)).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
 
     #[test]
     fn a_newer_release_is_installed() {

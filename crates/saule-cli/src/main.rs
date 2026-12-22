@@ -23,6 +23,7 @@ mod project;
 mod repl;
 mod run;
 mod test;
+mod update_notice;
 mod upgrade;
 
 /// Stack reserved for the thread the toolchain actually runs on, on every
@@ -143,6 +144,9 @@ fn real_main(stack_size: usize) {
     if let Some(code) = bundle::run_embedded() {
         std::process::exit(code);
     }
+    if update_notice::run_worker_if_requested() {
+        return;
+    }
     // `saule run FILE …` with a built program for FILE: the first line of
     // one built with `--shared` asks for exactly this. Everything after
     // the file is the program's.
@@ -151,6 +155,10 @@ fn real_main(stack_size: usize) {
     }
 
     let cli = Cli::parse();
+    // `saule upgrade` finds the newest release itself.
+    if !matches!(cli.command, Some(Command::Upgrade(_))) {
+        update_notice::maybe_notice();
+    }
 
     if cli.version {
         // The long form: a development build says so, and says which commit,
