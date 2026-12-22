@@ -50,11 +50,13 @@ fn key(spec: &PackageSpec) -> String {
 
 /// Install `entries` (listed by the project at `root`) and everything they
 /// need. `lock` gives the commit of each package it pins, and is told the
-/// commit of each one installed.
+/// commit of each one installed. `offline`, each must be installed at its
+/// pinned commit already.
 pub(super) fn install_graph(
     root: &Path,
     entries: &[String],
     lock: &mut Lock,
+    offline: bool,
 ) -> Result<Settled, String> {
     let mut queue: VecDeque<Want> = entries
         .iter()
@@ -117,7 +119,7 @@ pub(super) fn install_graph(
         }
         for k in pending {
             let spec = chosen[&k].clone();
-            let (receipt, fetched) = super::ensure(&spec, lock)?;
+            let (receipt, fetched) = super::ensure(&spec, lock, offline)?;
             if fetched {
                 settled.installed += 1;
             } else {

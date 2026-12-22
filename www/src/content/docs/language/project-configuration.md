@@ -84,6 +84,12 @@ are shared across projects, one copy per ref, so two projects locking the same
 branch to different commits will replace each other's copy when each runs
 `saule install`. Pinning a tag avoids this.
 
+`saule install --offline` installs what `saule.lock` records without the
+network, for CI or a machine with none: each package has to be installed
+already, at the commit `saule.lock` records, by this project or another. The first one
+that is not, or that `saule.lock` has no commit for, is named, and nothing is
+fetched.
+
 #### What packages need
 
 A project lists only what it imports itself. Whatever a dependency lists in

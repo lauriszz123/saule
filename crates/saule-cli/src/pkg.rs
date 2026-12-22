@@ -61,14 +61,15 @@ fn config_path(root: &Path) -> PathBuf {
 /// nothing, install everything this project records — the fresh-clone case.
 ///
 /// `alias` (`--as`) imports the package under another name than its own,
-/// recorded in `aliases:`.
-pub(crate) fn cmd_install(target: Option<String>, alias: Option<String>) {
+/// recorded in `aliases:`. `offline` installs everything from what is
+/// installed already, at the commits `saule.lock` records (#82).
+pub(crate) fn cmd_install(target: Option<String>, alias: Option<String>, offline: bool) {
     match (target, alias) {
         (Some(raw), alias) => install_one(&raw, alias.as_deref()),
         (None, Some(_)) => {
             fail("`--as` names one package: `saule install <owner>@<repo> --as <name>`")
         }
-        (None, None) => install_all(),
+        (None, None) => install_all(offline),
     }
 }
 
@@ -129,7 +130,7 @@ fn install_from_host(spec: &PackageSpec, alias: Option<&str>) {
         .as_ref()
         .map(|r| lock::Lock::read(r))
         .unwrap_or_default();
-    if let Err(e) = graph::install_graph(&base, &[at.to_entry()], &mut lock) {
+    if let Err(e) = graph::install_graph(&base, &[at.to_entry()], &mut lock, false) {
         fail(e);
     }
     if let Some(root) = &root {
@@ -328,7 +329,7 @@ fn looks_like_a_slug(raw: &str) -> bool {
         && bare.split('/').all(|part| !part.is_empty())
 }
 
-fn install_all() {
+fn install_all(offline: bool) {
     let Some(root) = project_root() else {
         fail(format!(
             "not inside a Saule project — no `{}` here or above.\n  \
@@ -341,8 +342,8 @@ fn install_all() {
 
     // Everything the project needs, what its dependencies need included.
     let mut lock = lock::Lock::read(&root);
-    let settled =
-        graph::install_graph(&root, &config.dependencies, &mut lock).unwrap_or_else(|e| fail(e));
+    let settled = graph::install_graph(&root, &config.dependencies, &mut lock, offline)
+        .unwrap_or_else(|e| fail(e));
     if settled.packages.is_empty() {
         println!(
             "Nothing to install: this project declares no packages (only paths, which \
@@ -373,8 +374,14 @@ fn warn_about_imports(root: &Path) {
 }
 
 /// `spec` installed, at the commit `saule.lock` pins where it pins one: its
-/// receipt, and whether it had to be fetched.
-fn ensure(spec: &PackageSpec, lock: &mut lock::Lock) -> Result<(Receipt, bool), String> {
+/// receipt, and whether it had to be fetched. `offline`, it must be
+/// installed at that commit already: nothing is fetched or asked of the
+/// remote.
+fn ensure(
+    spec: &PackageSpec,
+    lock: &mut lock::Lock,
+    offline: bool,
+) -> Result<(Receipt, bool), String> {
     // What `saule.lock` pins wins over where the ref points today, and a
     // pin for another ref means `dependencies:` was edited since, so it no
     // longer applies.
@@ -382,6 +389,15 @@ fn ensure(spec: &PackageSpec, lock: &mut lock::Lock) -> Result<(Receipt, bool), 
         .get(spec)
         .filter(|l| spec.reference.as_ref().is_none_or(|r| *r == l.reference))
         .cloned();
+    // Offline, the lock is the only thing that can say which commit.
+    if offline && pinned.is_none() {
+        return Err(format!(
+            "`{}` has no commit in {}, so --offline cannot tell which to install.\n  \
+             `saule install` without --offline fetches it and records one.",
+            spec.slug(),
+            lock::LOCK_FILE
+        ));
+    }
     // Already there: leave it. Reinstalling would refetch and rebuild every
     // package on every call.
     if let Some(receipt) = Receipt::read(spec)
@@ -402,6 +418,16 @@ fn ensure(spec: &PackageSpec, lock: &mut lock::Lock) -> Result<(Receipt, bool), 
             lock.set(spec, receipt.reference.clone(), commit);
         }
         return Ok((receipt, false));
+    }
+    if offline && let Some(l) = &pinned {
+        return Err(format!(
+            "`{}` is not installed at {} ({}), the commit {} records, and --offline \
+             fetches nothing.\n  `saule install` without --offline fetches it.",
+            spec.slug(),
+            l.reference,
+            short(&l.commit),
+            lock::LOCK_FILE
+        ));
     }
     let done = match &pinned {
         Some(l) => install_pinned(spec, l),
