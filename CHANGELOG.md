@@ -8,6 +8,11 @@ history.
 
 ### Added
 
+- **`saule install --offline`.** Installs what `saule.lock` records from
+  what is installed already, for CI or a machine with no network. Each
+  package has to be installed at the commit `saule.lock` records; the first
+  that is not is named, and nothing is fetched
+  ([#82](https://github.com/lauriszz123/saule/issues/82)).
 - **A notice when a newer release is out.** Release builds look up the
   remembered channel's newest release in the background, at most once a
   day, and say so once, on stderr: ``notice: saule 26.41 is available (you
