@@ -352,6 +352,9 @@ fn collect_seed(
     let mut packages: Vec<&str> = Vec::new();
     // Saule modules it imports from, for the same pass.
     let mut imported_modules: Vec<PathBuf> = Vec::new();
+    // What each import brought in, renamed to this module's names at the
+    // end (`rename.rs`).
+    let mut brought: Vec<super::rename::Brought> = Vec::new();
 
     for stmt in &module.stmts {
         let Stmt::Decl(d) = &stmt.value else { continue };
@@ -379,6 +382,7 @@ fn collect_seed(
         if let Some(pkg) = crate::native_packages::lookup(path) {
             let built = (pkg.builtins)();
             let aliases = collect_native_aliases(pkg, names);
+            let before = super::rename::Before::of(&seed);
             for (orig, alias) in aliases {
                 if seed.aliases.contains_key(&alias) {
                     continue;
@@ -393,6 +397,10 @@ fn collect_seed(
                     seed.enums.entry(alias).or_insert(info);
                 }
             }
+            brought.push(super::rename::Brought {
+                keys: before.added(&seed),
+                bound: super::rename::bound(names),
+            });
             continue;
         }
 
@@ -403,6 +411,7 @@ fn collect_seed(
         // sentinel path as a file and silently skip the package, leaving
         // its types undefined.
         if crate::dynamic_packages::is_dynamic_package(path) {
+            let before = super::rename::Before::of(&seed);
             for (alias, info) in crate::dynamic_packages::seed_classes(path, names) {
                 if !seed.aliases.contains_key(&alias) {
                     seed.classes.entry(alias).or_insert(info);
@@ -418,6 +427,10 @@ fn collect_seed(
                     seed.interfaces.entry(alias).or_insert(extends);
                 }
             }
+            brought.push(super::rename::Brought {
+                keys: before.added(&seed),
+                bound: super::rename::bound(names),
+            });
             continue;
         }
 
@@ -473,6 +486,7 @@ fn collect_seed(
         // (local) alias to register it under. Wildcard imports adopt the
         // original name; named imports rename per `as`-clause.
         let aliases = collect_import_aliases(imported, names);
+        let before = super::rename::Before::of(&seed);
 
         for (orig, alias) in aliases {
             // Already a `type` alias, from this import or an earlier one.
@@ -510,6 +524,10 @@ fn collect_seed(
                 seed.variables.entry(alias).or_insert(ty);
             }
         }
+        brought.push(super::rename::Brought {
+            keys: before.added(&seed),
+            bound: super::rename::bound(names),
+        });
 
         // What the imported module passes on from its own imports lives one
         // level deeper. `visited` holds the modules on the current path, so a
@@ -527,6 +545,8 @@ fn collect_seed(
             merge_reexported_seed(&mut seed, sub, names);
         }
     }
+
+    super::rename::apply(&mut seed, brought);
 
     if !only_exported {
         seed_package_types(&mut seed, &packages);
