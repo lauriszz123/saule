@@ -2489,8 +2489,15 @@ impl Vm {
                     // §8.5's inline cache would collapse the common
                     // monomorphic case to a slot load; that is Phase 5, with
                     // a benchmark. Correct first.
-                    Op::GETFX => {
-                        let key = chunk.constants[ins.c() as usize].clone();
+                    Op::GETFX | Op::GETFXW => {
+                        // `GETFXW`: the name's constant index past 255, in
+                        // the `EXTRAARG` that follows (#170).
+                        let k = if op == Op::GETFXW {
+                            self.extra_arg(code.as_ptr(), &mut pc) as usize
+                        } else {
+                            ins.c() as usize
+                        };
+                        let key = chunk.constants[k].clone();
                         let Value::Str(name) = &key else {
                             return Err(RuntimeError::Internal {
                                 message: "internal: GETFX key is not a string".into(),
@@ -2503,12 +2510,17 @@ impl Vm {
                             .foreign(|_| saule_runtime::members::read_member(&recv, name, span))?;
                         *self.reg_mut(base + a) = v;
                     }
-                    Op::SETFX => {
+                    Op::SETFX | Op::SETFXW => {
                         // The write counterpart of `GETFX`, deferring to
                         // `members::write_member` for the same reason: an
                         // instance field, a class static and a table key are
                         // three different writes, decided in one place.
-                        let key = chunk.constants[ins.b() as usize].clone();
+                        let k = if op == Op::SETFXW {
+                            self.extra_arg(code.as_ptr(), &mut pc) as usize
+                        } else {
+                            ins.b() as usize
+                        };
+                        let key = chunk.constants[k].clone();
                         let Value::Str(name) = &key else {
                             return Err(RuntimeError::Internal {
                                 message: "internal: SETFX key is not a string".into(),

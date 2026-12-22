@@ -53,6 +53,28 @@ impl Compiler<'_> {
         }
     }
 
+    /// `R[a] := R[b].<name>` with no proved class, the name being constant
+    /// `key`: `GETFX`, or past the 255th constant `GETFXW` and an
+    /// `EXTRAARG` (#170).
+    pub fn emit_getfx(&mut self, a: u8, b: u8, key: u32, span: &Range<usize>) {
+        if let Ok(c) = u8::try_from(key) {
+            self.emit(Instruction::abc(Op::GETFX, a, b, c), span);
+        } else {
+            self.emit(Instruction::abc(Op::GETFXW, a, b, 0), span);
+            self.emit(Instruction::ax_of(Op::EXTRAARG, key), span);
+        }
+    }
+
+    /// `R[a].<name> := R[c]`, as [`Compiler::emit_getfx`] reads it.
+    pub fn emit_setfx(&mut self, a: u8, key: u32, c: u8, span: &Range<usize>) {
+        if let Ok(b) = u8::try_from(key) {
+            self.emit(Instruction::abc(Op::SETFX, a, b, c), span);
+        } else {
+            self.emit(Instruction::abc(Op::SETFXW, a, 0, c), span);
+            self.emit(Instruction::ax_of(Op::EXTRAARG, key), span);
+        }
+    }
+
     /// Emit one instruction, recording the span it came from.
     ///
     /// The line table is built as we go and stays sorted by construction,

@@ -1108,6 +1108,8 @@ the comparison plus `LOADBOOL` pair, or the compiler picks a dedicated
 | `SETF` | ABC | `R[A].fields[B] := R[C]` — static slot |
 | `GETFX` | ABC | `R[A] := R[B].<K[C]>` via inline cache; falls back to `read_member` |
 | `SETFX` | ABC | Dynamic field write via inline cache |
+| `GETFXW` | ABC | `GETFX` whose member name is past the 255th constant, its index in `EXTRAARG` |
+| `SETFXW` | ABC | `SETFX` past the 255th constant, its index in `EXTRAARG` |
 | `CALLM` | ABC | `R[A]` = receiver, args in `R[A+1]..R[A+B-1]`, vtable slot `C`, **one** result into `R[A]` |
 | `CALLM_MR` | ABC | Multi-return method call; `B` = nargs+1, `C` = nret+1, vtable slot in `EXTRAARG` |
 | `CALLIF` | ABC | Interface dispatch; `C` = interface method slot, interface index in `EXTRAARG` |

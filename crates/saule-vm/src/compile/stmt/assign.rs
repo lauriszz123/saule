@@ -472,13 +472,7 @@ impl Compiler<'_> {
                         )),
                         span,
                     )?;
-                    let Ok(kb) = u8::try_from(k) else {
-                        return Err(CompileError::unsupported(
-                            "a dynamic member name past the 256-constant window",
-                            span.clone(),
-                        ));
-                    };
-                    self.emit(Instruction::abc(Op::SETFX, a, kb, c), span);
+                    self.emit_setfx(a, u32::from(k), c, span);
                 }
             }
             self.free_to(m);

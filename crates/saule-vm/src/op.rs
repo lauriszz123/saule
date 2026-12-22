@@ -840,6 +840,18 @@ define_ops! {
     /// Appended after `GETFIDXS`, never inserted: the numbering is the chunk
     /// ABI.
     UNPACK: Abc,
+
+    // ---- wide dynamic members (#170) -------------------------------------
+    /// `R[A] := R[B].<K[EXTRAARG]>`: [`GETFX`](Op::GETFX) whose member name
+    /// is past the chunk's 255th constant, its index in the `EXTRAARG` that
+    /// follows.
+    ///
+    /// Appended after `UNPACK`, never inserted: the numbering is the chunk
+    /// ABI.
+    GETFXW: Abc,
+    /// `R[A].<K[EXTRAARG]> := R[C]`: [`SETFX`](Op::SETFX) past the 255th
+    /// constant, as `GETFXW` is `GETFX`.
+    SETFXW: Abc,
 }
 
 /// The operator an `ARITHX` / `UNARYX` carries in its `EXTRAARG`.

@@ -199,3 +199,45 @@ fn a_member_write_on_an_unproved_receiver_reports_the_same_error() {
          local r: string = \"done\"\nr",
     );
 }
+
+/// 300 distinct constants before what comes after, so a member name
+/// interned then is past `GETFX`/`SETFX`'s 8-bit window.
+fn past_the_constant_window() -> String {
+    let mut src = String::from(
+        "class Box\n  v: integer\n  fn init(v: integer)\n    self.v = v\n  end\nend\n\
+         local pad: string = \"\"\n",
+    );
+    // Strings, not integers: a small integer is an immediate, not a constant.
+    for i in 0..300 {
+        src.push_str(&format!("pad = \"p{i}\"\n"));
+    }
+    src
+}
+
+#[test]
+fn a_dynamic_member_read_past_the_256th_constant_matches() {
+    // The member name's constant index rides in an `EXTRAARG` (`GETFXW`)
+    // past 255; it was refused, and a file that grew past it stopped
+    // compiling (#170).
+    must_agree(&format!(
+        "{}local b: any = Box(4)\nlocal r: string = \"\" .. b.v\nr",
+        past_the_constant_window()
+    ));
+}
+
+#[test]
+fn a_dynamic_member_write_past_the_256th_constant_matches() {
+    must_agree(&format!(
+        "{}local b: any = Box(4)\nb.v = 9\nlocal r: integer = (b as Box)!.v\nr",
+        past_the_constant_window()
+    ));
+}
+
+#[test]
+fn a_safe_dynamic_member_read_past_the_256th_constant_matches() {
+    must_agree(&format!(
+        "{}local b: any? = Box(4)\nlocal n: any? = nil\n\
+         local r: string = tostring(b?.v) .. tostring(n?.v)\nr",
+        past_the_constant_window()
+    ));
+}

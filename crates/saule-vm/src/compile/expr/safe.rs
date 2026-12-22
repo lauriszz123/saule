@@ -49,37 +49,47 @@ impl Compiler<'_> {
         let access = self
             .class_of_nullable_expr(obj)
             .and_then(|class| self.member_access(class, name));
-        // `GETFX` carries its key in `C`, an 8-bit constant index — same
-        // window, and the same clean refusal past it, as the ordinary
-        // dynamic read.
+        // The key is interned before any code is written, as for the
+        // ordinary dynamic read.
         let key = match access {
             Some(_) => None,
-            None => {
-                let k = self.constant(
-                    Value::Str(saule_runtime::value::SauleStr::new(name.to_string())),
-                    span,
-                )?;
-                let Ok(kc) = u8::try_from(k) else {
-                    return Err(CompileError::unsupported(
-                        "a dynamic member name past the 256-constant window",
-                        span.clone(),
-                    ));
-                };
-                Some(kc)
-            }
+            None => Some(self.constant(
+                Value::Str(saule_runtime::value::SauleStr::new(name.to_string())),
+                span,
+            )?),
         };
 
         // The receiver lands in the destination itself, and the read
         // overwrites it in place when it is present: a nil receiver is
         // already the nil answer, so the nil path is one skipped
         // instruction rather than a diamond of jumps.
+        //
+        // `JNIL` skips one word, so a read that takes two (`GETFXW` or
+        // `GETSTATX` and an `EXTRAARG`) is jumped over instead.
         self.expr_to(obj, dst)?;
         let a = self.reg8(dst, span)?;
-        self.emit(Instruction::abc(Op::JNIL, a, 0, 0), span);
+        let wide = match (&access, key) {
+            (Some(crate::compile::expr::member::MemberAccess::Static(s)), _) => {
+                u8::try_from(s.class).is_err() || u8::try_from(s.slot).is_err()
+            }
+            (Some(_), _) => false,
+            (None, Some(key)) => u8::try_from(key).is_err(),
+            (None, None) => false,
+        };
+        let skip = if wide {
+            self.emit(Instruction::abc(Op::JNOTNIL, a, 0, 0), span);
+            Some(self.emit_jump(Op::JMP, 0, span))
+        } else {
+            self.emit(Instruction::abc(Op::JNIL, a, 0, 0), span);
+            None
+        };
         match (access, key) {
             (Some(access), _) => self.emit_member_load(access, a, a, span),
-            (None, Some(kc)) => self.emit(Instruction::abc(Op::GETFX, a, a, kc), span),
+            (None, Some(key)) => self.emit_getfx(a, a, u32::from(key), span),
             (None, None) => unreachable!("a key is interned whenever the access is unresolved"),
+        }
+        if let Some(skip) = skip {
+            self.patch_here(skip)?;
         }
         Ok(())
     }

@@ -153,9 +153,12 @@ fn table_dot_access_past_the_eight_bit_constant_window() {
     // Past 255 the compiler materialises the key and uses `GETIDX`/`SETIDX`
     // instead — the alternative would be capping a module at 256 constants
     // on an operation as ordinary as `t.name`.
-    let mut src = String::from("local t: table<string, integer> = {}\nlocal pad: integer = 0\n");
+    //
+    // The padding is strings: a small integer is an immediate, not a
+    // constant, and padding with them left `late` constant 1.
+    let mut src = String::from("local t: table<string, integer> = {}\nlocal pad: string = \"\"\n");
     for i in 0..300 {
-        src.push_str(&format!("pad = pad + {}\n", 1000 + i));
+        src.push_str(&format!("pad = \"p{i}\"\n"));
     }
     src.push_str("t.late = 7\nlocal r: integer = t.late\nr");
     must_agree(&src);

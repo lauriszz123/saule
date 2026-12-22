@@ -170,14 +170,8 @@ impl Compiler<'_> {
                 Value::Str(saule_runtime::value::SauleStr::new(name.to_string())),
                 span,
             )?;
-            let Ok(kc) = u8::try_from(key) else {
-                return Err(CompileError::unsupported(
-                    "a dynamic member name past the 256-constant window",
-                    span.clone(),
-                ));
-            };
             let (a, b) = (self.reg8(dst, span)?, self.reg8(r, span)?);
-            self.emit(Instruction::abc(Op::GETFX, a, b, kc), span);
+            self.emit_getfx(a, b, u32::from(key), span);
             self.free_to(m);
             return Ok(false);
         };

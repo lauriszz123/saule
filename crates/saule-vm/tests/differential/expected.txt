@@ -27,7 +27,6 @@
 0cd0de19ee4ad827	V integer:1250025000
 0cffab8c5ca1336e	V string:hello world|hello you
 0d0bb2e448db5376	V integer:16
-0d869120fe89c0ad	V integer:7
 0d953322f9579622	V integer:1
 0f89e747e0577098	V string:12345678
 0fc909de9f24dffb	V boolean:false
@@ -633,3 +632,7 @@ acfc213167f5d92b	V string:42/82/2.5/false/texttext/3/7
 8c64fbecc0809fd8	E force-unwrapped a `nil` value
 1df80626b56c6f63	V string:1698/1:6162 6:6364 11:6566 /-1/-1/65662d/0
 424fd16f822cc9cf	V integer:300276724
+d229cff5b38be437	V string:4
+54b82e87e6039479	V integer:9
+04e646597262f446	V string:4nil
+fac316bfcd6ed0ea	V integer:7
