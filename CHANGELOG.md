@@ -4,6 +4,18 @@ Newest first. Releases not listed here had no notes written for them; see
 [GitHub Releases](https://github.com/lauriszz123/saule/releases) and the commit
 history.
 
+## 26.40
+
+### Added
+
+- **A notice when a newer release is out.** Release builds look up the
+  remembered channel's newest release in the background, at most once a
+  day, and say so once, on stderr: ``notice: saule 26.41 is available (you
+  have 26.40). Run `saule upgrade` to install it.`` No command waits for
+  the lookup. Nothing is shown in CI, on development builds, when stderr
+  is not a terminal, or with `SAULE_NO_UPDATE_CHECK=1`. Built by
+  Hexadecimall ([#159](https://github.com/lauriszz123/saule/issues/159)).
+
 ## 26.39
 
 ### Added

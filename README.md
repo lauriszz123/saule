@@ -65,7 +65,7 @@ build-from-source path are in the
 Release builds check the remembered update channel in the background at most
 once a day per channel. The check uses the same installer lookup as `saule upgrade`: it
 fetches the installer and asks GitHub for release information. It doesn't
-upload your source files or dependency list. The result is cached in
+send any source files or dependency lists. The result is cached in
 `SAULE_HOME` (`~/.saule` by default). Normal commands don't wait for the check.
 
 A newer cached release is announced once, on stderr, when stderr is a terminal.
