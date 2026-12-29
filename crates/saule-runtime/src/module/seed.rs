@@ -356,8 +356,21 @@ fn collect_seed(
     // end (`rename.rs`).
     let mut brought: Vec<super::rename::Brought> = Vec::new();
 
-    for stmt in &module.stmts {
-        let Stmt::Decl(d) = &stmt.value else { continue };
+    // The first import to bind a name keeps it, and the imports that name
+    // what they bind come first (`ImportNames::by_precedence`): the
+    // project's own `Node` in `from wm import Node` is the one meant, not a
+    // package's that `import shine` brings in with everything else.
+    let imports = ImportNames::by_precedence(
+        module.stmts.iter().filter_map(|stmt| match &stmt.value {
+            Stmt::Decl(d) => match &d.value {
+                Decl::Import { names, .. } => Some((d, names)),
+                _ => None,
+            },
+            _ => None,
+        }),
+        |(_, names)| names,
+    );
+    for (d, _) in imports {
         let Decl::Import {
             names,
             path,

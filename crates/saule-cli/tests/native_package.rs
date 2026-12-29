@@ -1181,11 +1181,12 @@ println(c.bump())
     assert_eq!(out, "2\n");
 }
 
-/// The other order: the module's class is the one in scope, and the
-/// package's is not, so `other()` is what both stages see.
+/// The other order, with the package's class asked for by name: a named
+/// import wins over a wildcard whichever is written first, so the package's
+/// `Counter` is the one both stages see (#178).
 #[test]
-fn a_later_package_import_does_not_replace_an_earlier_module_class() {
-    let home = fixture_home("first_import_wins_module_first");
+fn a_named_package_import_wins_over_an_earlier_wildcard() {
+    let home = fixture_home("named_import_wins_over_wildcard");
     std::fs::write(
         home.join("shadow.sau"),
         "export class Counter\n    fn other() -> integer\n        return 7\n    end\nend\n",
@@ -1195,6 +1196,50 @@ fn a_later_package_import_does_not_replace_an_earlier_module_class() {
         &home,
         r#"from shadow import *
 from "fixture" import Counter
+local c: Counter = Counter(1)
+println(c.bump())
+"#,
+    );
+    assert_eq!(out, "2\n");
+}
+
+/// A whole package imported first, then a module's own class of the same
+/// name asked for by name: the module's wins, in the checker and the
+/// compiler. This is saule-wm's `import shine` followed by
+/// `from wm import Node`, once Shine had a `Node` of its own (#178).
+#[test]
+fn a_named_import_wins_over_a_package_imported_whole() {
+    let home = fixture_home("named_import_wins_over_namespace");
+    std::fs::write(
+        home.join("shadow.sau"),
+        "export class Counter\n    fn other() -> integer\n        return 7\n    end\nend\n",
+    )
+    .expect("write the shadowing module");
+    let out = run_ok(
+        &home,
+        r#"import "fixture"
+from shadow import Counter
+local c: Counter = Counter()
+println(c.other())
+"#,
+    );
+    assert_eq!(out, "7\n");
+}
+
+/// Two wildcards binding one name: still the first, as before (#178 changes
+/// only how a named import ranks).
+#[test]
+fn of_two_wildcards_the_first_still_wins() {
+    let home = fixture_home("first_of_two_wildcards");
+    std::fs::write(
+        home.join("shadow.sau"),
+        "export class Counter\n    fn other() -> integer\n        return 7\n    end\nend\n",
+    )
+    .expect("write the shadowing module");
+    let out = run_ok(
+        &home,
+        r#"from shadow import *
+from "fixture" import *
 local c: Counter = Counter()
 println(c.other())
 "#,
