@@ -910,3 +910,46 @@ fn self_super_calls_a_method_of_a_parent_from_another_module() {
         "yip woof ...\nmeow ..."
     );
 }
+
+#[test]
+fn a_named_import_wins_over_a_wildcard_or_namespace_written_first() {
+    // `import shine` then `from wm import Node` in saule-wm: the name the
+    // file asks for by name is the one it means, whichever import comes
+    // first, and the other module's stays reachable qualified (#178).
+    let wide = "export class Node\n  size: integer = 1\nend\n";
+    let own = "export class Node\n  client: string = \"terminal\"\nend\n";
+    for (name, first) in [
+        ("named_after_wildcard", "from wide import *"),
+        ("named_after_namespace", "import wide"),
+    ] {
+        let main = format!(
+            "{first}\nfrom own import Node\n\
+             class Main\n\
+             \x20 static fn main()\n\
+             \x20   println(Node().client)\n\
+             \x20 end\n\
+             end\n"
+        );
+        let dir = project(
+            name,
+            &[("wide.sau", wide), ("own.sau", own), ("main.sau", &main)],
+        );
+        assert_eq!(
+            run_capturing(compile(&dir.join("main.sau"))).trim(),
+            "terminal",
+            "{first}"
+        );
+    }
+    let dir = project(
+        "namespace_still_qualified",
+        &[
+            ("wide.sau", wide),
+            ("own.sau", own),
+            (
+                "main.sau",
+                "import wide\nfrom own import Node\nprintln(wide.Node().size)\n",
+            ),
+        ],
+    );
+    assert_eq!(run_capturing(compile(&dir.join("main.sau"))).trim(), "1");
+}

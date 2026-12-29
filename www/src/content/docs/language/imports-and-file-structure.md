@@ -35,7 +35,12 @@ local b: shine.Window = shine.Window("Demo")
 
 An import brings in only what that module exports.
 
-The qualified name is there for when two modules export the same one. A namespace is named after the last part of its path. A path whose last part is not a name, like `"my-lib"`, needs `as`. `shine.Window` works anywhere a name or a type does, and a name the module does not export is reported as one: ``"`shine` has no export named `Windw`"``.
+The qualified name is there for when two modules export the same one. Where two imports bring in one name, an import that names it wins over `*` or a whole module, whichever is written first, and of two of the same kind the first wins:
+
+```saule
+import shine                  -- shine has a `Node`
+from "wm" import Node         -- `Node` is this one; shine's is `shine.Node`
+``` A namespace is named after the last part of its path. A path whose last part is not a name, like `"my-lib"`, needs `as`. `shine.Window` works anywhere a name or a type does, and a name the module does not export is reported as one: ``"`shine` has no export named `Windw`"``.
 
 The path may be written **with or without quotes**. Unquoted, `.` separates folders — the two lines below mean exactly the same thing:
 

@@ -32,6 +32,14 @@ history.
 
 ### Fixed
 
+- **A name imported by name is the one meant.** After `import shine` and
+  `from wm import Node`, `Node` is the project's own class, though Shine
+  has a `Node` too and its import comes first. A name a file asks for by
+  name now wins over the same name reaching it through `*` or a whole
+  module, in the checker and the compiler alike, whichever import is
+  written first; `shine.Node` still reaches Shine's. Of two wildcards, the
+  first still wins
+  ([#178](https://github.com/lauriszz123/saule/issues/178)).
 - **A class imported under another name is that class.** After
   `from shine import Graphics, Canvas as Picture`, what the import brings
   in names shine's class `Picture` too, so `Graphics.getCanvas()` fits a

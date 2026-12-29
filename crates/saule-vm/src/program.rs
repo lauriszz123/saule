@@ -458,6 +458,14 @@ pub(crate) fn imported_layouts(
     //
     // checked `img.getDimensions()` against shine's native image, then
     // compiled it against uikit's class layout, which has no such method.
+    //
+    // First in precedence, not in the file: an import that names what it
+    // binds goes before every wildcard and namespace (`by_precedence`), so
+    //
+    //     import shine                 -- brings Shine's `Node` in bare too
+    //     from wm import Node          -- the project's own
+    //
+    // binds the project's, as the checker's seed does.
     let mut bound: HashSet<String> = HashSet::new();
     let slot_of = |name: &str| {
         bindings
@@ -466,7 +474,16 @@ pub(crate) fn imported_layouts(
             .position(|s| s.as_ref() == name)
             .and_then(|i| u16::try_from(i).ok())
     };
+    // A note to load each dynamic package's library at run time, in the
+    // order the imports are written. Recorded per `import` rather than per
+    // package: two modules importing one package each load it where *they*
+    // would have, and the cache in `load_library` makes the second a no-op.
     for edge in &unit.imports {
+        if let Target::Dynamic { package, .. } = &edge.target {
+            dynamic.push((package.clone(), edge.span.clone()));
+        }
+    }
+    for edge in ImportNames::by_precedence(&unit.imports, |edge| &edge.names) {
         // A native package's exports fold at compile time, so they never
         // reach a module slot at all.
         let (from, from_path) = match &edge.target {
@@ -474,13 +491,9 @@ pub(crate) fn imported_layouts(
                 fold_native(unit, edge, vals, &mut natives, &mut bound)?;
                 continue;
             }
-            // The same fold, plus a note to load the library at run time.
-            // Recorded per `import` rather than per package: two modules
-            // importing one package each load it where *they* would have,
-            // and the cache in `load_library` makes the second a no-op.
-            Target::Dynamic { package, exports } => {
+            // The same fold; its library is loaded as noted above.
+            Target::Dynamic { exports, .. } => {
                 fold_native(unit, edge, exports, &mut natives, &mut bound)?;
-                dynamic.push((package.clone(), edge.span.clone()));
                 continue;
             }
             Target::Module(i) => (&exports[*i], &paths[*i]),

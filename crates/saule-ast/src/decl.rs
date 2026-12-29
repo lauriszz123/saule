@@ -192,6 +192,29 @@ pub enum ImportNames {
 }
 
 impl ImportNames {
+    /// Whether this import names what it binds (`from m import A, B as C`).
+    /// A name bound that way is the one the module means: it wins over the
+    /// same name reaching it through a wildcard or a namespace, whichever
+    /// import is written first, as a project's own `Node` must win over a
+    /// package's that `import shine` brings in with everything else.
+    pub fn by_name(&self) -> bool {
+        matches!(self, ImportNames::List(_))
+    }
+
+    /// `items` in the order their names are bound: the imports that name
+    /// what they bind first, then wildcards and namespaces, each group in
+    /// the order written. Where two bind one name the first keeps it, so
+    /// this is what makes a named import win (see [`Self::by_name`]).
+    pub fn by_precedence<T>(
+        items: impl IntoIterator<Item = T>,
+        names: impl Fn(&T) -> &ImportNames,
+    ) -> Vec<T> {
+        let (mut named, rest): (Vec<T>, Vec<T>) =
+            items.into_iter().partition(|item| names(item).by_name());
+        named.extend(rest);
+        named
+    }
+
     /// `(exported, local)` for each name this import binds. A wildcard binds
     /// every one of `exports`, and a namespace binds each twice, bare and
     /// qualified; a list binds what it names, whether or not the module has
