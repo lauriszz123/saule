@@ -140,10 +140,44 @@ recording_of() {
   printf 'tests/expected/%s.out' "${rel%.sau}"
 }
 
+# Rewrite the parts of `$actual` that differ between machines, for the fixture
+# `$1`. Only what is known to: anything else that differs is a failure.
+normalize_output() {
+  # A stack trace names files with the platform's separator.
+  sed '/^  at .*\.sau:[0-9]*)/ s|\\|/|g' "$actual" >"$actual.tmp"
+  mv "$actual.tmp" "$actual"
+  case "$1" in
+    tests/errors/exceptions/stack_overflow_reentrant.sau)
+      # It recurses until the native stack is used up, and how deep that is
+      # depends on the machine. Each level adds one `comparator failed: ` to
+      # the message, so put the wrapped message on one line and keep one.
+      # Where the stack is deep enough, the limit on levels is met first and
+      # is what the message gives as the reason.
+      awk '
+        function flush() {
+          if (message == "") return
+          gsub(/(comparator failed: )+/, "comparator failed: (repeated) ", message)
+          sub(/stack overflow: (nested calls ran out of stack|evaluation nested more than [0-9]+ levels deep)$/, "stack overflow: (either limit)", message)
+          print message
+          message = ""
+        }
+        index($0, "  × ") == 1 { message = $0; next }
+        message != "" && index($0, "  │ ") == 1 {
+          sub(/^  │ /, ""); message = message " " $0; next
+        }
+        { flush(); sub(/^  \.\.\. and [0-9]+ more$/, "  ... and N more"); print }
+        END { flush() }
+      ' "$actual" >"$actual.tmp"
+      mv "$actual.tmp" "$actual"
+      ;;
+  esac
+}
+
 # Compare what the fixture `$1` printed, in `$actual`, with its recording, or
 # record it under `--bless`.
 check_output() {
   local expected
+  normalize_output "$1"
   expected="$(recording_of "$1")"
   # A checkout on Windows may have given the recording CRLF line ends.
   if [ -f "$expected" ] && diff --strip-trailing-cr "$expected" "$actual" >/dev/null; then
