@@ -1,0 +1,4 @@
+usage: tool [options] <file>
+  -o <path>   write the result to <path>
+  -v          say what is being done
+

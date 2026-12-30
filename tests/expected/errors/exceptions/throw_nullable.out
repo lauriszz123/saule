@@ -1,0 +1,10 @@
+  × `throw` takes an `Error`, and this is `Error?`
+    ╭─[throw_nullable.sau:12:11]
+ 11 │   static fn main()
+ 12 │     throw Main.find(1)
+    ·           ──────┬─────
+    ·                 ╰── not an `Error`
+ 13 │   end
+    ╰────
+  help: throw `Error("...")`, or an instance of a class that extends `Error`
+

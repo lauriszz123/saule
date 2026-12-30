@@ -41,6 +41,8 @@ build. See each plugin's README.
 
 ## Where things go
 
+- **What a fixture prints** is recorded in `tests/expected/`. After adding one, or
+  a change meant to alter output, run `./run_tests.sh --bless` and read the diff.
 - **A new diagnostic** gets a fixture in `tests/errors/<area>/`, which has to fail.
   `crates/saule-lsp/tests/live_server.rs` also requires the editor to flag it.
 - **A new language feature** gets a passing fixture in `tests/run/<area>/`, and

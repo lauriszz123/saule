@@ -1,0 +1,11 @@
+  × this statement does nothing
+   ╭─[statement_does_nothing.sau:4:3]
+ 3 │ fn first(point: table<string, integer>) -> integer
+ 4 │   point.x
+   ·   ───┬───
+   ·      ╰── its value is never used
+ 5 │   return point.y
+   ╰────
+  help: use the value: assign it (`local v = …`), pass it to a call, or
+        `return` it
+

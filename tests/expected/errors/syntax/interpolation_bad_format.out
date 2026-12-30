@@ -1,0 +1,13 @@
+  × `.2q` is not a format
+   ╭─[interpolation_bad_format.sau:3:14]
+ 2 │ -- precision before it; `q` is none of them.
+ 3 │ println("${1:.2q}")
+   ·              ─┬─
+   ·               ╰── not a format
+   ╰────
+  help: a format is `String.format`'s without the `%`: optional flags (`-`,
+        `+`, `0`, space, `#`), a width, a `.` and a precision, then a letter:
+        `d`, `i`, `x`, `X`, `o` or `c` for an `integer`, `f`, `e` or `g` for a
+        number, `s` for anything; as in `${price:.2f}`, `${n:05d}`,
+        `${name:-10s}`
+

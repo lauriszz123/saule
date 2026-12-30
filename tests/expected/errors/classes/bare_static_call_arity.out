@@ -1,0 +1,10 @@
+  × `Panel.show` expects 3 argument(s), got 1
+    ╭─[bare_static_call_arity.sau:16:5]
+ 15 │   fn body()
+ 16 │     show(true)
+    ·     ─────┬────
+    ·          ╰── wrong number of arguments
+ 17 │   end
+    ╰────
+  help: check the signature of `Panel.show`
+

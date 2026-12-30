@@ -9,12 +9,20 @@ tests/run/<area>/*.sau      must run and exit 0
 tests/errors/<area>/*.sau   must fail
 ```
 
-**Only the failure is checked, not the diagnostic.** The recorded outputs
-this suite compared against were removed deliberately, so a fixture that
-fails for the wrong reason now passes — which is the trap described at the
-bottom of this file, reopened on purpose. The fixture's name and its leading
-comment are the only statement of what it should say; run it and read the
-message when touching one.
+**The diagnostic is checked, not only the failure.** What each fixture prints
+is compared with its recording, `tests/expected/errors/<area>/<name>.out`, and
+a `tests/run/` fixture's values with the one under `tests/expected/run/`. After
+a change that is meant to alter one, or a new fixture:
+
+```
+./run_tests.sh --bless
+git diff tests/expected
+```
+
+`--bless` records whatever is printed, right or wrong, so read that diff
+before committing it. The wording of a diagnostic is still free to change
+from release to release; the recordings make the change visible, they do not
+promise the text.
 
 Both trees are split into the same areas, so a feature's passing and failing
 fixtures sit at mirrored paths: `tests/run/generics/` and
@@ -79,9 +87,9 @@ long time:
   Windows. `Io.open` returned nil, the `!` unwrapped it, and the run died on
   line 4 — never reaching `close()`, let alone the use after it.
 
-So when adding or editing a fixture: **run it and read the message.** "It
-fails" is not the assertion; "it fails with *this* diagnostic, at *this*
-span" is — and with nothing recorded, the person changing it is the only thing checking it.
+So when adding or editing a fixture: **read the message `--bless` records.**
+"It fails" is not the assertion; "it fails with *this* diagnostic, at *this*
+span" is, and a wrong message once recorded is what every later run expects.
 
 A fixture whose message is the generic `cannot determine the type of this
 expression` is a signal, not a pass — it usually means the precise check the

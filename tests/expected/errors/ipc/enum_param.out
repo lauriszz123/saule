@@ -1,0 +1,13 @@
+  × parameter `m` of `Svc.set` cannot be sent to another process: `Mode` is an
+  │ enum, and enums cannot cross yet — send the variant's name as a string
+    ╭─[enum_param.sau:9:9]
+  8 │ export extern interface Svc
+  9 │     fn set(m: Mode)
+    ·            ───┬───
+    ·               ╰── here
+ 10 │ end
+    ╰────
+  help: values that cross: nil, boolean, integer, float, string, bytes, any,
+        T?, tables of those, an `extern interface` (by reference), or a class
+        whose fields all cross (copied)
+

@@ -1,0 +1,13 @@
+  × String.gsub limit cannot be negative, got -1
+   ╭─[string_gsub_negative_limit.sau:3:33]
+ 2 │ -- "unlimited" or "none".
+ 3 │ local out: string, n: integer = String.gsub("aaa", "a", "b", -1)
+   ·                                 ────────────────┬───────────────
+   ·                                                 ╰── `String.gsub` failed here
+ 4 │ println(out, n)
+   ╰────
+  help: the limit is how many matches to replace; pass 0 or more, or leave it
+        out to replace every match
+        signature: `String.gsub(s: string, pat: string, repl: string, limit:
+        integer?) -> (string, integer)`
+

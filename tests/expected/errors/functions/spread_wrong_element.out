@@ -1,0 +1,10 @@
+  × cannot spread `table<integer, integer>` into `...parts: string`
+   ╭─[spread_wrong_element.sau:8:13]
+ 7 │ local nums: integer[] = {1, 2}
+ 8 │ log("x", ...nums)
+   ·             ──┬─
+   ·               ╰── this is a `table<integer, integer>`
+   ╰────
+  help: a spread takes a `string[]`: a table whose elements are each a
+        `string`
+

@@ -1,0 +1,10 @@
+  × cannot yield: the coroutine this yielder belongs to no longer exists
+    ╭─[yield_after_coroutine_freed.sau:11:5]
+ 10 │     gen = nil
+ 11 │     escaped[1].yield(2)
+    ·     ─────────┬─────────
+    ·              ╰── yielded here
+ 12 │   end
+    ╰────
+  help: a yielder can only be used while its coroutine is alive
+

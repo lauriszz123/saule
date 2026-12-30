@@ -1,0 +1,10 @@
+  × unterminated `${`
+   ╭─[interpolation_unterminated.sau:3:15]
+ 2 │ local n = 3
+ 3 │ println("n is ${n + 1")
+   ·               ─┬
+   ·                ╰── opened here
+   ╰────
+  help: close the value with `}`, as in `"${name}"`; a literal `${` is written
+        `\${`
+

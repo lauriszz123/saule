@@ -1,0 +1,11 @@
+  × force-unwrapped a `nil` value
+    ╭─[index_past_the_end_in_a_numeric_loop.sau:17:20]
+ 16 │         for i: integer = 1, 250 do
+ 17 │             total = total + squares[i]! % 7
+    ·                             ─────┬─────
+    ·                                  ╰── this expression was `nil` when `!` was applied
+ 18 │         end
+    ╰────
+  help: use `??` to provide a fallback, or check with `if x != nil` before
+        unwrapping
+

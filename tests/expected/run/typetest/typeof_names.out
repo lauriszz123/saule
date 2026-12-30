@@ -1,0 +1,2 @@
+integer float string boolean table function Point Pixel enum nil
+fine	|	expected a string, got integer

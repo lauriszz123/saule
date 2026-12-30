@@ -1,0 +1,11 @@
+  × `for` loop step cannot be 0
+    ╭─[zero_step_in_a_numeric_loop.sau:10:28]
+  9 │         for i: integer = 2, -2, -1 do
+ 10 │             for j: integer = 1, 10, i do
+    ·                                     ┬
+    ·                                     ╰── the step here is 0
+ 11 │                 total = total + j
+    ╰────
+  help: a step of 0 never reaches the limit; use a positive step to count up
+        or a negative one to count down, e.g. `for i = 10, 1, -1 do`
+

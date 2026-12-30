@@ -1,0 +1,10 @@
+  × cannot assign value of type `integer` to variable of type `string`
+    ╭─[enum_method_body_is_checked.sau:9:25]
+  8 │     fn label() -> string
+  9 │         local wrong: string = 5
+    ·                               ┬
+    ·                               ╰── incompatible type
+ 10 │         return wrong
+    ╰────
+  help: the value's type isn't compatible with the declared type
+

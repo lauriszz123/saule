@@ -1,0 +1,12 @@
+  × cannot assign to constant field `Timer.started`
+    ╭─[const_field_in_lambda.sau:11:4]
+ 10 │         self.onTick = fn()
+ 11 │             self.started = 5
+    ·             ──────┬─────
+    ·                   ╰── assigned outside `init`
+ 12 │         end
+    ╰────
+  help: a `const` field is set by its default or by `self.started = ...` in
+        `Timer`'s own `init`, and never after; if it needs to change, declare
+        it without `const`
+

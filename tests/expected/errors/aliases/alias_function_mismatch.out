@@ -1,0 +1,12 @@
+  × cannot assign value of type `fn(string) -> boolean` to variable of type
+  │ `fn(integer) -> boolean`
+   ╭─[alias_function_mismatch.sau:6:25]
+ 5 │     
+ 6 │ ╭─▶ local even: Predicate = fn(text: string) -> boolean
+ 7 │ │       return #text % 2 == 0
+ 8 │ ├─▶ end
+   · ╰──── incompatible type
+ 9 │     println(even(2))
+   ╰────
+  help: the value's type isn't compatible with the declared type
+

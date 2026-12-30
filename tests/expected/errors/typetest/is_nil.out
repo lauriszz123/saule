@@ -1,0 +1,12 @@
+  × `nil` is a value, not a type — it cannot stand after `is`
+   ╭─[is_nil.sau:5:4]
+ 4 │ local v: any? = nil
+ 5 │ if v is nil then
+   ·    ────┬───
+   ·        ╰── compare with `== nil`
+ 6 │     println("nothing")
+   ╰────
+  help: compare with it instead: `v == nil` or `v != nil`. To ask whether a
+        value is a `T`          or nothing, test against the nullable type: `v
+        is T?`
+

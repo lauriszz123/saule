@@ -1,0 +1,11 @@
+  × argument 1 of `Yielder.yield` expects `integer`, got `string`
+   ╭─[yield_wrong_type.sau:5:16]
+ 4 │     local gen: Coroutine<integer> = Coroutine.create(fn(co)
+ 5 │       co.yield("one")
+   ·                ──┬──
+   ·                  ╰── wrong argument type
+ 6 │     end)
+   ╰────
+  help: pass a value of type `integer` here — check the signature of
+        `Yielder.yield`
+

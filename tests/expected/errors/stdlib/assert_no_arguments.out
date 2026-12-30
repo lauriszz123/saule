@@ -1,0 +1,9 @@
+  × `assert` expects 1 argument(s), got 0
+   ╭─[assert_no_arguments.sau:4:1]
+ 3 │ 
+ 4 │ assert()
+   · ────┬───
+   ·     ╰── wrong number of arguments
+   ╰────
+  help: check the signature of `assert`
+

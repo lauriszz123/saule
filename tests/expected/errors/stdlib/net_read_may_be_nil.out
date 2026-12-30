@@ -1,0 +1,12 @@
+  × cannot assign a nullable value of type `bytes?` to non-nullable type
+  │ `bytes`
+   ╭─[net_read_may_be_nil.sau:5:21]
+ 4 │ local conn = Net.connect("127.0.0.1", server.port())
+ 5 │ local data: bytes = conn.read()
+   ·                     ─────┬─────
+   ·                          ╰── this expression may be `nil`
+ 6 │ println(#data)
+   ╰────
+  help: guard with `if x != nil then ... end`, use `??` to provide a fallback,
+        or force-unwrap with `!`
+

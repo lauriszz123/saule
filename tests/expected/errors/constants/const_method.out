@@ -1,0 +1,11 @@
+  × expected a field after `const`, found `fn`
+   ╭─[const_method.sau:5:2]
+ 4 │ class Door
+ 5 │     const fn open()
+   ·     ──┬──
+   ·       ╰── only a field can be `const`
+ 6 │     end
+   ╰────
+  help: `const` marks a field that is never assigned again; a method cannot be
+        reassigned anyway, so drop `const`
+

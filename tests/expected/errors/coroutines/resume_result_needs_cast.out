@@ -1,0 +1,10 @@
+  × cannot assign value of type `any` to variable of type `integer`
+   ╭─[resume_result_needs_cast.sau:7:24]
+ 6 │     end)
+ 7 │     local n: integer = gen.resume()
+   ·                        ──────┬─────
+   ·                              ╰── incompatible type
+ 8 │   end
+   ╰────
+  help: the value's type isn't compatible with the declared type
+

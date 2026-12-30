@@ -1,0 +1,12 @@
+  × `Position` is a type alias, not a value
+    ╭─[alias_called_as_constructor.sau:10:11]
+  9 │ 
+ 10 │ local p = Position()
+    ·           ────┬───
+    ·               ╰── used as a value
+ 11 │ println(p.x)
+    ╰────
+  help: an alias is only a name for a type: it can stand in an annotation,
+        after `as`, or between `<` and `>`, and nothing exists by that name
+        when the program runs
+

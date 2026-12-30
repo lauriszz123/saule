@@ -1,0 +1,10 @@
+  × `add` has no `...` parameter for `...` to fill
+   ╭─[spread_without_variadic.sau:8:13]
+ 7 │ local pair: integer[] = {1, 2}
+ 8 │ println(add(...pair))
+   ·             ───┬───
+   ·                ╰── spread here
+   ╰────
+  help: a spread fills only a `...name: T` parameter; pass the elements one by
+        one, as in `add(xs[1], xs[2])`
+

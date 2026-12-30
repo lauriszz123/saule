@@ -1,0 +1,13 @@
+  × replacement refers to capture `%2`, but the pattern has 1
+   ╭─[string_gsub_bad_capture_ref.sau:2:33]
+ 1 │ -- The replacement names a capture the pattern does not have.
+ 2 │ local out: string, n: integer = String.gsub("abc", "(%a)", "%2")
+   ·                                 ────────────────┬───────────────
+   ·                                                 ╰── `String.gsub` failed here
+ 3 │ println(out, n)
+   ╰────
+  help: `%1`–`%9` insert what the pattern's `( … )` captures matched, and `%0`
+        the whole match
+        signature: `String.gsub(s: string, pat: string, repl: string, limit:
+        integer?) -> (string, integer)`
+

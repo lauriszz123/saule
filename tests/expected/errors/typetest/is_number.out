@@ -1,0 +1,13 @@
+  × `number` is not a type — Saule has `integer` and `float`
+   ╭─[is_number.sau:5:4]
+ 4 │ local v: any = 1
+ 5 │ if v is number then
+   ·    ─────┬─────
+   ·         ╰── no such type
+ 6 │     println("numeric")
+   ╰────
+  help: pick the one you mean: `integer` for whole numbers, `float` for
+        decimals. The two never convert implicitly, so a value that could be
+        either has to be narrowed with `as integer` / `as float`, or converted
+        with `int(...)` / `float(...)`.
+

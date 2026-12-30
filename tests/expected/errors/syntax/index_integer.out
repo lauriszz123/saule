@@ -1,0 +1,9 @@
+  × cannot index a value of type `integer` — only tables, and classes
+  │ implementing `OpIndex`, can be indexed
+   ╭─[index_integer.sau:5:9]
+ 4 │ local n: integer = 1
+ 5 │ println(n[1])
+   ·         ┬
+   ·         ╰── cannot be indexed
+   ╰────
+

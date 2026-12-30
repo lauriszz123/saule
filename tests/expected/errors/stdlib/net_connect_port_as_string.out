@@ -1,0 +1,11 @@
+  × argument 2 of `Net.connect` expects `integer`, got `string`
+   ╭─[net_connect_port_as_string.sau:3:39]
+ 2 │ -- the program connects.
+ 3 │ local conn = Net.connect("127.0.0.1", "8080")
+   ·                                       ───┬──
+   ·                                          ╰── wrong argument type
+ 4 │ conn.close()
+   ╰────
+  help: pass a value of type `integer` here — check the signature of
+        `Net.connect`
+

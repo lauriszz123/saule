@@ -1,0 +1,11 @@
+  × cannot assign to constant `LIMIT`
+   ╭─[assign_const_in_function.sau:6:2]
+ 5 │ fn reset()
+ 6 │     LIMIT = 0
+   ·     ──┬──
+   ·       ╰── `LIMIT` is a constant
+ 7 │ end
+   ╰────
+  help: a `const` keeps the value it was declared with; if `LIMIT` needs to
+        change, declare it with `local` instead
+

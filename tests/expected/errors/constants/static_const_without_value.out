@@ -1,0 +1,11 @@
+  × constant `limit` has no value
+   ╭─[static_const_without_value.sau:6:15]
+ 5 │ class Pool
+ 6 │     static const limit: integer
+   ·                  ──┬──
+   ·                    ╰── declared without `= value`
+ 7 │ end
+   ╰────
+  help: a constant can't be assigned later, so it takes its value where it is
+        declared: `static const limit: integer = value`
+

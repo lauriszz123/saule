@@ -366,7 +366,7 @@ jobs:
             # The fixtures under tests/ are the language's real regression
             # suite and are not reachable from `cargo test`. Each one's
             # output — values and diagnostics — is compared with the
-            # recording in tests/**/expected/, so a bug that prints the wrong
+            # recording in tests/expected/, so a bug that prints the wrong
             # thing and still exits 0 fails here.
             ./run_tests.sh
             # Multi-module programs with imports and file IO, which is a

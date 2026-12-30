@@ -1,0 +1,9 @@
+  × boom
+   ╭─[error_not_catchable.sau:7:3]
+ 6 │ try
+ 7 │   error("boom")
+   ·   ──────┬──────
+   ·         ╰── raised here
+ 8 │ catch e: Refused
+   ╰────
+

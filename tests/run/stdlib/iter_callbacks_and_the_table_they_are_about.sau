@@ -5,7 +5,7 @@
 -- beside what a function may hand back: nothing, several values, something
 -- that is not a number.
 --
--- `assert` throughout: run_tests.sh gates exit status only.
+-- `assert` throughout: a failed one says which check it was.
 
 fn joined(t: table<integer>) -> string
 	local parts: table<string> = {}

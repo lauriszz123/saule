@@ -13,12 +13,23 @@ use saule_semantic::registry::{
 };
 use saule_typeck::sigs::{self};
 
+/// The names in a registry that can be written in this file. A type only an
+/// import knows, whose own name is another type's here, is in it under a
+/// name that cannot.
+fn writable<V>(
+    registry: &std::collections::HashMap<String, V>,
+) -> impl Iterator<Item = (&String, &V)> {
+    registry
+        .iter()
+        .filter(|(name, _)| !saule_semantic::is_foreign_name(name))
+}
+
 /// Classes usable as a base class. A class can't extend itself, and can't
 /// extend one of its own descendants either — that would close a cycle in the
 /// chain — so both are left out.
 pub(crate) fn class_items(exclude: &[String]) -> Vec<CompletionItem> {
     let mut items: Vec<CompletionItem> = with_classes(|r| {
-        r.iter()
+        writable(r)
             .filter(|(name, _)| !exclude.iter().any(|e| descends_from(r, name, e)))
             .map(|(name, info)| {
                 let detail = match &info.parent {
@@ -57,7 +68,7 @@ pub(crate) const MAX_INHERITANCE_DEPTH: usize = 64;
 /// `interface X extends`, minus anything that already extends `X`.
 pub(crate) fn interface_items(exclude: &[String]) -> Vec<CompletionItem> {
     let mut items: Vec<CompletionItem> = with_interfaces(|r| {
-        r.iter()
+        writable(r)
             .filter(|(name, _)| !exclude.iter().any(|e| interface_extends(name, e)))
             .map(|(name, extends)| {
                 let detail = if extends.is_empty() {
@@ -87,7 +98,7 @@ pub(crate) fn type_items() -> Vec<CompletionItem> {
         .collect();
 
     with_classes(|r| {
-        for n in r.keys() {
+        for (n, _) in writable(r) {
             items.push(item(
                 n.clone(),
                 CompletionItemKind::CLASS,
@@ -96,7 +107,7 @@ pub(crate) fn type_items() -> Vec<CompletionItem> {
         }
     });
     with_interfaces(|r| {
-        for n in r.keys() {
+        for (n, _) in writable(r) {
             items.push(item(
                 n.clone(),
                 CompletionItemKind::INTERFACE,
@@ -105,7 +116,7 @@ pub(crate) fn type_items() -> Vec<CompletionItem> {
         }
     });
     with_enums(|r| {
-        for n in r.keys() {
+        for (n, _) in writable(r) {
             items.push(item(
                 n.clone(),
                 CompletionItemKind::ENUM,
@@ -217,7 +228,7 @@ pub(crate) fn pattern_items(
     }
 
     with_enums(|r| {
-        for n in r.keys() {
+        for (n, _) in writable(r) {
             items.push(sorted(
                 item(n.clone(), CompletionItemKind::ENUM, Some("enum".into())),
                 "2",
@@ -442,7 +453,7 @@ pub(crate) fn value_items(found: &Found, module: &Module, stmt_start: bool) -> V
     // Classes and enums in scope (this file plus imports, courtesy of the
     // seeded registries). A class name doubles as its constructor.
     with_classes(|r| {
-        for n in r.keys() {
+        for (n, _) in writable(r) {
             let detail = lookup_method(n, "init")
                 .map(|s| render_method_sig(n, &s))
                 .unwrap_or_else(|| "class".into());
@@ -455,7 +466,7 @@ pub(crate) fn value_items(found: &Found, module: &Module, stmt_start: bool) -> V
         }
     });
     with_enums(|r| {
-        for n in r.keys() {
+        for (n, _) in writable(r) {
             items.push(sorted(
                 item(n.clone(), CompletionItemKind::ENUM, Some("enum".into())),
                 &slot.rank(Some(n), "3"),

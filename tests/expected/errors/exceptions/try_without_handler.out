@@ -1,0 +1,9 @@
+  × expected `catch` or `finally` after `try` body, found keyword `end`
+   ╭─[try_without_handler.sau:7:3]
+ 6 │             println("body")
+ 7 │         end
+   ·         ─┬─
+   ·          ╰── here
+ 8 │     end
+   ╰────
+

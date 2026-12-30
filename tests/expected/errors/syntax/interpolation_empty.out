@@ -1,0 +1,10 @@
+  × expected a value, found nothing
+   ╭─[interpolation_empty.sau:2:17]
+ 1 │ -- `${}` holds nothing to show; a literal `${` is written `\${`.
+ 2 │ println("price: ${}")
+   ·                 ─┬─
+   ·                  ╰── empty
+   ╰────
+  help: write what to show between `${` and `}`, as in `"${name}"`; a literal
+        `${` is written `\${`
+

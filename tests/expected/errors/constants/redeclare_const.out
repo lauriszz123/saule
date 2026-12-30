@@ -1,0 +1,11 @@
+  × `MAX` is already declared as a constant
+   ╭─[redeclare_const.sau:6:7]
+ 5 │ const MAX = 8
+ 6 │ local MAX = 9
+   ·       ─┬─
+   ·        ╰── declared again here
+ 7 │ println(MAX)
+   ╰────
+  help: a top-level `const` keeps its name for the whole module; give this one
+        another name
+

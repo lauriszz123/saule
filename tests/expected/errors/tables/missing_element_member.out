@@ -1,0 +1,11 @@
+  × the table has no element at "nobody"
+    ╭─[missing_element_member.sau:14:11]
+ 13 │         local players: table<string, Player> = {ada: Player("Ada")}
+ 14 │         println(players["nobody"].name)
+    ·                 ────────┬────────
+    ·                         ╰── nothing is stored under this key
+ 15 │     end
+    ╰────
+  help: give a default with `t[k] ?? d`, test with `t[k] == nil`, or keep the
+        `nil` by declaring the result nullable: `local v: T? = t[k]`
+

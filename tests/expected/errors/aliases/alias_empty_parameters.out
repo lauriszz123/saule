@@ -1,0 +1,11 @@
+  × empty type parameter list
+   ╭─[alias_empty_parameters.sau:3:9]
+ 2 │ 
+ 3 │ type Box<> = table<integer>
+   ·         ─┬
+   ·          ╰── nothing between `<` and `>`
+ 4 │ 
+   ╰────
+  help: name a type parameter — `fn map<T>(...)`, `class Box<T>` — or drop
+        `<>` if this is not generic
+

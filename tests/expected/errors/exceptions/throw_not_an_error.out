@@ -1,0 +1,10 @@
+  × `throw` takes an `Error`, and this is `string`
+   ╭─[throw_not_an_error.sau:5:11]
+ 4 │   static fn main()
+ 5 │     throw "boom"
+   ·           ───┬──
+   ·              ╰── not an `Error`
+ 6 │   end
+   ╰────
+  help: throw `Error("...")`, or an instance of a class that extends `Error`
+

@@ -1,0 +1,11 @@
+  × `Badge.code` redeclares the constant field `Card.code` without `const`
+    ╭─[const_field_made_mutable.sau:11:2]
+ 10 │ class Badge extends Card
+ 11 │     code: integer = 2
+    ·     ────────┬────────
+    ·             ╰── `Card` declares `code` as `const`
+ 12 │ end
+    ╰────
+  help: a redeclared field is the same field, so it stays constant: write
+        `const code: ...`, or give `Badge`'s field another name
+

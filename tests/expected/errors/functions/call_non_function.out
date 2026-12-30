@@ -1,0 +1,9 @@
+  × value of type `integer` is not callable — only functions, classes, and
+  │ enum variants can be called
+   ╭─[call_non_function.sau:5:1]
+ 4 │ local n: integer = 1
+ 5 │ n()
+   · ┬
+   · ╰── not callable
+   ╰────
+

@@ -1,0 +1,12 @@
+  × `nil` is not a valid type annotation — it is only a value
+   ╭─[alias_of_nil.sau:4:16]
+ 3 │ 
+ 4 │ type Nothing = nil
+   ·                ─┬─
+   ·                 ╰── `nil` cannot be used as a binding type
+ 5 │ 
+   ╰────
+  help: to allow `nil`, mark the surrounding type as nullable (e.g. `string?
+        `); `nil` may only appear as a value or as the unit return type (`->
+        nil`)
+

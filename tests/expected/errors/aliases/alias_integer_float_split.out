@@ -1,0 +1,10 @@
+  × cannot assign value of type `integer` to variable of type `float`
+   ╭─[alias_integer_float_split.sau:6:24]
+ 5 │ 
+ 6 │ local length: Metres = 3
+   ·                        ┬
+   ·                        ╰── incompatible type
+ 7 │ println(length)
+   ╰────
+  help: the value's type isn't compatible with the declared type
+

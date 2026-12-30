@@ -309,6 +309,7 @@ fn merge_import_seed_into(target: &mut ModuleSeed, incoming: &ModuleSeed) {
     target.functions.extend(incoming.functions.clone());
     target.variables.extend(incoming.variables.clone());
     target.aliases.extend(incoming.aliases.clone());
+    target.foreign_names.extend(incoming.foreign_names.clone());
     target.constants.extend(incoming.constants.iter().cloned());
 
     match (&mut target.wildcard_names, &incoming.wildcard_names) {

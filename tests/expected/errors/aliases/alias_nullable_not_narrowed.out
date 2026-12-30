@@ -1,0 +1,12 @@
+  × cannot assign a nullable value of type `string?` to non-nullable type
+  │ `string`
+    ╭─[alias_nullable_not_narrowed.sau:13:22]
+ 12 │ 
+ 13 │ local name: string = find("a")
+    ·                      ────┬────
+    ·                          ╰── this expression may be `nil`
+ 14 │ println(name)
+    ╰────
+  help: guard with `if x != nil then ... end`, use `??` to provide a fallback,
+        or force-unwrap with `!`
+

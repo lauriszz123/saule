@@ -1,0 +1,11 @@
+  × the table has no element at 5
+   ╭─[missing_element_arithmetic.sau:7:11]
+ 6 │         local t: table<integer, integer> = {}
+ 7 │         println(t[5] + 1)
+   ·                 ──┬─
+   ·                   ╰── nothing is stored under this key
+ 8 │     end
+   ╰────
+  help: give a default with `t[k] ?? d`, test with `t[k] == nil`, or keep the
+        `nil` by declaring the result nullable: `local v: T? = t[k]`
+

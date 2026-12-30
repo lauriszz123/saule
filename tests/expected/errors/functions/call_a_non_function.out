@@ -1,0 +1,10 @@
+  × cannot call an `integer`
+   ╭─[call_a_non_function.sau:4:1]
+ 3 │ local f: any = 5
+ 4 │ f()
+   · ─┬─
+   ·  ╰── this is an `integer`, not a function
+   ╰────
+  help: only functions and classes can be called; check that this variable
+        holds the function you expect
+

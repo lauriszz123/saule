@@ -1,0 +1,9 @@
+  × import error: `Nope` is not exported from `math`
+   ╭─[import_unknown_native_name.sau:4:1]
+ 3 │ 
+ 4 │ from "math" import Nope
+   · ───────────┬───────────
+   ·            ╰── could not resolve this import
+ 5 │ println(Nope)
+   ╰────
+

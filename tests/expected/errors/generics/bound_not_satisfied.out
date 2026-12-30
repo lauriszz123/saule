@@ -1,0 +1,11 @@
+  × `integer` does not satisfy the bound `Named` on `T`
+    ╭─[bound_not_satisfied.sau:13:11]
+ 12 │     static fn main()
+ 13 │         println(show(5))
+    ·                 ───┬───
+    ·                    ╰── does not implement `Named`
+ 14 │     end
+    ╰────
+  help: `T` is declared `<T: Named>`, so the type filling it has to implement
+        `Named`
+

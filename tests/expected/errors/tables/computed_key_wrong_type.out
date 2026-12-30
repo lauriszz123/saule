@@ -1,0 +1,12 @@
+  × table key of type `integer` is incompatible with declared key type
+  │ `string`
+   ╭─[computed_key_wrong_type.sau:5:39]
+ 4 │     static fn main()
+ 5 │         local t: table<string, integer> = {[1]: 5}
+   ·                                             ┬
+   ·                                             ╰── wrong key type
+ 6 │         println(#t)
+   ╰────
+  help: this table is declared with key type `string` — pass an index of that
+        type
+

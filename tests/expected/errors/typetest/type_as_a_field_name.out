@@ -1,0 +1,10 @@
+  × expected field name, found keyword `type`
+   ╭─[type_as_a_field_name.sau:5:2]
+ 4 │ class Token
+ 5 │     type: string = ""
+   ·     ──┬─
+   ·       ╰── here
+ 6 │     text: string = ""
+   ╰────
+  help: `type` is a reserved word — choose another name
+

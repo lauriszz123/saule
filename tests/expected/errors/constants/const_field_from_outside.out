@@ -1,0 +1,11 @@
+  × cannot assign to constant field `Ticket.number`
+   ╭─[const_field_from_outside.sau:9:1]
+ 8 │ local t = Ticket()
+ 9 │ t.number = 2
+   · ────┬───
+   ·     ╰── assigned outside `init`
+   ╰────
+  help: a `const` field is set by its default or by `self.number = ...` in
+        `Ticket`'s own `init`, and never after; if it needs to change, declare
+        it without `const`
+

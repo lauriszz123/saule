@@ -1,0 +1,11 @@
+  × this test is always false: the value is `Point`, which is never `string`
+   ╭─[is_always_false_class_and_primitive.sau:8:4]
+ 7 │ local p = Point()
+ 8 │ if p is string then
+   ·    ─────┬─────
+   ·         ╰── always false
+ 9 │     println("never")
+   ╰────
+  help: the value's type is already known, and nothing of that type is one of
+        these; remove the test, or check the type the value was declared with
+

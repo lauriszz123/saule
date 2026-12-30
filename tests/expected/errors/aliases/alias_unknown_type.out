@@ -1,0 +1,12 @@
+  × unknown type `Thnig`
+   ╭─[alias_unknown_type.sau:4:15]
+ 3 │ 
+ 4 │ type Things = table<Thnig>
+   ·               ──────┬─────
+   ·                     ╰── no type by this name is in scope
+ 5 │ 
+   ╰────
+  help: check the spelling, or import it — a type declared in another module
+        is only in scope once that module is imported (`import Thnig from
+        some.module`)
+

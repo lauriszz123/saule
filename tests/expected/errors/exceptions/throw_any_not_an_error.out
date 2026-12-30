@@ -1,0 +1,13 @@
+  × `throw` takes an `Error`, and this is a `string`
+   ╭─[throw_any_not_an_error.sau:6:5]
+ 5 │   static fn raise(v: any)
+ 6 │     throw v
+   ·     ───┬───
+   ·        ╰── not an `Error`
+ 7 │   end
+   ╰────
+  help: throw `Error("...")`, or an instance of a class that extends `Error`
+
+stack trace (most recent call first):
+  at Main.raise (tests/errors/exceptions/throw_any_not_an_error.sau:6)
+  at Main.main (tests/errors/exceptions/throw_any_not_an_error.sau:10)

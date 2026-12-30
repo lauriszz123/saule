@@ -1,0 +1,10 @@
+  × argument 1 of `best` expects `table<string, integer>`, got `table<string>`
+    ╭─[alias_argument_mismatch.sau:15:14]
+ 14 │ 
+ 15 │ println(best({"ann", "bob"}))
+    ·              ───────┬──────
+    ·                     ╰── wrong argument type
+    ╰────
+  help: pass a value of type `table<string, integer>` here — check the
+        signature of `best`
+

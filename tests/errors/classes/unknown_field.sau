@@ -5,7 +5,7 @@
 -- and type on field" and never reached a member check at all — and its
 -- comment still claimed "typeck has no class registry yet, so it slips
 -- through to runtime", which stopped being true long ago. `run_tests.sh`
--- checks exit status, so a fixture failing for the wrong reason passes.
+-- only checked exit status then, so failing for the wrong reason passed.
 
 class Box
 	label: string

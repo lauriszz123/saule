@@ -1,0 +1,11 @@
+  × cannot access private member `secret` of class `Parent` from outside the
+  │ class
+    ╭─[super_private_method.sau:10:10]
+  9 │     fn peek() -> string
+ 10 │         return self.super.secret()
+    ·                ────────┬────────
+    ·                        ╰── private
+ 11 │     end
+    ╰────
+  help: `local` fields and methods are only accessible from within `Parent`
+

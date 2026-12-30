@@ -1,0 +1,11 @@
+  × the type `Id` is declared more than once in this module
+   ╭─[alias_duplicate.sau:5:6]
+ 4 │ type Id = integer
+ 5 │ type Id = string
+   ·      ─┬
+   ·       ╰── already declared
+ 6 │ 
+   ╰────
+  help: a module's classes, interfaces, enums and `type` aliases share one set
+        of names; rename one of them
+

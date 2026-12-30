@@ -1,0 +1,72 @@
+-- A sibling `static fn` called by its bare name is the class's own.
+--
+-- It is nearer than a top-level `fn` of the same name and further off than a
+-- local, and the call has the static's declared return type. The checker used
+-- to compare such a call with the top-level `fn` and give it no type (#168).
+
+fn show(n: integer) -> integer
+  return n
+end
+
+class Panel
+  static double: fn(integer) -> integer = n => n * 2
+
+  static fn show(title: string, width: integer = 80) -> string
+    return title .. ":" .. width
+  end
+
+  static fn join(...parts: string) -> string
+    local out: string = ""
+    for p in parts do
+      out = out .. p
+    end
+    return out
+  end
+
+  static fn first<T>(items: table<T>) -> T
+    return items[1]
+  end
+
+  static fn apply(n: integer, f: fn(integer) -> integer) -> integer
+    return f(n)
+  end
+
+  fn body() -> string
+    local title: string = show("a", 2)
+    return title .. show("b") .. show(width: 3, title: "c")
+  end
+
+  static fn others() -> string
+    local many: table<string> = {"x", "y"}
+    local n: integer = first({5, 6}) + double(4)
+    local block: integer = apply(n) do (k: integer) -> integer
+      return k + 1
+    end
+    return join("w", ...many) .. n .. block
+  end
+
+  static fn shadowed() -> integer
+    local show = fn(n: integer) -> integer
+      return n + 100
+    end
+    return show(1)
+  end
+end
+
+-- An instance method is not reachable by its bare name, so the top-level
+-- `fn` is what is called.
+class Card
+  fn show(title: string) -> string
+    return title
+  end
+
+  fn body() -> integer
+    return show(4)
+  end
+end
+
+println(Panel().body())
+println(Panel.others())
+println(Panel.shadowed())
+println(Card().body())
+println(show(7))

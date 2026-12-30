@@ -52,6 +52,20 @@ history.
   constant.** The compiler refused one. It is now `GETFXW` or `SETFXW`,
   with the name in an `EXTRAARG`
   ([#170](https://github.com/lauriszz123/saule/issues/170)).
+- **A type in an import's signature is the declaring file's.** Where
+  `Maker.made() -> table<Thing>` and the calling file has another `Thing`,
+  imported or its own, the result was taken for a table of that one. The
+  two are now different types, and a message that mentions both says which
+  is which: ``cannot assign value of type `Thing (b/Maker)` to variable of
+  type `Thing` ``
+  ([#163](https://github.com/lauriszz123/saule/issues/163)).
+- **A class's own static called by its bare name is checked.** `show(true)`
+  in a class with a `static fn show(title: string)` passed `saule check` and
+  went wrong at run time. Its arguments are now checked, and it has the
+  static's return type, so `local s: string = show("a")` is no longer
+  refused. A top-level `fn` of the same name is no longer mistaken for it,
+  and a static field holding a function is checked the same way
+  ([#168](https://github.com/lauriszz123/saule/issues/168)).
 
 ## 26.39
 

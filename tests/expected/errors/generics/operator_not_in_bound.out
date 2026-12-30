@@ -1,0 +1,12 @@
+  × operator `+` is not promised by the bound `OpToString`
+   ╭─[operator_not_in_bound.sau:4:9]
+ 3 │ fn total<T: OpToString>(a: T, b: T) -> T
+ 4 │     return a + b
+   ·            ──┬──
+   ·              ╰── not promised here
+ 5 │ end
+   ╰────
+  help: a type parameter can only be operated on through its bound — bound it
+        by the operator's own interface (`OpAdd`) if the operator is what you
+        need
+

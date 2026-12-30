@@ -1,0 +1,11 @@
+  × `extern interface Box` cannot be generic
+   ╭─[generic.sau:4:8]
+ 3 │     
+ 4 │ ╭─▶ export extern interface Box<T>
+ 5 │ │       fn get() -> T
+ 6 │ ├─▶ end
+   · ╰──── here
+   ╰────
+  help: both sides must agree on every type without seeing each other's code;
+        name the types
+

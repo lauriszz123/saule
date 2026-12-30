@@ -1,0 +1,13 @@
+  × n must be non-negative, got -1
+   ╭─[error_raised.sau:6:17]
+ 5 │ fn check(n: integer)
+ 6 │   if n < 0 then error("n must be non-negative, got " .. n) end
+   ·                 ─────────────────────┬────────────────────
+   ·                                      ╰── raised here
+ 7 │ end
+   ╰────
+
+stack trace (most recent call first):
+  at check (tests/errors/exceptions/error_raised.sau:6)
+  at caller (tests/errors/exceptions/error_raised.sau:11)
+  at <top level> (tests/errors/exceptions/error_raised.sau:14)

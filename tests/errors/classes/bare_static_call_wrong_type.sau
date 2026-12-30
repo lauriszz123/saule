@@ -1,0 +1,14 @@
+-- A sibling `static fn` called by its bare name with an argument of the
+-- wrong type. It ran, and returned a boolean as its `string` (#168).
+
+class Panel
+  static fn show(title: string) -> string
+    return title
+  end
+
+  static fn body() -> string
+    return show(true)
+  end
+end
+
+println(Panel.body())

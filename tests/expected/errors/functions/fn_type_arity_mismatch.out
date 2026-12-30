@@ -8,3 +8,4 @@
  5 │ println(double(5))
    ╰────
   help: the value's type isn't compatible with the declared type
+

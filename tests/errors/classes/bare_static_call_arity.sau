@@ -1,0 +1,21 @@
+-- A sibling `static fn` called by its bare name with too few arguments.
+--
+-- The top-level `show` is what the checker used to compare the call with. The
+-- class's own `show` is nearer, and is what runs (#168).
+
+fn show(open: boolean)
+  println(open)
+end
+
+class Panel
+  static fn show(title: string, width: integer, height: integer) -> string
+    return title
+  end
+
+  fn body()
+    show(true)
+  end
+end
+
+show(true)
+Panel().body()

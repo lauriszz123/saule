@@ -1,0 +1,10 @@
+  × this test is always false: the value is `Rock`, which is never `Tree`
+    ╭─[is_always_false_unrelated_classes.sau:14:9]
+ 13 │ local rock: Rock = Rock()
+ 14 │ println(rock is Tree)
+    ·         ──────┬─────
+    ·               ╰── always false
+    ╰────
+  help: the value's type is already known, and nothing of that type is one of
+        these; remove the test, or check the type the value was declared with
+

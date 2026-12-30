@@ -1,0 +1,10 @@
+  × `Box` has no field or method `nope`
+   ╭─[missing_member_through_any.sau:9:9]
+ 8 │ local b: any = Box()
+ 9 │ println(b.nope)
+   ·         ───┬──
+   ·            ╰── this is a `Box`
+   ╰────
+  help: `Box` has the field `v`. Check the spelling (names are case-
+        sensitive), or add the member to `class Box`
+

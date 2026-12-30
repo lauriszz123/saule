@@ -1,0 +1,13 @@
+  × parameter `p` of `Svc.watch` cannot be sent to another process: a
+  │ `Process` belongs to this process and cannot be handed to another
+   ╭─[process_param.sau:5:11]
+ 4 │ export extern interface Svc
+ 5 │     fn watch(p: Process)
+   ·              ─────┬────
+   ·                   ╰── here
+ 6 │ end
+   ╰────
+  help: values that cross: nil, boolean, integer, float, string, bytes, any,
+        T?, tables of those, an `extern interface` (by reference), or a class
+        whose fields all cross (copied)
+

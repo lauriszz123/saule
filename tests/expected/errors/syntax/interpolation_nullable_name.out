@@ -1,0 +1,10 @@
+  × `${…}` cannot show a nullable `string?`
+   ╭─[interpolation_nullable_name.sau:3:15]
+ 2 │ local nickname: string? = nil
+ 3 │ println("hi ${nickname}")
+   ·               ────┬───
+   ·                   ╰── this may be `nil`
+   ╰────
+  help: check for nil first (`if x != nil then`), or give a fallback:
+        `${name ?? "none"}`
+

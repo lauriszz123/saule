@@ -10,7 +10,7 @@
 -- asserted too. `scripts/test_plain.sh` runs this whole file both ways as
 -- well.
 --
--- `assert` throughout: run_tests.sh gates exit status only.
+-- `assert` throughout: a failed one says which check it was.
 
 class Loops
 	-- A table whose one element is 0: reading it changes no sum and

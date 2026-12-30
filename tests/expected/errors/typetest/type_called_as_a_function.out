@@ -1,0 +1,12 @@
+  × expected an expression, found keyword `type`
+   ╭─[type_called_as_a_function.sau:5:4]
+ 4 │ local v: any = 3
+ 5 │ if type(v) == "integer" then
+   ·    ──┬─
+   ·      ╰── `type` is a reserved word
+ 6 │     println("an integer")
+   ╰────
+  help: `type(v)` is no longer a function. To ask whether a value is some
+        type, write `v is T` — `if v is string then … end` — and for the name
+        of its type as text, `typeof(v)`
+

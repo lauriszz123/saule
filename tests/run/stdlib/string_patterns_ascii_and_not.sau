@@ -6,7 +6,7 @@
 -- and of the same text with one letter that is not ASCII, which takes the
 -- other way. The answers differ by that letter and by nothing else.
 --
--- `assert` throughout: run_tests.sh gates exit status only.
+-- `assert` throughout: a failed one says which check it was.
 
 fn joined(found: table<string>?) -> string
 	if found == nil then

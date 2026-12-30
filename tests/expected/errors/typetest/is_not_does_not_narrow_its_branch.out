@@ -1,0 +1,11 @@
+  × argument 1 of `String.upper` expects `string`, got `string?`
+   ╭─[is_not_does_not_narrow_its_branch.sau:6:23]
+ 5 │     if text is not string then
+ 6 │         return String.upper(text)
+   ·                             ──┬─
+   ·                               ╰── wrong argument type
+ 7 │     end
+   ╰────
+  help: pass a value of type `string` here — check the signature of
+        `String.upper`
+

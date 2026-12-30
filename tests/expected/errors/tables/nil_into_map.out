@@ -1,0 +1,11 @@
+  × a table of `integer` cannot hold `nil`
+   ╭─[nil_into_map.sau:4:19]
+ 3 │ local stock: table<string, integer> = { apples: 3, pears: 5 }
+ 4 │ stock["apples"] = nil
+   ·                   ─┬─
+   ·                    ╰── this may be `nil`
+ 5 │ 
+   ╰────
+  help: to store `nil`, declare the elements nullable: `integer?`. To take the
+        entry out instead, use `Table.removeKey(t, key)`
+

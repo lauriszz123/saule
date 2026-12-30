@@ -1,0 +1,10 @@
+  × cannot assign field `Red` on value of type `enum`
+   ╭─[assign_enum_variant.sau:8:1]
+ 7 │ 
+ 8 │ Color.Red = 1
+   · ────┬────
+   ·     ╰── not a class or instance
+   ╰────
+  help: only class instances and class statics support `obj.Red = ...`; for
+        tables use `t["Red"] = ...`
+

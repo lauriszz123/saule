@@ -1,0 +1,12 @@
+  × `Handler` is a type alias, not a value
+   ╭─[alias_used_as_value.sau:6:11]
+ 5 │ 
+ 6 │ local h = Handler
+   ·           ───┬───
+   ·              ╰── used as a value
+ 7 │ println(h)
+   ╰────
+  help: an alias is only a name for a type: it can stand in an annotation,
+        after `as`, or between `<` and `>`, and nothing exists by that name
+        when the program runs
+

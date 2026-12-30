@@ -1,0 +1,11 @@
+  × a `type` alias can only be declared at the top level of a module
+   ╭─[alias_inside_function.sau:5:7]
+ 4 │ fn total(items: table<integer>) -> integer
+ 5 │     type Sum = integer
+   ·          ─┬─
+   ·           ╰── declared inside a block
+ 6 │     local sum: Sum = 0
+   ╰────
+  help: move `type Sum = ...` out of this block, beside the module's other
+        declarations
+

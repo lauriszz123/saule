@@ -1,0 +1,11 @@
+  × cannot use `*` on a `string` and an `integer`
+   ╭─[dynamic_arithmetic_on_string.sau:6:16]
+ 5 │ local a: any = "x"
+ 6 │ local b: any = a * 2
+   ·                ──┬──
+   ·                  ╰── `*` needs two numbers here
+ 7 │ println(b)
+   ╰────
+  help: convert the non-number first, e.g. `(s as integer) * 2` for a string
+        holding a number; a class can define `*` by implementing `OpMul`
+

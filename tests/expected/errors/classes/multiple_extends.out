@@ -1,5 +1,5 @@
-  × expected a class member (`[local] name: type`, `fn`, or `static`), found
-  │ `,`
+  × expected a class member (`[local] [const] name: type`, `fn`, or `static`),
+  │ found `,`
     ╭─[multiple_extends.sau:11:18]
  10 │ 
  11 │ class C extends A, B

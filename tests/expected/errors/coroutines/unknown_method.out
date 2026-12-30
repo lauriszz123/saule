@@ -1,0 +1,10 @@
+  × no member `start` on `Coroutine`
+   ╭─[unknown_method.sau:7:8]
+ 6 │     end)
+ 7 │     gen.start()
+   ·        ───┬──
+   ·           ╰── unknown member
+ 8 │   end
+   ╰────
+  help: check the spelling, or add `start` as a field / method to `Coroutine`
+

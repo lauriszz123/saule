@@ -1,0 +1,11 @@
+  × the type `Point` is declared more than once in this module
+    ╭─[alias_same_name_as_class.sau:9:6]
+  8 │ 
+  9 │ type Point = table<integer>
+    ·      ──┬──
+    ·        ╰── already declared
+ 10 │ 
+    ╰────
+  help: a module's classes, interfaces, enums and `type` aliases share one set
+        of names; rename one of them
+

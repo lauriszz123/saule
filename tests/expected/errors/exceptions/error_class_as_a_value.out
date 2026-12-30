@@ -1,0 +1,10 @@
+  × `Error` is a built-in class, and cannot be held as a value; construct one
+  │ with `Error("...")`, or name it as a type
+   ╭─[error_class_as_a_value.sau:6:18]
+ 5 │   static fn main()
+ 6 │     local kind = Error
+   ·                  ──┬──
+   ·                    ╰── `Error` used as a value
+ 7 │     println(kind)
+   ╰────
+

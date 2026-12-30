@@ -1,0 +1,10 @@
+  × cannot assign value of type `float` to variable of type `integer`
+   ╭─[for_float_into_integer.sau:4:24]
+ 3 │ for x = 0.0, 1.0, 0.5 do
+ 4 │     local k: integer = x
+   ·                        ┬
+   ·                        ╰── incompatible type
+ 5 │     println(k)
+   ╰────
+  help: the value's type isn't compatible with the declared type
+

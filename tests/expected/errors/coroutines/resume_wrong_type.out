@@ -1,0 +1,10 @@
+  × cannot assign value of type `integer?` to variable of type `string?`
+   ╭─[resume_wrong_type.sau:7:24]
+ 6 │     end)
+ 7 │     local s: string? = gen.resume()
+   ·                        ──────┬─────
+   ·                              ╰── incompatible type
+ 8 │   end
+   ╰────
+  help: the value's type isn't compatible with the declared type
+

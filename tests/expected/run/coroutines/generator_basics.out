@@ -1,0 +1,6 @@
+before: suspended0
+yields: 10,20,30,nil,nil,
+after: deadtrue1
+no error: nil
+for in: 100
+manual: 10;20;

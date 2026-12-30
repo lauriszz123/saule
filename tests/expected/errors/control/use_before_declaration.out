@@ -1,0 +1,10 @@
+  × `x` is used here, before its declaration further down the file
+   ╭─[use_before_declaration.sau:4:9]
+ 3 │ 
+ 4 │ println(x)
+   ·         ┬
+   ·         ╰── `x` used before it is declared
+ 5 │ local x: integer = 1
+   ╰────
+  help: the module body runs from top to bottom
+

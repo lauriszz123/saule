@@ -1,0 +1,11 @@
+  × the type alias `Id` takes no type arguments, but is used here with 1
+   ╭─[alias_type_args_on_plain.sau:5:12]
+ 4 │ 
+ 5 │ local ids: table<Id<string>> = {}
+   ·            ────────┬────────
+   ·                    ╰── wrong number of type arguments
+ 6 │ println(#ids)
+   ╰────
+  help: write one type for each parameter the alias declares, as in `Id<...>`,
+        or none at all for an alias with no parameters
+
