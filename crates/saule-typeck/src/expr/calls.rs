@@ -49,11 +49,10 @@ fn callee_signature_and_return(
                 type_params.extend(sig.type_params.iter().cloned());
                 return Some((from_params(&sig.params, type_params), None));
             }
-            // A sibling member reached without `self.` inside a class body.
-            if let Some(class) = current_class()
-                && let Some(sig) = saule_semantic::lookup_method(&class, name)
-            {
-                return Some((from_params(&sig.params, sig.type_params), None));
+            // A static of the class being checked, called by its bare name.
+            if let Some((_, sig)) = own_static(callee, scope) {
+                let ret = sig.return_ty.clone();
+                return Some((from_params(&sig.params, sig.type_params), ret));
             }
             if let Some(info) = funcs::lookup(name) {
                 return Some((from_params(&info.params, info.type_params.clone()), None));
@@ -86,6 +85,27 @@ fn callee_signature_and_return(
         }
         _ => None,
     }
+}
+
+/// The class and signature of the `static fn` a bare `name(...)` calls from
+/// inside its own class (LANGUAGE.md, "Implicit `self`").
+///
+/// In the resolver's order, which is what runs: a local or parameter of the
+/// name shadows the static, and the static shadows a function of the module
+/// or of an import. An inherited static is not reachable by its bare name.
+pub(crate) fn own_static(
+    callee: &Expr,
+    scope: &Scope,
+) -> Option<(String, saule_semantic::MethodSig)> {
+    let Expr::Ident(name) = callee else {
+        return None;
+    };
+    if scope.lookup(name).is_some() {
+        return None;
+    }
+    let class = current_class()?;
+    let sig = with_classes(|r| r.get(&class)?.methods.get(name).cloned())?;
+    sig.is_static.then_some((class, sig))
 }
 
 /// A callee's `...name: T` parameter: what a spread `f(...xs)` fills.
@@ -125,9 +145,7 @@ pub(crate) fn variadic_slot(callee: &Expr, scope: &Scope) -> Option<Option<Varia
                 type_params.extend(sig.type_params.iter().cloned());
                 return Some(from_params(&sig.params, type_params));
             }
-            if let Some(class) = current_class()
-                && let Some(sig) = saule_semantic::lookup_method(&class, name)
-            {
+            if let Some((_, sig)) = own_static(callee, scope) {
                 return Some(from_params(&sig.params, sig.type_params));
             }
             if let Some(info) = funcs::lookup(name) {
@@ -1176,11 +1194,8 @@ pub(crate) fn report_if_function_value_call(
     let Expr::Ident(name) = &callee.value else {
         return;
     };
-    // A declaration of the same name wins: the binding paths above have
-    // already checked the call, and re-checking would double-report.
-    if funcs::lookup(name).is_some() || crate::sigs::lookup(name).is_some() {
-        return;
-    }
+    // A local shadows a function or a native of the same name, so neither
+    // of the paths for those has checked this call.
     let Some(ty) = scope.lookup(name) else {
         return;
     };
@@ -1253,6 +1268,11 @@ pub(crate) fn report_if_user_function_arity(
     let Expr::Ident(name) = &callee.value else {
         return;
     };
+    // A local of that name is the one called (`report_if_function_value_call`
+    // checks it), and so is the class's own static, checked as a method is.
+    if scope.lookup(name).is_some() || own_static(&callee.value, scope).is_some() {
+        return;
+    }
     let Some(info) = funcs::lookup(name) else {
         return;
     };

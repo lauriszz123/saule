@@ -353,6 +353,11 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
             {
                 return Some(class_instance_type(n, args, scope));
             }
+            // `check(x)` from inside the class whose static `check` is: what
+            // that returns, whatever function of the name is imported.
+            if let Some((_, sig)) = calls::own_static(&callee.value, scope) {
+                return semantic_method_return(&sig, args, scope);
+            }
             // `Mock.of(Weather)` in a test is a `Weather`: the compiler writes
             // a subclass of it for the mock, or a class implementing it for
             // an interface (`saule_vm::mock`).
@@ -527,8 +532,8 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
             // is a parameter or local declared `fn(A) -> R`. Its result is
             // the declared return type; without this the call inferred as
             // `None` and everything downstream of it went unchecked.
+            // Before the functions, one of which it may shadow.
             if let Expr::Ident(name) = &callee.value
-                && funcs::lookup(name).is_none()
                 && let Some(ty) = scope.lookup(name)
                 && let Type::Function { ret, .. } = strip_nullable(ty.clone())
             {

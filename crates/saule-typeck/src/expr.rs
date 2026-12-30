@@ -147,6 +147,20 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
                     expr.span.clone(),
                 );
             }
+            // A static of the class being checked, called by its bare name:
+            // `Class.method(args)` without the `Class.`, and checked as it.
+            if let Expr::Ident(name) = &callee.value
+                && let Some((class_name, sig)) = calls::own_static(&callee.value, scope)
+            {
+                check_user_method_args(
+                    &format!("{class_name}.{name}"),
+                    &sig,
+                    args,
+                    scope,
+                    errors,
+                    expr.span.clone(),
+                );
+            }
             // If the callee resolves to a known native signature, check the
             // arguments against it. Named arguments are bound to the native's
             // parameter names first, so the rest checks a positional call.
