@@ -196,6 +196,19 @@ pub(super) fn check_expr(expr: &Spanned<Expr>, scope: &Scope, errors: &mut Vec<T
                     });
                 }
             }
+            // `show(args)` inside a class that declares `static fn show`.
+            if let Expr::Ident(name) = &callee.value
+                && let Some((class_name, sig)) = bare_static_method(name, scope)
+            {
+                check_user_method_args(
+                    &format!("{class_name}.{name}"),
+                    &sig,
+                    args,
+                    scope,
+                    errors,
+                    expr.span.clone(),
+                );
+            }
             // `self.super(args)` delegates to the parent's constructor.
             // The receiver-based path below can't see it: `super` is not a
             // member of the current class, so `lookup_method` walks the

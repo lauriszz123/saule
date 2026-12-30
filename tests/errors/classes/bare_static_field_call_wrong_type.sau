@@ -1,0 +1,12 @@
+-- A static field holding a function, called by its bare name with an
+-- argument of the wrong type. It stopped at run time with an internal error.
+
+class Counter
+  static step: fn(integer) -> integer = n => n + 1
+
+  static fn next() -> integer
+    return step("one")
+  end
+end
+
+println(Counter.next())

@@ -56,8 +56,8 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
         Expr::Ident(n) => scope
             .lookup(n)
             .cloned()
+            .or_else(|| bare_static_field(n, scope))
             .or_else(|| crate::vars::lookup(n))
-            .or_else(|| bare_static_field(n))
             .or_else(|| {
                 let info = funcs::lookup(n)?;
                 // A plain function type cannot express generic or variadic parameters.
@@ -500,7 +500,8 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                     // `T`, which nothing could ever be passed as.
                     let mut open = subst.clone();
                     for p in &sig.type_params {
-                        open.entry(p.clone()).or_insert_with(|| Type::Named("any".into()));
+                        open.entry(p.clone())
+                            .or_insert_with(|| Type::Named("any".into()));
                     }
                     sig.returns
                         .iter()
@@ -522,6 +523,21 @@ fn infer_uncollected(expr: &Spanned<Expr>, scope: &Scope) -> Option<Type> {
                 && crate::sigs::has_member(module, name)
             {
                 return Some(Type::Named("any".into()));
+            }
+            // A sibling `static fn` called by its bare name, which is nearer
+            // than a top-level `fn` of that name; or a static field holding
+            // a function.
+            if let Expr::Ident(name) = &callee.value {
+                if let Some((_, sig)) = bare_static_method(name, scope) {
+                    return semantic_method_return(&sig, args, scope);
+                }
+                if let Some(ty) = bare_static_field(name, scope) {
+                    return match strip_nullable(ty) {
+                        Type::Function { ret, .. } => Some(*ret),
+                        ty if is_any(&ty) => Some(ty),
+                        _ => None,
+                    };
+                }
             }
             // A call through a value of function type — `f(x)` where `f`
             // is a parameter or local declared `fn(A) -> R`. Its result is
@@ -1021,10 +1037,11 @@ fn infer_generic_call_expecting(value: &Spanned<Expr>, slot: &Type, scope: &Scop
     let Expr::Call { callee, args, .. } = &value.value else {
         return None;
     };
-    let Expr::Member { obj, name } = &callee.value else {
-        return None;
+    let (_, sig) = match &callee.value {
+        Expr::Member { obj, name } => receiver_method(obj, name, scope)?,
+        Expr::Ident(name) => bare_static_method(name, scope)?,
+        _ => return None,
     };
-    let (_, sig) = receiver_method(obj, name, scope)?;
     if sig.type_params.is_empty() {
         return None;
     }
@@ -1281,12 +1298,10 @@ pub(crate) fn native_callee_name(callee: &Spanned<Expr>, scope: &Scope) -> Optio
 }
 
 /// Whether the program declares `name` itself — a top-level function, a
-/// variable in scope, or a method of the class being checked, called
-/// without `self.` — which shadows a prelude native of the same name.
+/// variable in scope, or a static of the class being checked, read without
+/// `self.` — which shadows a prelude native of the same name.
 pub(crate) fn declares(name: &str, scope: &Scope) -> bool {
-    funcs::lookup(name).is_some()
-        || scope.lookup(name).is_some()
-        || current_class().is_some_and(|class| saule_semantic::lookup_method(&class, name).is_some())
+    funcs::lookup(name).is_some() || scope.lookup(name).is_some() || is_bare_static(name, scope)
 }
 
 /// Collapse a returns-list into a single inferred type: single returns stay
@@ -1318,8 +1333,12 @@ pub(crate) fn first_or_tuple(returns: Vec<Type>) -> Option<Type> {
 /// that class (LANGUAGE.md, "Implicit `self`"), and for a field read that
 /// only means a static one: an instance field is written `self.x`. Members
 /// of an ancestor aren't reachable bare (the resolver reports them as
-/// undefined), so only the class's own statics are looked at.
-fn bare_static_field(name: &str) -> Option<Type> {
+/// undefined), so only the class's own statics are looked at. A local of
+/// the same name is nearer.
+pub(crate) fn bare_static_field(name: &str, scope: &Scope) -> Option<Type> {
+    if scope.lookup(name).is_some() {
+        return None;
+    }
     let class = current_class()?;
     with_classes(|reg| {
         let info = reg.get(&class)?;
@@ -1328,4 +1347,34 @@ fn bare_static_field(name: &str) -> Option<Type> {
         }
         info.field_types.get(name).cloned()
     })
+}
+
+/// The `static fn` `name` of the class whose method is being checked, with
+/// that class's name: what `show(x)` calls inside a class that declares
+/// `static fn show`.
+///
+/// The resolver's rule, so that the checker and the compiler mean the same
+/// function: a local is nearer, a top-level or imported `fn` of the name is
+/// further off, and neither an instance method nor an ancestor's static is
+/// reachable bare. Checked against the top-level `fn` instead, a wrong call
+/// passed and stopped at run time (#168).
+pub(crate) fn bare_static_method(
+    name: &str,
+    scope: &Scope,
+) -> Option<(String, saule_semantic::MethodSig)> {
+    if scope.lookup(name).is_some() || with_classes(|reg| reg.contains_key(name)) {
+        return None;
+    }
+    let class = current_class()?;
+    let sig = with_classes(|reg| {
+        let sig = reg.get(&class)?.methods.get(name)?;
+        sig.is_static.then(|| sig.clone())
+    })?;
+    Some((class, sig))
+}
+
+/// Whether `name`, written bare here, is a static of the class being
+/// checked: a method or a field.
+pub(crate) fn is_bare_static(name: &str, scope: &Scope) -> bool {
+    bare_static_method(name, scope).is_some() || bare_static_field(name, scope).is_some()
 }

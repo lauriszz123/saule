@@ -49,11 +49,16 @@ fn callee_signature_and_return(
                 type_params.extend(sig.type_params.iter().cloned());
                 return Some((from_params(&sig.params, type_params), None));
             }
-            // A sibling member reached without `self.` inside a class body.
-            if let Some(class) = current_class()
-                && let Some(sig) = saule_semantic::lookup_method(&class, name)
-            {
-                return Some((from_params(&sig.params, sig.type_params), None));
+            // A sibling `static fn` called by its bare name.
+            if let Some((_, sig)) = bare_static_method(name, scope) {
+                let ret = sig.return_ty.clone();
+                return Some((from_params(&sig.params, sig.type_params), ret));
+            }
+            if let Some(ty) = bare_static_field(name, scope) {
+                let Type::Function { params, .. } = strip_nullable(ty) else {
+                    return None;
+                };
+                return Some(((params, Vec::new(), Vec::new()), None));
             }
             if let Some(info) = funcs::lookup(name) {
                 return Some((from_params(&info.params, info.type_params.clone()), None));
@@ -125,15 +130,15 @@ pub(crate) fn variadic_slot(callee: &Expr, scope: &Scope) -> Option<Option<Varia
                 type_params.extend(sig.type_params.iter().cloned());
                 return Some(from_params(&sig.params, type_params));
             }
-            if let Some(class) = current_class()
-                && let Some(sig) = saule_semantic::lookup_method(&class, name)
-            {
+            if let Some((_, sig)) = bare_static_method(name, scope) {
                 return Some(from_params(&sig.params, sig.type_params));
             }
-            if let Some(info) = funcs::lookup(name) {
+            if bare_static_field(name, scope).is_none()
+                && let Some(info) = funcs::lookup(name)
+            {
                 return Some(from_params(&info.params, info.type_params.clone()));
             }
-            if scope.lookup(name).is_none()
+            if !declares(name, scope)
                 && let Some(sig) = crate::sigs::lookup(name)
             {
                 return Some(from_native(sig));
@@ -448,7 +453,8 @@ pub(crate) fn bind_native_named_args(
         return None;
     };
 
-    let slots: Vec<saule_ast::ParamSlot<'_>> = params.iter().map(saule_ast::ParamSlot::of).collect();
+    let slots: Vec<saule_ast::ParamSlot<'_>> =
+        params.iter().map(saule_ast::ParamSlot::of).collect();
     let assigned = saule_ast::resolve_arg_slots(args, &slots);
 
     let mut filled: Vec<Option<&Spanned<Expr>>> = vec![None; params.len()];
@@ -486,7 +492,10 @@ pub(crate) fn bind_native_named_args(
         return None;
     }
 
-    let given = filled.iter().rposition(Option::is_some).map_or(0, |i| i + 1);
+    let given = filled
+        .iter()
+        .rposition(Option::is_some)
+        .map_or(0, |i| i + 1);
     let nil = || Spanned::new(Expr::Nil, call_span.clone());
     Some(
         filled[..given]
@@ -1176,18 +1185,23 @@ pub(crate) fn report_if_function_value_call(
     let Expr::Ident(name) = &callee.value else {
         return;
     };
+    // A static field of the class, holding a function: `cb(1)` for
+    // `static cb: fn(integer) -> integer`. It hides a function of its name.
+    let static_field = bare_static_field(name, scope);
     // A declaration of the same name wins: the binding paths above have
     // already checked the call, and re-checking would double-report.
-    if funcs::lookup(name).is_some() || crate::sigs::lookup(name).is_some() {
+    if static_field.is_none()
+        && (funcs::lookup(name).is_some() || crate::sigs::lookup(name).is_some())
+    {
         return;
     }
-    let Some(ty) = scope.lookup(name) else {
+    let Some(ty) = static_field.or_else(|| scope.lookup(name).cloned()) else {
         return;
     };
     let Type::Function {
         params: expected_params,
         ..
-    } = strip_nullable(ty.clone())
+    } = strip_nullable(ty)
     else {
         return;
     };
@@ -1253,6 +1267,10 @@ pub(crate) fn report_if_user_function_arity(
     let Expr::Ident(name) = &callee.value else {
         return;
     };
+    // Inside a class, its own static of that name is what is called.
+    if is_bare_static(name, scope) {
+        return;
+    }
     let Some(info) = funcs::lookup(name) else {
         return;
     };
