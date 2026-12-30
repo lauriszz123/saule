@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::aliases::{PassGuard, resolved_module};
+use super::origins::{self, Owners, Place};
 use super::*;
 
 /// Walk every `import ... from "path"` statement in `module`, resolve the
@@ -333,7 +334,7 @@ pub(crate) fn collect_import_seed_inner(
     depth: usize,
     io: SeedIo<'_>,
 ) -> saule_semantic::ModuleSeed {
-    collect_seed(module, from, visited, depth, io, false)
+    collect_seed(module, from, visited, depth, io, false).0
 }
 
 /// What `module`'s imports bring into scope, or with `only_exported` what its
@@ -345,16 +346,16 @@ fn collect_seed(
     depth: usize,
     io: SeedIo<'_>,
     only_exported: bool,
-) -> saule_semantic::ModuleSeed {
+) -> (saule_semantic::ModuleSeed, Owners) {
     let mut seed = saule_semantic::ModuleSeed::default();
     // Native packages this module imports from, for the types-only pass at
     // the end.
     let mut packages: Vec<&str> = Vec::new();
     // Saule modules it imports from, for the same pass.
     let mut imported_modules: Vec<PathBuf> = Vec::new();
-    // What each import brought in, renamed to this module's names at the
-    // end (`rename.rs`).
-    let mut brought: Vec<super::rename::Brought> = Vec::new();
+    // Where each thing in the seed came from, which is what says which type
+    // a name in it means (`origins.rs`).
+    let mut owners = Owners::default();
 
     // The first import to bind a name keeps it, and the imports that name
     // what they bind come first (`ImportNames::by_precedence`): the
@@ -395,7 +396,7 @@ fn collect_seed(
         if let Some(pkg) = crate::native_packages::lookup(path) {
             let built = (pkg.builtins)();
             let aliases = collect_native_aliases(pkg, names);
-            let before = super::rename::Before::of(&seed);
+            let place = Place::Package(path.clone());
             for (orig, alias) in aliases {
                 if seed.aliases.contains_key(&alias) {
                     continue;
@@ -407,13 +408,10 @@ fn collect_seed(
                     seed.interfaces.entry(alias.clone()).or_insert(ext);
                 }
                 if let Some(info) = built.enums.get(&orig).cloned() {
-                    seed.enums.entry(alias).or_insert(info);
+                    seed.enums.entry(alias.clone()).or_insert(info);
                 }
+                owners.claim(&seed, &alias, &place, &orig);
             }
-            brought.push(super::rename::Brought {
-                keys: before.added(&seed),
-                bound: super::rename::bound(names),
-            });
             continue;
         }
 
@@ -424,7 +422,6 @@ fn collect_seed(
         // sentinel path as a file and silently skip the package, leaving
         // its types undefined.
         if crate::dynamic_packages::is_dynamic_package(path) {
-            let before = super::rename::Before::of(&seed);
             for (alias, info) in crate::dynamic_packages::seed_classes(path, names) {
                 if !seed.aliases.contains_key(&alias) {
                     seed.classes.entry(alias).or_insert(info);
@@ -440,10 +437,11 @@ fn collect_seed(
                     seed.interfaces.entry(alias).or_insert(extends);
                 }
             }
-            brought.push(super::rename::Brought {
-                keys: before.added(&seed),
-                bound: super::rename::bound(names),
-            });
+            let place = Place::Package(path.clone());
+            let exports = crate::dynamic_packages::export_names(path);
+            for (orig, local) in names.bind(exports.iter().map(String::as_str)) {
+                owners.claim(&seed, &local, &place, &orig);
+            }
             continue;
         }
 
@@ -458,6 +456,7 @@ fn collect_seed(
         };
         let imported = &resolved.tree;
         imported_modules.push(abs.clone());
+        let place = Place::Module(abs.clone());
 
         // The aliases themselves, under the names this import gives them.
         // What the module passes on from its own imports is among them
@@ -475,7 +474,10 @@ fn collect_seed(
                         || seed.functions.contains_key(&local)
                         || seed.variables.contains_key(&local);
                     if !taken {
-                        seed.aliases.entry(local).or_insert_with(|| info.clone());
+                        seed.aliases
+                            .entry(local.clone())
+                            .or_insert_with(|| info.clone());
+                        owners.claim(&seed, &local, &place, name);
                     }
                 }
             }
@@ -499,7 +501,6 @@ fn collect_seed(
         // (local) alias to register it under. Wildcard imports adopt the
         // original name; named imports rename per `as`-clause.
         let aliases = collect_import_aliases(imported, names);
-        let before = super::rename::Before::of(&seed);
 
         for (orig, alias) in aliases {
             // Already a `type` alias, from this import or an earlier one.
@@ -534,19 +535,16 @@ fn collect_seed(
                 seed.constants.insert(alias.clone());
             }
             if let Some(ty) = vars.get(&orig).cloned() {
-                seed.variables.entry(alias).or_insert(ty);
+                seed.variables.entry(alias.clone()).or_insert(ty);
             }
+            owners.claim(&seed, &alias, &place, &orig);
         }
-        brought.push(super::rename::Brought {
-            keys: before.added(&seed),
-            bound: super::rename::bound(names),
-        });
 
         // What the imported module passes on from its own imports lives one
         // level deeper. `visited` holds the modules on the current path, so a
         // cycle of re-exports stops instead of recursing.
         if depth < MAX_REEXPORT_DEPTH && visited.insert(abs.clone()) {
-            let sub = collect_seed(
+            let (sub, sub_owners) = collect_seed(
                 imported,
                 ImportedFrom::File(&abs),
                 visited,
@@ -556,37 +554,55 @@ fn collect_seed(
             );
             visited.remove(&abs);
             merge_reexported_seed(&mut seed, sub, names);
+            owners.pass_on(&seed, sub_owners, names);
         }
     }
 
-    super::rename::apply(&mut seed, brought);
-
+    // What a module passes on keeps the names its own module gives it: only
+    // the file being checked has names of its own to write it in.
     if !only_exported {
-        seed_package_types(&mut seed, &packages);
-        seed_reachable_types(&mut seed, &imported_modules, io);
+        for path in packages {
+            seed_package_types(&mut seed, &[path]);
+            let place = Place::Package(path.to_string());
+            let types = package_types(path);
+            for name in types
+                .classes
+                .keys()
+                .chain(types.enums.keys())
+                .chain(types.interfaces.keys())
+            {
+                owners.claim(&seed, name, &place, name);
+            }
+        }
+        origins::apply(
+            &mut seed,
+            std::mem::take(&mut owners),
+            &imported_modules,
+            from.dir(),
+            io,
+        );
     }
 
-    seed
+    (seed, owners)
 }
 
-/// The types one module declares itself — not those it imports. See
-/// [`seed_reachable_types`].
-#[derive(Default)]
-struct DeclaredTypes {
-    classes: saule_semantic::ClassRegistry,
-    enums: saule_semantic::EnumRegistry,
-    interfaces: saule_semantic::InterfaceRegistry,
-    interface_methods: saule_semantic::InterfaceMethodRegistry,
-    interface_type_params: saule_semantic::InterfaceTypeParamRegistry,
-    /// The modules and native packages it imports from, in the order
-    /// written.
-    imports: Vec<Reached>,
+/// The types one module declares itself — not those it imports — and its
+/// imports, which say what every other type name in it means. See
+/// `origins.rs`.
+pub(super) struct DeclaredTypes {
+    /// Its classes, enums and interfaces. Nothing else is filled in.
+    pub(super) types: saule_semantic::ModuleSeed,
+    /// The names it exports itself, of any kind.
+    pub(super) exported: HashSet<String>,
+    /// Its imports, in the order written.
+    pub(super) imports: Vec<DeclaredImport>,
 }
 
-/// Where one `import` leads.
-enum Reached {
-    Module(PathBuf),
-    Package(String),
+/// One `import` of a module, with where it leads.
+pub(super) struct DeclaredImport {
+    pub(super) names: ImportNames,
+    pub(super) exported: bool,
+    pub(super) to: Place,
 }
 
 /// A module's tree, and what it declares.
@@ -603,230 +619,9 @@ thread_local! {
         std::cell::RefCell::new(HashMap::new());
 }
 
-/// Make the types a module's imports lead to known to the checker,
-/// imported by name or not: the Saule counterpart of
-/// [`seed_package_types`].
-///
-/// A class's fields and methods name the types of *its* module: `Outer`
-/// has an `inner: Inner`, and `Inner` is imported in `Outer.sau`. A module
-/// that imports only `Outer` used to know nothing about `Inner`, so
-/// `o.inner.weight` had no type at all — and an untyped value goes
-/// unchecked, so `1.0 * o.inner.weight` passed `saule check` and failed at
-/// run time with "cannot mix an integer and a float". The fix the language
-/// asked of the program was to import a name it never writes.
-///
-/// So the types the seed holds are followed: every class, enum or
-/// interface one of them mentions — a field's type, a method's parameter
-/// or result, a parent — is looked up in the modules the imports reach,
-/// added, and followed in turn. Only what is mentioned is added, so a seed
-/// grows by what its types use rather than by the whole program.
-///
-/// Only types, and only gaps: a name the module's imports bind keeps its
-/// meaning, as does one it declares (decided where the seed meets the
-/// module's own declarations), and its functions and variables are not
-/// touched — so nothing becomes *callable* by a name the module didn't
-/// import. A name several modules declare means the nearest: modules are
-/// searched breadth first, imports in the order written, then the native
-/// packages they use.
-fn seed_reachable_types(
-    seed: &mut saule_semantic::ModuleSeed,
-    imported: &[PathBuf],
-    io: SeedIo<'_>,
-) {
-    let (modules, packages) = reachable(imported, io);
-    let mut from_packages = saule_semantic::ModuleSeed::default();
-    let packages: Vec<&str> = packages.iter().map(String::as_str).collect();
-    seed_package_types(&mut from_packages, &packages);
-
-    let mut pending: Vec<String> = Vec::new();
-    mentions_of_seed(seed, &mut pending);
-    let mut tried: HashSet<String> = HashSet::new();
-
-    while let Some(name) = pending.pop() {
-        let known = seed.classes.contains_key(&name)
-            || seed.enums.contains_key(&name)
-            || seed.interfaces.contains_key(&name);
-        if known || !tried.insert(name.clone()) {
-            continue;
-        }
-
-        let sources = modules
-            .iter()
-            .map(|m| {
-                (
-                    &m.classes,
-                    &m.enums,
-                    &m.interfaces,
-                    &m.interface_methods,
-                    &m.interface_type_params,
-                )
-            })
-            .chain(std::iter::once((
-                &from_packages.classes,
-                &from_packages.enums,
-                &from_packages.interfaces,
-                &from_packages.interface_methods,
-                &from_packages.interface_type_params,
-            )));
-        for (classes, enums, interfaces, interface_methods, interface_type_params) in sources {
-            if let Some(info) = classes.get(&name) {
-                class_mentions(info, &mut pending);
-                seed.classes.insert(name.clone(), info.clone());
-                break;
-            }
-            if let Some(info) = enums.get(&name) {
-                enum_mentions(info, &mut pending);
-                seed.enums.insert(name.clone(), info.clone());
-                break;
-            }
-            if let Some(extends) = interfaces.get(&name) {
-                pending.extend(extends.iter().cloned());
-                seed.interfaces.insert(name.clone(), extends.clone());
-                if let Some(sigs) = interface_methods.get(&name) {
-                    for sig in sigs.values() {
-                        method_mentions(sig, &mut pending);
-                    }
-                    seed.interface_methods
-                        .entry(name.clone())
-                        .or_insert_with(|| sigs.clone());
-                }
-                if let Some(params) = interface_type_params.get(&name) {
-                    seed.interface_type_params
-                        .entry(name.clone())
-                        .or_insert_with(|| params.clone());
-                }
-                break;
-            }
-        }
-    }
-}
-
-/// Every module `imported` leads to, nearest first (breadth first, imports
-/// in the order written), and the native packages they import from.
-fn reachable(imported: &[PathBuf], io: SeedIo<'_>) -> (Vec<Arc<DeclaredTypes>>, Vec<String>) {
-    let mut queue: std::collections::VecDeque<PathBuf> = imported.iter().cloned().collect();
-    let mut seen: HashSet<PathBuf> = imported.iter().cloned().collect();
-    let mut modules = Vec::new();
-    let mut packages: Vec<String> = Vec::new();
-
-    while let Some(abs) = queue.pop_front() {
-        let Some(declared) = declared_types(&abs, io) else {
-            continue;
-        };
-        for reached in &declared.imports {
-            match reached {
-                Reached::Module(next) => {
-                    if seen.insert(next.clone()) {
-                        queue.push_back(next.clone());
-                    }
-                }
-                Reached::Package(name) => {
-                    if !packages.contains(name) {
-                        packages.push(name.clone());
-                    }
-                }
-            }
-        }
-        modules.push(declared);
-    }
-    (modules, packages)
-}
-
-/// The type names everything in `seed` mentions.
-fn mentions_of_seed(seed: &saule_semantic::ModuleSeed, out: &mut Vec<String>) {
-    for info in seed.classes.values() {
-        class_mentions(info, out);
-    }
-    for info in seed.enums.values() {
-        enum_mentions(info, out);
-    }
-    for extends in seed.interfaces.values() {
-        out.extend(extends.iter().cloned());
-    }
-    for sigs in seed.interface_methods.values() {
-        for sig in sigs.values() {
-            method_mentions(sig, out);
-        }
-    }
-    for sig in seed.functions.values() {
-        for param in &sig.params {
-            type_mentions(&param.ty, out);
-        }
-        if let Some(ty) = &sig.return_ty {
-            type_mentions(ty, out);
-        }
-    }
-    for ty in seed.variables.values() {
-        type_mentions(ty, out);
-    }
-    // What an alias stands for is written into the importing module's own
-    // annotations, so the types it names have to be known there too.
-    for alias in seed.aliases.values() {
-        type_mentions(&alias.ty, out);
-    }
-}
-
-fn class_mentions(info: &saule_semantic::ClassInfo, out: &mut Vec<String>) {
-    out.extend(info.parent.iter().cloned());
-    out.extend(info.implements.iter().cloned());
-    for ty in info
-        .parent_args
-        .iter()
-        .chain(info.implements_args.iter().flatten())
-    {
-        type_mentions(ty, out);
-    }
-    for ty in info.field_types.values() {
-        type_mentions(ty, out);
-    }
-    for sig in info.methods.values() {
-        method_mentions(sig, out);
-    }
-}
-
-fn enum_mentions(info: &saule_semantic::EnumInfo, out: &mut Vec<String>) {
-    for variant in info.variants.values() {
-        for field in &variant.fields {
-            type_mentions(&field.ty, out);
-        }
-    }
-}
-
-fn method_mentions(sig: &saule_semantic::MethodSig, out: &mut Vec<String>) {
-    for param in &sig.params {
-        type_mentions(&param.ty, out);
-    }
-    if let Some(ty) = &sig.return_ty {
-        type_mentions(ty, out);
-    }
-}
-
-fn type_mentions(ty: &saule_ast::Type, out: &mut Vec<String>) {
-    use saule_ast::Type;
-    match ty {
-        Type::Named(name) => out.push(name.clone()),
-        Type::Nullable(inner) => type_mentions(inner, out),
-        Type::Table { key, value } => {
-            if let Some(key) = key {
-                type_mentions(key, out);
-            }
-            type_mentions(value, out);
-        }
-        Type::Tuple(items) => items.iter().for_each(|t| type_mentions(t, out)),
-        Type::Function { params, ret } => {
-            params.iter().for_each(|t| type_mentions(t, out));
-            type_mentions(ret, out);
-        }
-        Type::Generic(g) => {
-            out.push(g.name.clone());
-            g.args.iter().for_each(|t| type_mentions(t, out));
-        }
-    }
-}
-
 /// What the module at `abs` declares, from [`DECLARED`] when its tree has
 /// not changed.
-fn declared_types(abs: &Path, io: SeedIo<'_>) -> Option<Arc<DeclaredTypes>> {
+pub(super) fn declared_types(abs: &Path, io: SeedIo<'_>) -> Option<Arc<DeclaredTypes>> {
     // With aliases written out, for the reason `collect_seed` reads it so.
     // An unchanged module comes back as the same tree, which is what the
     // table below is keyed on.
@@ -843,7 +638,7 @@ fn declared_types(abs: &Path, io: SeedIo<'_>) -> Option<Arc<DeclaredTypes>> {
 
     // With accessors' return types inferred, as they are for a direct
     // import.
-    let (mut classes, interfaces, enums, interface_methods, interface_type_params) =
+    let (mut classes, mut interfaces, mut enums, interface_methods, interface_type_params) =
         saule_semantic::build_registry(&module);
     let mut funcs = saule_semantic::build_function_registry(&module);
     saule_semantic::infer_missing_returns(&module, &mut classes, &interfaces, &enums, &mut funcs);
@@ -851,24 +646,69 @@ fn declared_types(abs: &Path, io: SeedIo<'_>) -> Option<Arc<DeclaredTypes>> {
     let mut imports = Vec::new();
     for stmt in &module.stmts {
         let Stmt::Decl(d) = &stmt.value else { continue };
-        let Decl::Import { path, .. } = &d.value else {
+        let Decl::Import {
+            names,
+            path,
+            exported,
+            ..
+        } = &d.value
+        else {
             continue;
         };
-        if crate::native_packages::lookup(path).is_some()
+        let to = if crate::native_packages::lookup(path).is_some()
             || crate::dynamic_packages::is_dynamic_package(path)
         {
-            imports.push(Reached::Package(path.clone()));
+            Place::Package(path.clone())
         } else if let Some(next) = resolve_import(ImportedFrom::File(abs), path) {
-            imports.push(Reached::Module(next));
-        }
+            Place::Module(next)
+        } else {
+            continue;
+        };
+        imports.push(DeclaredImport {
+            names: names.clone(),
+            exported: *exported,
+            to,
+        });
     }
 
+    // The registries also hold the interfaces every program has (`Iterable`,
+    // `OpIndex`). Those are one type wherever they are named, so they are
+    // not this module's.
+    let own: HashSet<&str> = module
+        .stmts
+        .iter()
+        .filter_map(|s| match &s.value {
+            Stmt::Decl(d) => match &d.value {
+                Decl::Class { name, .. }
+                | Decl::Interface { name, .. }
+                | Decl::Enum { name, .. } => Some(name.as_str()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    classes.retain(|n, _| own.contains(n.as_str()));
+    enums.retain(|n, _| own.contains(n.as_str()));
+    interfaces.retain(|n, _| own.contains(n.as_str()));
+
+    let exported = module
+        .stmts
+        .iter()
+        .filter_map(|s| match &s.value {
+            Stmt::Decl(d) => exported_name(&d.value).map(str::to_string),
+            _ => None,
+        })
+        .collect();
     let declared = Arc::new(DeclaredTypes {
-        classes,
-        enums,
-        interfaces,
-        interface_methods,
-        interface_type_params,
+        types: saule_semantic::ModuleSeed {
+            classes,
+            enums,
+            interfaces,
+            interface_methods,
+            interface_type_params,
+            ..Default::default()
+        },
+        exported,
         imports,
     });
     DECLARED.with(|c| {
@@ -892,6 +732,8 @@ fn declared_types(abs: &Path, io: SeedIo<'_>) -> Option<Arc<DeclaredTypes>> {
 /// that is decided where the seed meets the module's own declarations
 /// (`saule_semantic::analyze_inner`): the seed is built from the module's
 /// imports alone, and cached on them.
+///
+/// Every type of one package, by its own name, is [`package_types`].
 fn seed_package_types(seed: &mut saule_semantic::ModuleSeed, packages: &[&str]) {
     let all = ImportNames::All;
     let mut classes = Vec::new();
@@ -929,6 +771,13 @@ fn seed_package_types(seed: &mut saule_semantic::ModuleSeed, packages: &[&str]) 
             seed.interfaces.insert(name, extends);
         }
     }
+}
+
+/// The classes, enums and interfaces of the native package `name`.
+pub(super) fn package_types(name: &str) -> saule_semantic::ModuleSeed {
+    let mut types = saule_semantic::ModuleSeed::default();
+    seed_package_types(&mut types, &[name]);
+    types
 }
 
 /// The names `key`, exported by the imported module, is known by here: a

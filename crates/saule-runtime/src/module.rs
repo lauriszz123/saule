@@ -13,8 +13,8 @@
 //!   module can be checked without running anything.
 
 mod aliases;
+mod origins;
 mod resolve;
-mod rename;
 mod seed;
 #[cfg(test)]
 mod tests;

@@ -35,6 +35,7 @@ mod field_init;
 pub mod ops;
 pub mod prelude;
 pub mod registry;
+pub mod rename;
 mod resolve;
 mod return_check;
 mod return_infer;
@@ -57,6 +58,7 @@ pub use registry::{
     super_init_target, super_method_target, with_classes, with_enums, with_functions,
     with_interfaces, with_variables,
 };
+pub use rename::{foreign_name, is_foreign_name};
 pub use resolve::module_constants;
 pub use return_infer::infer_missing_returns;
 
@@ -98,6 +100,7 @@ impl ModuleSeed {
             // errors, and adding it raises them.
             && self.constants == other.constants
             && self.aliases == other.aliases
+            && self.foreign_names == other.foreign_names
             && self.wildcard_names == other.wildcard_names
             // Spans and all: they lie in the importing file, which an edit
             // to an imported one does not move.
@@ -207,6 +210,11 @@ pub struct ModuleSeed {
     /// The `type` aliases the imports bring in, keyed by their local name,
     /// each already written out: what it stands for names no alias.
     pub aliases: AliasRegistry,
+    /// Each class, enum and interface here, by its local name → what it is
+    /// called where the module declares a type of that name itself. The
+    /// seed is built from the imports alone, so that is only known when the
+    /// two meet; see [`rename::foreign_name`].
+    pub foreign_names: std::collections::HashMap<String, String>,
     /// Local names this module's `from "..." import *` statements bind,
     /// as enumerated by the embedder.
     ///
@@ -280,9 +288,26 @@ pub fn analyze_with_bindings(module: &Module, seed: ModuleSeed) -> (Vec<Semantic
 
 fn analyze_inner(
     module: &Module,
-    seed: ModuleSeed,
+    mut seed: ModuleSeed,
     collect_bindings: bool,
 ) -> (Vec<SemanticError>, Option<Bindings>) {
+    // A type this module declares takes its name from an imported one that
+    // has it. What the imports mention is still the imported one.
+    let declared = module
+        .stmts
+        .iter()
+        .filter_map(|stmt| match &stmt.value {
+            Stmt::Decl(d) => match &d.value {
+                Decl::Class { name, .. }
+                | Decl::Interface { name, .. }
+                | Decl::Enum { name, .. } => Some(name.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    seed.yield_to(&declared);
+
     let wildcard_names = seed.wildcard_names;
     let seed_constants = seed.constants;
 
