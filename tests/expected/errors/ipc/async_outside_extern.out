@@ -1,0 +1,11 @@
+  × expected `fn` in interface body, found `async`
+   ╭─[async_outside_extern.sau:5:2]
+ 4 │ interface Local
+ 5 │     async fn go()
+   ·     ──┬──
+   ·       ╰── here
+ 6 │ end
+   ╰────
+  help: `async fn` belongs in an `extern interface`, whose methods run in
+        another process; a local call has nothing to wait for
+

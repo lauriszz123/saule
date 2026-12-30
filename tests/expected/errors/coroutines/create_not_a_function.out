@@ -1,0 +1,12 @@
+  × argument 1 of `Coroutine.create` expects `fn(Yielder<T>) -> nil`, got
+  │ `integer`
+   ╭─[create_not_a_function.sau:4:54]
+ 3 │   static fn main()
+ 4 │     local gen: Coroutine<integer> = Coroutine.create(42)
+   ·                                                      ─┬
+   ·                                                       ╰── wrong argument type
+ 5 │   end
+   ╰────
+  help: pass a value of type `fn(Yielder<T>) -> nil` here — check the
+        signature of `Coroutine.create`
+

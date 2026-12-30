@@ -1,0 +1,12 @@
+  × cannot assign value of type `Coroutine<string>` to variable of type
+  │ `Coroutine<integer>`
+   ╭─[yield_type_differs_from_declared.sau:4:37]
+ 3 │       static fn main()
+ 4 │ ╭─▶     local gen: Coroutine<integer> = Coroutine.create(fn(co: Yielder<string>)
+ 5 │ │         co.yield("x")
+ 6 │ ├─▶     end)
+   · ╰──── incompatible type
+ 7 │       end
+   ╰────
+  help: the value's type isn't compatible with the declared type
+

@@ -1,0 +1,13 @@
+  × `hit` is never `nil`: `hit = t[k]` fails when the table has no such
+  │ element
+    ╭─[nil_test_of_checked_read.sau:9:6]
+  8 │         local hit = cache["k"]
+  9 │         if hit == nil then
+    ·            ─┬─
+    ·             ╰── this is never `nil`
+ 10 │             println("miss")
+    ╰────
+  help: to ask whether the element is there, keep the `nil` by declaring the
+        type nullable (`local hit: T? = t[k]`), or test the read itself (`if
+        t[k] == nil then`)
+

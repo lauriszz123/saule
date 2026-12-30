@@ -1,0 +1,10 @@
+  × argument 1 of `step` expects `integer`, got `string`
+   ╭─[bare_static_field_call_wrong_type.sau:8:17]
+ 7 │   static fn next() -> integer
+ 8 │     return step("one")
+   ·                 ──┬──
+   ·                   ╰── wrong argument type
+ 9 │   end
+   ╰────
+  help: pass a value of type `integer` here — check the signature of `step`
+

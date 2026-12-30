@@ -1,0 +1,10 @@
+  × cannot assign to constant `total`
+   ╭─[compound_assign_const.sau:5:1]
+ 4 │ const total = 1
+ 5 │ total += 1
+   · ──┬──
+   ·   ╰── `total` is a constant
+   ╰────
+  help: a `const` keeps the value it was declared with; if `total` needs to
+        change, declare it with `local` instead
+

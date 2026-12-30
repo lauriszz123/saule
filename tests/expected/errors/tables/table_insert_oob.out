@@ -1,9 +1,13 @@
-  × type error: Table.insert: position 99 out of range for length 3
+  × position 99 is out of range for a table of length 3
    ╭─[table_insert_oob.sau:5:5]
  4 │     local xs: table<integer> = {1, 2, 3}
  5 │     Table.insert(xs, 7, 99)
    ·     ───────────┬───────────
-   ·                ╰── type mismatch or invalid operation
+   ·                ╰── `Table.insert` failed here
  6 │   end
    ╰────
+  help: the position comes last, `Table.insert(t, value, pos)`, and must be
+        from 1 to 4; leave it out to append
+        signature: `Table.insert<V>(t: table<V>, value: V, pos: integer?) ->
+        nil`
 

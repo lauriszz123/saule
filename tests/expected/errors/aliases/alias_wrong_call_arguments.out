@@ -1,0 +1,9 @@
+  × argument 1 of `pad` expects `integer`, got `string`
+   ╭─[alias_wrong_call_arguments.sau:9:13]
+ 8 │ end
+ 9 │ println(pad("wide", 3))
+   ·             ───┬──
+   ·                ╰── wrong argument type
+   ╰────
+  help: pass a value of type `integer` here — check the signature of `pad`
+

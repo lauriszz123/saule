@@ -1,0 +1,11 @@
+  × a table of `integer` cannot hold `nil`
+   ╭─[nil_in_table_literal.sau:3:32]
+ 2 │ -- (#50): `{1, nil, 3}` needs `table<integer?>`.
+ 3 │ local xs: table<integer> = {1, nil, 3}
+   ·                                ─┬─
+   ·                                 ╰── this may be `nil`
+ 4 │ println(#xs)
+   ╰────
+  help: to store `nil`, declare the elements nullable: `integer?`. To take the
+        entry out instead, use `Table.removeKey(t, key)`
+

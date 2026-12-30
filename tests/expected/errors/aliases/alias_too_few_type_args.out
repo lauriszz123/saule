@@ -1,0 +1,11 @@
+  × the type alias `Pair` takes 2 type arguments, but is used here with 1
+   ╭─[alias_too_few_type_args.sau:6:13]
+ 5 │ 
+ 6 │ local ages: Pair<string> = {}
+   ·             ──────┬─────
+   ·                   ╰── wrong number of type arguments
+ 7 │ println(#ages)
+   ╰────
+  help: write one type for each parameter the alias declares, as in
+        `Pair<...>`, or none at all for an alias with no parameters
+

@@ -1,0 +1,9 @@
+  × cannot read field `upper` on value of type `string` — string functions
+  │ live on `String`, as in `String.upper(s)`
+   ╭─[member_of_string.sau:5:10]
+ 4 │ local s: string = "a"
+ 5 │ println(s.upper())
+   ·          ───┬──
+   ·             ╰── has no fields
+   ╰────
+

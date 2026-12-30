@@ -1,0 +1,10 @@
+  × cannot assign to static constant `Config.maxPlayers`
+   ╭─[assign_static_const.sau:8:1]
+ 7 │ 
+ 8 │ Config.maxPlayers = 0
+   · ────────┬────────
+   ·         ╰── `Config.maxPlayers` is a constant
+   ╰────
+  help: a `static const` keeps the value it was declared with; if `maxPlayers`
+        needs to change, declare it without `const`
+

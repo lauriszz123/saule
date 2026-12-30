@@ -1,0 +1,11 @@
+  × cannot assign to static constant `Config.retries`
+    ╭─[assign_static_const_by_name.sau:9:3]
+  8 │     static fn reset()
+  9 │         retries = 0
+    ·         ───┬───
+    ·            ╰── `retries` is a constant
+ 10 │     end
+    ╰────
+  help: a `static const` keeps the value it was declared with; if `retries`
+        needs to change, declare it without `const`
+

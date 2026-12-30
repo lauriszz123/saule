@@ -1,0 +1,13 @@
+  × parameter `s` of `Svc.draw` cannot be sent to another process: `Shape` is
+  │ a local interface — make it an `extern interface` to pass it by reference
+    ╭─[local_interface_param.sau:9:10]
+  8 │ export extern interface Svc
+  9 │     fn draw(s: Shape)
+    ·             ────┬───
+    ·                 ╰── here
+ 10 │ end
+    ╰────
+  help: values that cross: nil, boolean, integer, float, string, bytes, any,
+        T?, tables of those, an `extern interface` (by reference), or a class
+        whose fields all cross (copied)
+

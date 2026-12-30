@@ -1,0 +1,10 @@
+  × expected variable name after `local`, found keyword `type`
+   ╭─[type_as_a_variable_name.sau:4:7]
+ 3 │ 
+ 4 │ local type = "circle"
+   ·       ──┬─
+   ·         ╰── here
+ 5 │ println("drawn")
+   ╰────
+  help: `type` is a reserved word — choose another name
+

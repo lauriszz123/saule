@@ -1,0 +1,11 @@
+  × `self.super` must be used to call a parent method from an instance method
+    ╭─[super_method_from_static.sau:10:10]
+  9 │     static fn make() -> string
+ 10 │         return self.super.hi()
+    ·                ──────┬──────
+    ·                      ╰── invalid parent method receiver
+ 11 │     end
+    ╰────
+  help: inside a method that is not `static`, write `self.super.name(...)` to
+        run the parent's `name`; a field is read as `self.field`
+

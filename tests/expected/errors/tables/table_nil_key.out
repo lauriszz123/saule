@@ -1,0 +1,10 @@
+  × cannot use `nil` as a table key
+   ╭─[table_nil_key.sau:5:1]
+ 4 │ local k: any? = nil
+ 5 │ t[k] = 1
+   · ──┬─
+   ·   ╰── the key used here
+   ╰────
+  help: a key must be an `integer`, a `string` or a `boolean`; check that the
+        key has a value before using it
+

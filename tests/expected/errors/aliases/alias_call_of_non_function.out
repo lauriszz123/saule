@@ -1,0 +1,9 @@
+  × value of type `table<string>` is not callable — only functions, classes,
+  │ and enum variants can be called
+   ╭─[alias_call_of_non_function.sau:7:9]
+ 6 │ local names: Names = {"a"}
+ 7 │ println(names("a"))
+   ·         ──┬──
+   ·           ╰── not callable
+   ╰────
+

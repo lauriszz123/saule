@@ -1,0 +1,10 @@
+  × expected `=` and the value of the constant, found `,`
+   ╭─[const_declares_one_name.sau:4:10]
+ 3 │ 
+ 4 │ const low, high = 1, 10
+   ·          ┬
+   ·          ╰── only one name per `const`
+   ╰────
+  help: a `const` declares one name; write each constant on its own line:
+        `const low = ...`
+

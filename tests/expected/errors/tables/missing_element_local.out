@@ -1,0 +1,11 @@
+  × the table has no element at "nope"
+   ╭─[missing_element_local.sau:7:22]
+ 6 │         local t: table<string, integer> = {a: 1}
+ 7 │         local v: integer = t["nope"]
+   ·                            ────┬────
+   ·                                ╰── nothing is stored under this key
+ 8 │         println(v)
+   ╰────
+  help: give a default with `t[k] ?? d`, test with `t[k] == nil`, or keep the
+        `nil` by declaring the result nullable: `local v: T? = t[k]`
+

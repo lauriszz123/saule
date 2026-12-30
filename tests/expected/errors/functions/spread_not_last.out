@@ -1,0 +1,10 @@
+  × `...` can only spread a table into the last argument of a call
+   ╭─[spread_not_last.sau:7:5]
+ 6 │ local words: string[] = {"a"}
+ 7 │ log(...words, "end")
+   ·     ────┬───
+   ·         ╰── spread here
+   ╰────
+  help: write it last, as in `log("warn", ...parts)`, with no named argument
+        or trailing block beside it
+

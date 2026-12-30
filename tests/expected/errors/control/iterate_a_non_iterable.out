@@ -1,0 +1,11 @@
+  × cannot iterate over an `integer`
+   ╭─[iterate_a_non_iterable.sau:4:13]
+ 3 │ local t: any = 5
+ 4 │ for k, v in t do
+   ·             ┬
+   ·             ╰── this is an `integer`, not a collection
+ 5 │   println(k, v)
+   ╰────
+  help: `for … in` takes a table, an iterator function, or an object with an
+        `iter()` method (`Iterable`); to count, use `for i = 1, n do`
+

@@ -1,0 +1,10 @@
+  × expected `=` before the value of `build`, found identifier `Saule`
+   ╭─[local_typed_missing_equals.sau:4:22]
+ 3 │ -- Expected: "expected `=` before the value of `build`, found identifier `Saule`".
+ 4 │ local build: integer Saule.build
+   ·                      ──┬──
+   ·                        ╰── add `=` before this value
+ 5 │ println(build)
+   ╰────
+  help: a typed `local` takes its value after `=`: `local build: T = value`
+

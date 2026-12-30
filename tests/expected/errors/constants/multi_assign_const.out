@@ -1,0 +1,10 @@
+  × cannot assign to constant `a`
+   ╭─[multi_assign_const.sau:6:1]
+ 5 │ local b = 2
+ 6 │ a, b = b, a
+   · ┬
+   · ╰── `a` is a constant
+   ╰────
+  help: a `const` keeps the value it was declared with; if `a` needs to
+        change, declare it with `local` instead
+

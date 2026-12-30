@@ -1,10 +1,9 @@
 # `tests/run/` — the behaviour corpus
 
-**Every `.sau` file under this directory must run and exit 0.** `run_tests.sh`
-gates on that, and on nothing else: what a fixture *prints* is not compared
-against anything. Read a fixture's output by hand when changing one — and
-see [`../errors/README.md`](../errors/README.md) for what this gate has missed
-before.
+**Every `.sau` file under this directory must run, exit 0, and print what is
+recorded for it** in `tests/expected/run/<area>/<name>.out`. `run_tests.sh`
+gates on all three, and `./run_tests.sh --bless` writes the recordings; see
+[`../errors/README.md`](../errors/README.md).
 
 ```
 tests/run/<area>/*.sau      must run and exit 0
@@ -67,7 +66,9 @@ does not is listed with a `?`.
 1. Write `tests/run/<area>/<name>.sau`. Lead with a comment saying what it
    pins and why that is worth pinning — the corpus is read far more often
    than it is written, and that comment is what `--list` shows.
-2. Run it and **read the output**. Nothing else will.
+2. Record it with `./run_tests.sh --bless` and **read the recording**. A wrong
+   value recorded is what every later run expects. It has to print the same
+   on every machine: no paths, times or addresses.
 
 One fixture is skipped on Windows, listed in `run_tests.sh` itself so the list
 cannot grow unnoticed: `stdlib/spawn.sau` needs a Unix userland, and

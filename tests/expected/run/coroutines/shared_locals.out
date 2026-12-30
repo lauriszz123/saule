@@ -1,0 +1,4 @@
+caller's local: 1,12,12
+coroutine's local: 1,1,41,42,42
+interleaved: a1b1a2b2a3b3
+nested: 10>11,110>111,1110>1111,

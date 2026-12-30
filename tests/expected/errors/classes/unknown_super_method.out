@@ -1,0 +1,12 @@
+  × no parent instance method `childOnly`
+    ╭─[unknown_super_method.sau:10:3]
+  9 │     fn test()
+ 10 │         self.super.childOnly()
+    ·         ──────────┬─────────
+    ·                   ╰── no ancestor declares this instance method
+ 11 │     end
+    ╰────
+  help: `self.super` reaches only the instance methods a parent class
+        declares; a method this class adds is called as `self.childOnly(...)`,
+        and a static one through its class
+

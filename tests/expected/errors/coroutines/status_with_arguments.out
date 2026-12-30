@@ -1,0 +1,10 @@
+  × `Coroutine.status` expects 0 argument(s), got 1
+   ╭─[status_with_arguments.sau:7:23]
+ 6 │     end)
+ 7 │     local s: string = gen.status("now")
+   ·                       ────────┬────────
+   ·                               ╰── wrong number of arguments
+ 8 │   end
+   ╰────
+  help: check the signature of `Coroutine.status`
+

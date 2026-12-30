@@ -1,0 +1,10 @@
+  × cannot spread `table<integer, string>?` into `...parts: string`
+   ╭─[spread_nullable.sau:7:13]
+ 6 │ local words: string[]? = nil
+ 7 │ log("x", ...words)
+   ·             ──┬──
+   ·               ╰── this is a `table<integer, string>?`
+   ╰────
+  help: a spread takes a `string[]`: a table whose elements are each a
+        `string`
+

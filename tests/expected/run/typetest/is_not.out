@@ -1,0 +1,2 @@
+not-string,scalar	|	not-integer,scalar	|	not-integer,not-string	|	not-integer,not-string,scalar
+ok

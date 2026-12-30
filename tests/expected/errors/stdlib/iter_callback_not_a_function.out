@@ -1,0 +1,10 @@
+  × expected a function, got `integer`
+    ╭─[iter_callback_not_a_function.sau:13:22]
+ 12 │     local callback: any = 42
+ 13 │     local out: any = Iter.map(empty, callback)
+    ·                      ────────────┬────────────
+    ·                                  ╰── `Iter.map` failed here
+ 14 │     println(out)
+    ╰────
+  help: signature: `Iter.map<V, U>(t: table<V>, f: fn(V) -> U) -> table<U>`
+

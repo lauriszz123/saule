@@ -4,8 +4,8 @@
 -- two places Saule departs on purpose — codepoint indexing and the Unicode
 -- classes — which are called out where they appear.
 --
--- `assert` rather than `println`: run_tests.sh gates exit status only, so a
--- fixture that prints the wrong answer passes unless it asserts.
+-- `assert` rather than `println`: a wrong answer that was recorded once would
+-- go on passing, and an assertion says what the right one is.
 
 -- ─── String.match ───────────────────────────────────────────────────────────
 

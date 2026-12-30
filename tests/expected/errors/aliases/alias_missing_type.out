@@ -1,0 +1,9 @@
+  × expected a type, found keyword `local`
+   ╭─[alias_missing_type.sau:5:1]
+ 4 │ 
+ 5 │ local id: integer = 1
+   · ──┬──
+   ·   ╰── here
+ 6 │ println(id)
+   ╰────
+

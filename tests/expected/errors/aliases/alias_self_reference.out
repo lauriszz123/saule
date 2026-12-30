@@ -1,0 +1,12 @@
+  × the type alias `Json` is defined in terms of itself
+   ╭─[alias_self_reference.sau:5:6]
+ 4 │ 
+ 5 │ type Json = table<string, Json>
+   ·      ──┬─
+   ·        ╰── leads back to itself
+ 6 │ 
+   ╰────
+  help: `Json` → `Json`. An alias is replaced by the type on its right
+        wherever it is written, so it cannot contain itself; a type that
+        refers to itself has to be a `class` or an `enum`
+

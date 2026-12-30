@@ -1,0 +1,12 @@
+  × malformed pattern: a `[` set is never closed
+   ╭─[string_pattern_malformed_set.sau:2:27]
+ 1 │ -- An unterminated bracket set is a malformed pattern.
+ 2 │ local m: table<string>? = String.match("abc", "[abc")
+   ·                           ─────────────┬─────────────
+   ·                                        ╰── `String.match` failed here
+ 3 │ println(m != nil)
+   ╰────
+  help: end it with `]`, or write `%[` for a literal bracket
+        signature: `String.match(s: string, pat: string, from: integer?) ->
+        table<string>?`
+

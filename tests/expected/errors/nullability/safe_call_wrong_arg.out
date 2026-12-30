@@ -1,0 +1,10 @@
+  × argument 1 of `G.twice` expects `integer`, got `string`
+    ╭─[safe_call_wrong_arg.sau:13:22]
+ 12 │     local g: G? = G()
+ 13 │     println(g?.twice("no"))
+    ·                      ──┬─
+    ·                        ╰── wrong argument type
+ 14 │   end
+    ╰────
+  help: pass a value of type `integer` here — check the signature of `G.twice`
+

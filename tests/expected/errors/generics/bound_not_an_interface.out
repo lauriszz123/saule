@@ -1,0 +1,11 @@
+  × `integer` is not an interface or class, so it cannot bound `T`
+   ╭─[bound_not_an_interface.sau:3:11]
+ 2 │ -- neither, so nothing could ever satisfy it.
+ 3 │ fn bad<T: integer>(x: T) -> T
+   ·           ───┬───
+   ·              ╰── not a bound
+ 4 │     return x
+   ╰────
+  help: a bound names an interface the type must implement, or a class it must
+        be — `<T: Named>`
+

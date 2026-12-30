@@ -1,0 +1,12 @@
+  × cannot assign to constant field `Shape.sides`
+    ╭─[const_field_in_subclass_init.sau:13:3]
+ 12 │         self.super()
+ 13 │         self.sides = 4
+    ·         ─────┬────
+    ·              ╰── assigned in `Square`'s `init`, not in `Shape`'s
+ 14 │     end
+    ╰────
+  help: a `const` field is set by its default or by `self.sides = ...` in
+        `Shape`'s own `init`, and never after; if it needs to change, declare
+        it without `const`
+

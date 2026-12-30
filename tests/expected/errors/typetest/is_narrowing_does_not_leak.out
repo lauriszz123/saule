@@ -1,0 +1,10 @@
+  × no member `radius` on `Shape`
+    ╭─[is_narrowing_does_not_leak.sau:15:14]
+ 14 │     end
+ 15 │     return shape.radius
+    ·                 ───┬───
+    ·                    ╰── unknown member
+ 16 │ end
+    ╰────
+  help: check the spelling, or add `radius` as a field / method to `Shape`
+

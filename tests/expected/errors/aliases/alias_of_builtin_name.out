@@ -1,0 +1,11 @@
+  × `integer` is already a type
+   ╭─[alias_of_builtin_name.sau:4:6]
+ 3 │ 
+ 4 │ type integer = float
+   ·      ───┬───
+   ·         ╰── this name is taken
+ 5 │ 
+   ╰────
+  help: a `type` alias gives a type one more name; it cannot take the name of
+        a built-in type
+

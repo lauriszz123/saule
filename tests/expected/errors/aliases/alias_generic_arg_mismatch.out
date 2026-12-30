@@ -1,0 +1,11 @@
+  × table value of type `string` is incompatible with declared element type
+  │ `integer`
+   ╭─[alias_generic_arg_mismatch.sau:6:37]
+ 5 │ 
+ 6 │ local ages: Lookup<integer> = {ann: "old"}
+   ·                                     ──┬──
+   ·                                       ╰── wrong value type
+ 7 │ println(ages["ann"])
+   ╰────
+  help: every value stored in this table must be a `integer`
+

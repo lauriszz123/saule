@@ -1,0 +1,10 @@
+  × argument 1 of `Svc.connect` expects `string`, got `integer`
+   ╭─[connect_wrong_type.sau:7:23]
+ 6 │ 
+ 7 │ local s = Svc.connect(42)
+   ·                       ─┬
+   ·                        ╰── wrong argument type
+   ╰────
+  help: pass a value of type `string` here — check the signature of
+        `Svc.connect`
+

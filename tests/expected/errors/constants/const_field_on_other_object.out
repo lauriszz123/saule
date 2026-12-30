@@ -1,0 +1,12 @@
+  × cannot assign to constant field `Node.depth`
+    ╭─[const_field_on_other_object.sau:10:4]
+  9 │         if parent != nil then
+ 10 │             parent.depth = 1
+    ·             ──────┬─────
+    ·                   ╰── assigned on another object, not on `self`
+ 11 │         end
+    ╰────
+  help: a `const` field is set by its default or by `self.depth = ...` in
+        `Node`'s own `init`, and never after; if it needs to change, declare
+        it without `const`
+

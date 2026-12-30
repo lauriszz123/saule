@@ -1,0 +1,10 @@
+  × a `table<integer>` cannot be put in a string
+   ╭─[interpolation_table_value.sau:3:20]
+ 2 │ local scores = {1, 2, 3}
+ 3 │ println("scores: ${scores}")
+   ·                    ───┬──
+   ·                       ╰── this is a `table<integer>`
+   ╰────
+  help: `${…}` shows a `string`, an `integer`, a `float`, a `boolean`, or a
+        class that implements `OpToString`; turn this into one of those first
+

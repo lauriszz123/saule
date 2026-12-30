@@ -1,0 +1,12 @@
+  × cannot assign to constant field `Player.id`
+    ╭─[const_field_outside_init.sau:14:3]
+ 13 │     fn rename(id: integer)
+ 14 │         self.id = id
+    ·         ───┬───
+    ·            ╰── assigned outside `init`
+ 15 │     end
+    ╰────
+  help: a `const` field is set by its default or by `self.id = ...` in
+        `Player`'s own `init`, and never after; if it needs to change, declare
+        it without `const`
+

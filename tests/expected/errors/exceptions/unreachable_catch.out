@@ -1,0 +1,11 @@
+  × this `catch Error` can never run
+    ╭─[unreachable_catch.sau:9:3]
+  8 │             println("any")
+  9 │         catch e: Error
+    ·         ───┬───
+    ·            ╰── already handled above
+ 10 │             println("never")
+    ╰────
+  help: an earlier `catch any` already handles it — clauses are tried in
+        source order, so put the narrower type first
+

@@ -1,0 +1,10 @@
+  × a `Point` cannot be put in a string
+   ╭─[interpolation_class_without_tostring.sau:5:15]
+ 4 │ end
+ 5 │ println("at ${Point()}")
+   ·               ───┬───
+   ·                  ╰── this is a `Point`
+   ╰────
+  help: `${…}` shows a `string`, an `integer`, a `float`, a `boolean`, or a
+        class that implements `OpToString`; turn this into one of those first
+

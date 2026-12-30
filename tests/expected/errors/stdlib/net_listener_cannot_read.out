@@ -1,0 +1,11 @@
+  × no member `readLine` on `TcpListener`
+   ╭─[net_listener_cannot_read.sau:3:20]
+ 2 │ local server = Net.listen("127.0.0.1", 0)
+ 3 │ local line = server.readLine()
+   ·                    ────┬────
+   ·                        ╰── unknown member
+ 4 │ println(line ?? "")
+   ╰────
+  help: check the spelling, or add `readLine` as a field / method to
+        `TcpListener`
+

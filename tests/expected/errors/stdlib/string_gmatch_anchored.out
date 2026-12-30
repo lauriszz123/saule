@@ -1,0 +1,13 @@
+  × String.gmatch cannot loop over an anchored pattern
+   ╭─[string_gmatch_anchored.sau:4:13]
+ 3 │ -- quietly yields nothing, which is the behaviour this error replaces.
+ 4 │ for word in String.gmatch("aaa", "^a") do
+   ·             ─────────────┬────────────
+   ·                          ╰── `String.gmatch` failed here
+ 5 │     println(word)
+   ╰────
+  help: `^` matches in one place only; use `String.match` for a single
+        anchored match, or drop the `^`
+        signature: `String.gmatch(s: string, pat: string) -> fn() -> (string?,
+        table<string>?)`
+

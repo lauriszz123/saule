@@ -5,7 +5,7 @@
 -- `Io.open` returned nil, the `!` unwrapped it, and the run died at line 4
 -- with "force-unwrapped a `nil` value" — never reaching the close, let alone
 -- the use after it. It passed the harness the whole time, because
--- `run_tests.sh` gates on exit status and any error will do.
+-- `run_tests.sh` gated on exit status then, and any error would do.
 --
 -- The fix for that was a *relative* path, which traded the Windows bug for a
 -- quieter one: the harness runs from the repo root, so every test run dropped

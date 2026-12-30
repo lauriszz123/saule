@@ -1,0 +1,12 @@
+  × expected a name after `const`, found `fn`
+   ╭─[const_fn.sau:5:1]
+ 4 │ 
+ 5 │ const fn twice(n: integer) -> integer
+   · ────┬───
+   ·     ╰── `const` declares a value, not a function
+ 6 │     return n * 2
+   ╰────
+  help: a function declared with `fn` is never reassigned by accident; write
+        `fn name() ... end`, or `const name = fn() ... end` for a function
+        value
+

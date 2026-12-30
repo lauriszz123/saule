@@ -1,0 +1,10 @@
+  × cannot yield a coroutine that is not the one running
+    ╭─[yield_outside_coroutine.sau:10:5]
+  9 │     gen.resume()
+ 10 │     escaped[1].yield(2)
+    ·     ─────────┬─────────
+    ·              ╰── yielded here
+ 11 │   end
+    ╰────
+  help: only the running coroutine's own yielder can yield
+

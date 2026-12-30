@@ -1,0 +1,6 @@
+throw: before,nil,dead,Error: boom
+stays dead: nilError: boom
+unwrap: force-unwrapped a `nil` value
+overflow: stack overflow: evaluation nested more than 10000 levels deep
+caught inside: handledfinenil
+after failure: 6|48

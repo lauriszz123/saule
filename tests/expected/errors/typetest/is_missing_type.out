@@ -1,0 +1,8 @@
+  × expected a type, found number `1`
+   ╭─[is_missing_type.sau:4:14]
+ 3 │ local v: any = 1
+ 4 │ println(v is 1)
+   ·              ┬
+   ·              ╰── here
+   ╰────
+

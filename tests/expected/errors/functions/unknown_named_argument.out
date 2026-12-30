@@ -1,0 +1,9 @@
+  × unknown named argument `b`
+   ╭─[unknown_named_argument.sau:8:1]
+ 7 │ 
+ 8 │ f(b: 1)
+   · ───┬───
+   ·    ╰── in this call
+   ╰────
+  help: valid parameters: a
+

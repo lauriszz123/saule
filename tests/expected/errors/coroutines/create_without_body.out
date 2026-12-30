@@ -1,0 +1,10 @@
+  × `Coroutine.create` expects 1 argument(s), got 0
+   ╭─[create_without_body.sau:4:22]
+ 3 │   static fn main()
+ 4 │     local gen: any = Coroutine.create()
+   ·                      ─────────┬────────
+   ·                               ╰── wrong number of arguments
+ 5 │   end
+   ╰────
+  help: check the signature of `Coroutine.create`
+

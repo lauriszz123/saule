@@ -1,0 +1,9 @@
+  × cannot take length of a `integer` — only strings, bytes, tables, and
+  │ classes implementing `OpLen` have a length
+   ╭─[length_of_integer.sau:5:10]
+ 4 │ local n: integer = 1
+ 5 │ println(#n)
+   ·          ┬
+   ·          ╰── has no length
+   ╰────
+

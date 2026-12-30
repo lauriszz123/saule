@@ -1,0 +1,11 @@
+  × `for` binding `s` declared as `string`, but the iterator yields `integer`
+   ╭─[for_binding_wrong_type.sau:7:22]
+ 6 │     end)
+ 7 │     for s: string in gen do
+   ·                      ─┬─
+   ·                       ╰── incompatible binding type
+ 8 │       println(s)
+   ╰────
+  help: change the binding's type to `integer` (or drop the annotation to let
+        it infer)
+

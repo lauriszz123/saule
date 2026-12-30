@@ -5,17 +5,18 @@
 #   tests/errors/<area>/*.sau   must fail — each one exists to pin a specific
 #                               diagnostic
 #
-# **Exit status is all that is checked.** The recorded outputs this suite used
-# to compare against were removed deliberately; what a fixture prints, and
-# what diagnostic an error fixture produces, is no longer gated. So a fixture
-# that fails for the wrong reason passes here, and a change that prints the
-# wrong value while still exiting 0 passes too — `tests/errors/README.md` has
-# the two cases where that happened before. Read a fixture's output by hand
-# when changing one.
+# What each one prints is compared with its recording in `tests/expected/`,
+# at the same path: the values of a `run` fixture, the whole diagnostic of an
+# `errors` one. So a change that prints the wrong value and still exits 0
+# fails, and so does an error that turned into a different one. A fixture
+# with no recording fails, and so does a recording with no fixture.
 #
-# Exits non-zero if any fixture is on the wrong side of either line, so CI
-# can gate on it. `SAULE_BIN` overrides the binary (e.g. to test a release
-# build).
+# `--bless` writes the recordings instead of comparing, for a change that is
+# meant to alter them. Read the diff it leaves: that is the review. A fixture
+# on the wrong side of the exit status is never recorded.
+#
+# Exits non-zero if any fixture fails, so CI can gate on it. `SAULE_BIN`
+# overrides the binary (e.g. to test a release build).
 #
 # `--list` prints the corpus instead of running it: every fixture grouped by
 # area, with the first sentence of its own leading comment as the description.
@@ -88,6 +89,13 @@ if [ "${1:-}" = "--list" ]; then
   exit $?
 fi
 
+bless=
+case "${1:-}" in
+  "") ;;
+  --bless) bless=1 ;;
+  *) echo "usage: $0 [--bless | --list [area]]" >&2; exit 2 ;;
+esac
+
 if [ ! -x "$SAULE_BIN" ]; then
   echo "error: $SAULE_BIN not found — run 'cargo build -p saule-cli' first" >&2
   exit 1
@@ -117,6 +125,46 @@ platform_skip() {
   esac
 }
 skipped=0
+blessed=0
+
+# The recordings have no colour in them, and lines wrapped at the width used
+# where there is no terminal.
+export NO_COLOR=1
+unset COLUMNS FORCE_COLOR CLICOLOR_FORCE
+
+actual="$(mktemp)"
+trap 'rm -f "$actual"' EXIT
+
+recording_of() {
+  local rel="${1#tests/}"
+  printf 'tests/expected/%s.out' "${rel%.sau}"
+}
+
+# Compare what the fixture `$1` printed, in `$actual`, with its recording, or
+# record it under `--bless`.
+check_output() {
+  local expected
+  expected="$(recording_of "$1")"
+  # A checkout on Windows may have given the recording CRLF line ends.
+  if [ -f "$expected" ] && diff --strip-trailing-cr "$expected" "$actual" >/dev/null; then
+    printf 'OK   %s\n' "$1"
+    return
+  fi
+  if [ -n "$bless" ]; then
+    mkdir -p "$(dirname "$expected")"
+    cp "$actual" "$expected"
+    printf 'BLESS %s\n' "$1"
+    blessed=$((blessed + 1))
+    return
+  fi
+  failures=$((failures + 1))
+  if [ ! -f "$expected" ]; then
+    printf 'FAIL %s (no recording: run `./run_tests.sh --bless` and read what it wrote)\n' "$1"
+    return
+  fi
+  printf 'FAIL %s (output is not the recorded one: - recorded, + printed)\n' "$1"
+  diff -u --strip-trailing-cr "$expected" "$actual" | tail -n +3 | head -40 | sed 's/^/     /'
+}
 
 echo '== run tests =='
 for f in tests/run/*/*.sau; do
@@ -126,35 +174,51 @@ for f in tests/run/*/*.sau; do
     continue
   fi
   total=$((total + 1))
-  if ! out=$("$SAULE_BIN" run "$f" 2>&1 </dev/null); then
+  if ! "$SAULE_BIN" run "$f" >"$actual" 2>&1 </dev/null; then
     printf 'FAIL %s\n' "$f"
-    echo "$out" | head -5 | sed 's/^/     /'
+    head -5 "$actual" | sed 's/^/     /'
     failures=$((failures + 1))
     continue
   fi
-  printf 'OK   %s\n' "$f"
+  check_output "$f"
 done
 
 echo
 echo '== error tests (expected to fail) =='
 for f in tests/errors/*/*.sau; do
   total=$((total + 1))
-  # Only *that* it errors, not how: the diagnostic each fixture is named for
-  # is no longer compared against anything.
-  if out=$("$SAULE_BIN" run "$f" 2>&1 </dev/null); then
+  if "$SAULE_BIN" run "$f" >"$actual" 2>&1 </dev/null; then
     printf 'FAIL %s (did not error)\n' "$f"
     failures=$((failures + 1))
     continue
   fi
-  printf 'OK   %s\n' "$f"
+  check_output "$f"
+done
+
+# A recording whose fixture was renamed or deleted checks nothing.
+for expected in tests/expected/run/*/*.out tests/expected/errors/*/*.out; do
+  f="tests/${expected#tests/expected/}"
+  [ -f "${f%.out}.sau" ] && continue
+  if [ -n "$bless" ]; then
+    rm "$expected"
+    printf 'BLESS %s (removed: it has no fixture)\n' "$expected"
+    blessed=$((blessed + 1))
+  else
+    printf 'FAIL %s (a recording with no fixture)\n' "$expected"
+    total=$((total + 1))
+    failures=$((failures + 1))
+  fi
 done
 
 echo
+if [ -n "$bless" ]; then
+  echo "$blessed recording(s) changed — read them with \`git diff tests/expected\`"
+fi
 if [ "$skipped" -gt 0 ]; then
   echo "note: $skipped fixture(s) skipped on this platform — see platform_skip()"
 fi
 if [ "$failures" -eq 0 ]; then
-  echo "all $total fixtures exited as expected"
+  echo "all $total fixtures did as recorded"
   exit 0
 fi
 echo "$failures of $total fixtures failed" >&2

@@ -1,0 +1,12 @@
+  × argument 1 of `Net.spawn` expects `fn() -> nil`, got `fn(integer) -> any`
+   ╭─[net_task_takes_no_arguments.sau:2:11]
+ 1 │     -- A task's body takes no arguments: it has nothing to be called with.
+ 2 │ ╭─▶ Net.spawn(fn(id: integer)
+ 3 │ │     println(id)
+ 4 │ ├─▶ end)
+   · ╰──── wrong argument type
+ 5 │     Net.run()
+   ╰────
+  help: pass a value of type `fn() -> nil` here — check the signature of
+        `Net.spawn`
+

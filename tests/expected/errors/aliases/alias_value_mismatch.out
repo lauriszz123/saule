@@ -1,0 +1,10 @@
+  × cannot assign value of type `string` to variable of type `integer`
+   ╭─[alias_value_mismatch.sau:6:20]
+ 5 │ 
+ 6 │ local id: UserId = "seven"
+   ·                    ───┬───
+   ·                       ╰── incompatible type
+ 7 │ println(id)
+   ╰────
+  help: the value's type isn't compatible with the declared type
+

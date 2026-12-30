@@ -1,0 +1,11 @@
+  × a table of `integer` cannot hold `nil`
+   ╭─[nullable_into_table.sau:5:15]
+ 4 │ local counts: table<string, integer> = {}
+ 5 │ counts["a"] = maybe
+   ·               ──┬──
+   ·                 ╰── this may be `nil`
+ 6 │ println(#Table.keys(counts))
+   ╰────
+  help: to store `nil`, declare the elements nullable: `integer?`. To take the
+        entry out instead, use `Table.removeKey(t, key)`
+

@@ -1,0 +1,11 @@
+  × `Svc.answer` is `async`, so it cannot return a value yet
+   ╭─[async_returns_value.sau:5:2]
+ 4 │ export extern interface Svc
+ 5 │     async fn answer() -> integer
+   ·     ──────────────┬─────────────
+   ·                   ╰── here
+ 6 │ end
+   ╰────
+  help: drop the return type, or make it a plain `fn` that the caller waits
+        for
+

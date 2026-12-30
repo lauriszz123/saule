@@ -1,0 +1,6 @@
+recursion: 1,2,3,4,5,
+method: 1,2,3,
+helper: from helper,helper again,
+inside try: in try,caught after resume,
+for in: 1a,2b,3c,
+deep: 500

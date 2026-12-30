@@ -1,0 +1,9 @@
+  × argument 2 of `Svc.publish` expects `Svc`, got `NotIt`
+    ╭─[publish_wrong_object.sau:14:30]
+ 13 │ 
+ 14 │ Svc.publish("fixture.wrong", NotIt())
+    ·                              ───┬───
+    ·                                 ╰── wrong argument type
+    ╰────
+  help: pass a value of type `Svc` here — check the signature of `Svc.publish`
+

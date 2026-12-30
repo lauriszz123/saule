@@ -1,0 +1,10 @@
+  × no member `resume` on `Yielder`
+   ╭─[yielder_cannot_resume.sau:5:9]
+ 4 │     local gen: Coroutine<integer> = Coroutine.create(fn(co)
+ 5 │       co.resume()
+   ·         ───┬───
+   ·            ╰── unknown member
+ 6 │     end)
+   ╰────
+  help: check the spelling, or add `resume` as a field / method to `Yielder`
+

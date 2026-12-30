@@ -1,0 +1,11 @@
+  × constant `MAX` has no value
+   ╭─[const_without_value.sau:5:7]
+ 4 │ 
+ 5 │ const MAX: integer
+   ·       ─┬─
+   ·        ╰── declared without `= value`
+ 6 │ println(MAX)
+   ╰────
+  help: a constant can't be assigned later, so it takes its value where it is
+        declared: `const MAX: integer = value`
+

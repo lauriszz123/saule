@@ -1,0 +1,11 @@
+  × argument 1 of `Panel.show` expects `string`, got `boolean`
+    ╭─[bare_static_call_wrong_type.sau:10:17]
+  9 │   static fn body() -> string
+ 10 │     return show(true)
+    ·                 ──┬─
+    ·                   ╰── wrong argument type
+ 11 │   end
+    ╰────
+  help: pass a value of type `string` here — check the signature of
+        `Panel.show`
+

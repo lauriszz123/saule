@@ -1,0 +1,10 @@
+  × the format `d` takes an `integer`, not a `float`
+   ╭─[interpolation_format_wrong_type.sau:3:12]
+ 2 │ local ratio = 0.75
+ 3 │ println("${ratio:d}")
+   ·            ──┬──
+   ·              ╰── this is a `float`
+   ╰────
+  help: turn it into one with `as`, as in `${(x as integer):d}`, or show it as
+        a number with `:.0f`
+

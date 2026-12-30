@@ -1,0 +1,14 @@
+  × the table has no element at 5
+    ╭─[missing_element_field.sau:12:10]
+ 11 │     fn at(i: integer) -> integer
+ 12 │         return self.items[i]
+    ·                ──────┬──────
+    ·                      ╰── nothing is stored under this key
+ 13 │     end
+    ╰────
+  help: give a default with `t[k] ?? d`, test with `t[k] == nil`, or keep the
+        `nil` by declaring the result nullable: `local v: T? = t[k]`
+
+stack trace (most recent call first):
+  at Stack.at (tests/errors/tables/missing_element_field.sau:12)
+  at Main.main (tests/errors/tables/missing_element_field.sau:18)

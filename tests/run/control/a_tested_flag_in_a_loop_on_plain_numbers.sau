@@ -8,7 +8,7 @@
 -- table in the body, which keeps that loop an instruction at a time. The
 -- two have to agree. `scripts/test_plain.sh` runs this file both ways too.
 --
--- `assert` throughout: run_tests.sh gates exit status only.
+-- `assert` throughout: a failed one says which check it was.
 
 class Flags
 	-- Reading it changes no sum and makes a loop one that is not run on

@@ -1,0 +1,10 @@
+  × expected method name, found keyword `is`
+   ╭─[is_as_a_name.sau:7:5]
+ 6 │ 
+ 7 │     fn is(kind: string) -> boolean
+   ·        ─┬
+   ·         ╰── here
+ 8 │         return self.kind == kind
+   ╰────
+  help: `is` is a reserved word — choose another name
+

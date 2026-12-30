@@ -1,0 +1,12 @@
+  × no parent instance method `make`
+    ╭─[super_static_method.sau:11:10]
+ 10 │     fn get() -> string
+ 11 │         return self.super.make()
+    ·                ───────┬───────
+    ·                       ╰── no ancestor declares this instance method
+ 12 │     end
+    ╰────
+  help: `self.super` reaches only the instance methods a parent class
+        declares; a method this class adds is called as `self.make(...)`, and
+        a static one through its class
+

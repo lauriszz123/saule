@@ -1,10 +1,10 @@
   × cannot assign `nil` to non-nullable type `string`
-   ╭─[nil_func.sau:2:21]
- 1 │ fn bad()
- 2 │   local s: string = nil
+   ╭─[nil_func.sau:3:21]
+ 2 │ fn bad()
+ 3 │   local s: string = nil
    ·                     ─┬─
    ·                      ╰── `nil` not allowed here
- 3 │ end
+ 4 │ end
    ╰────
   help: mark the type nullable with `?` (e.g. `string?`) or initialize it with
         a non-nil value

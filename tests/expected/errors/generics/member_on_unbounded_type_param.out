@@ -1,0 +1,12 @@
+  × no member `name` on the unbounded type parameter `T`
+    ╭─[member_on_unbounded_type_param.sau:10:10]
+  9 │ fn show<T>(x: T) -> string
+ 10 │     return x.name()
+    ·             ──┬──
+    ·               ╰── not known to exist
+ 11 │ end
+    ╰────
+  help: a bare `<T>` says only "some type the caller picks", so nothing can be
+        read off it — bound it with the interface it must satisfy (`<T:
+        SomeInterface>`) and its methods become available here
+

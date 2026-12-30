@@ -1,0 +1,11 @@
+  × this statement does nothing
+    ╭─[statement_does_nothing_in_a_builder.sau:17:3]
+ 16 │ stack() do
+ 17 │   bar
+    ·   ─┬─
+    ·    ╰── its value is never used
+ 18 │   show("Body")
+    ╰────
+  help: use the value: assign it (`local v = …`), pass it to a call, or
+        `return` it
+

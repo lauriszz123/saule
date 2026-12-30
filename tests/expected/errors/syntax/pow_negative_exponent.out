@@ -1,10 +1,11 @@
-  × type error: `^` on integers requires a non-negative exponent, got -3 — use
-  │ floats (`(base as float) ^ -3.0`) for a fractional result
+  × negative exponent in integer `^`
    ╭─[pow_negative_exponent.sau:5:22]
  4 │     static fn main()
  5 │         local n: integer = 2 ^ -3
    ·                            ───┬──
-   ·                               ╰── type mismatch or invalid operation
+   ·                               ╰── the exponent here is -3
  6 │         println(n)
    ╰────
+  help: the result would be a fraction, which an `integer` can't hold; use
+        floats: `(base as float) ^ -3.0`
 

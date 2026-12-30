@@ -1,0 +1,11 @@
+  × parameter `n` of `Svc.work` cannot have a default
+   ╭─[param_default.sau:5:10]
+ 4 │ export extern interface Svc
+ 5 │     fn work(n: integer = 3)
+   ·             ───────┬──────
+   ·                    ╰── here
+ 6 │ end
+   ╰────
+  help: a default is evaluated by the implementation, which runs in another
+        process; make the parameter nullable and handle `nil` there
+

@@ -1,0 +1,11 @@
+  × the type alias `Check` takes 1 type argument, but is used here with none
+   ╭─[alias_missing_type_args.sau:6:31]
+ 5 │ 
+ 6 │ fn all(items: table<integer>, want: Check) -> boolean
+   ·                               ─────┬─────
+   ·                                    ╰── wrong number of type arguments
+ 7 │     for item in items do
+   ╰────
+  help: write one type for each parameter the alias declares, as in
+        `Check<...>`, or none at all for an alias with no parameters
+

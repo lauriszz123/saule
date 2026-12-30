@@ -1,0 +1,11 @@
+  × `self.super` must be used to call a parent method from an instance method
+   ╭─[super_field.sau:8:10]
+ 7 │     fn get() -> integer
+ 8 │         return self.super.n
+   ·                ─────┬────
+   ·                     ╰── invalid parent method receiver
+ 9 │     end
+   ╰────
+  help: inside a method that is not `static`, write `self.super.name(...)` to
+        run the parent's `name`; a field is read as `self.field`
+

@@ -1,0 +1,10 @@
+  × cannot assign to constant `MAX`
+   ╭─[assign_const.sau:5:1]
+ 4 │ const MAX: integer = 8
+ 5 │ MAX = 9
+   · ─┬─
+   ·  ╰── `MAX` is a constant
+   ╰────
+  help: a `const` keeps the value it was declared with; if `MAX` needs to
+        change, declare it with `local` instead
+

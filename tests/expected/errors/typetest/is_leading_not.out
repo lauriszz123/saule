@@ -1,0 +1,11 @@
+  × this test is always false: the value is `boolean`, which is never `string`
+   ╭─[is_leading_not.sau:6:4]
+ 5 │ local v: any = 1
+ 6 │ if not v is string then
+   ·    ───────┬───────
+   ·           ╰── always false
+ 7 │     println("not a string")
+   ╰────
+  help: `not` binds tighter than `is`, so this tests the result of the `not`;
+        write `v is not T` to ask whether `v` is something else
+

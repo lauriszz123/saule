@@ -1,0 +1,10 @@
+  × `extern interface Nothing` declares no methods
+   ╭─[empty.sau:4:8]
+ 3 │     
+ 4 │ ╭─▶ export extern interface Nothing
+ 5 │ ├─▶ end
+   · ╰──── here
+   ╰────
+  help: an extern interface is a set of calls another process answers; declare
+        at least one
+

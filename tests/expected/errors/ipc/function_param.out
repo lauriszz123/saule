@@ -1,0 +1,14 @@
+  × parameter `f` of `Svc.each` cannot be sent to another process: a function
+  │ cannot cross processes — for a callback, pass an object implementing an
+  │ `extern interface`
+   ╭─[function_param.sau:5:10]
+ 4 │ export extern interface Svc
+ 5 │     fn each(f: fn(integer) -> nil)
+   ·             ──────────┬──────────
+   ·                       ╰── here
+ 6 │ end
+   ╰────
+  help: values that cross: nil, boolean, integer, float, string, bytes, any,
+        T?, tables of those, an `extern interface` (by reference), or a class
+        whose fields all cross (copied)
+

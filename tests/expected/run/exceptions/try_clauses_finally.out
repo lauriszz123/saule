@@ -1,0 +1,23 @@
+nothing thrown
+other: text
+runtime: the table has no element at 1
+class: oops 7
+anything else
+  finally(0)
+fell through
+  finally(1)
+handled
+  finally(2)
+returned from the body
+  loop finally 1
+  loop finally 2
+  loop finally 3
+kept: 1
+  once
+around: 1
+  finally before propagating
+outer caught inner
+  inner
+  outer
+returned
+second clause: seven

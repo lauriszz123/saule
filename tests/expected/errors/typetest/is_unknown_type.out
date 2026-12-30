@@ -1,0 +1,11 @@
+  × unknown type `Widget`
+   ╭─[is_unknown_type.sau:4:9]
+ 3 │ local v: any = 1
+ 4 │ println(v is Widget)
+   ·         ─────┬─────
+   ·              ╰── no type by this name is in scope
+   ╰────
+  help: check the spelling, or import it — a type declared in another module
+        is only in scope once that module is imported (`import Widget from
+        some.module`)
+

@@ -1,0 +1,10 @@
+  × invalid `\x` escape
+   ╭─[bad_hex_escape.sau:4:12]
+ 3 │     static fn main()
+ 4 │         println("\x4")
+   ·                  ─┬─
+   ·                   ╰── here
+ 5 │     end
+   ╰────
+  help: `\x` takes exactly two hex digits, as in `\x41` for `A`
+

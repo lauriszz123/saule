@@ -1,0 +1,13 @@
+  × n must be non-negative, got -1
+    ╭─[error_level_caller.sau:12:3]
+ 11 │ fn caller()
+ 12 │   check(-1)
+    ·   ────┬────
+    ·       ╰── reported here, at this call (`error` level 2)
+ 13 │ end
+    ╰────
+
+stack trace (most recent call first):
+  at check (tests/errors/exceptions/error_level_caller.sau:7)
+  at caller (tests/errors/exceptions/error_level_caller.sau:12)
+  at <top level> (tests/errors/exceptions/error_level_caller.sau:15)

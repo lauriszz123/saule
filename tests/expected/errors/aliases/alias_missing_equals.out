@@ -1,0 +1,10 @@
+  × expected `=` and the type this is another name for, found identifier
+  │ `integer`
+   ╭─[alias_missing_equals.sau:3:13]
+ 2 │ 
+ 3 │ type UserId integer
+   ·             ───┬───
+   ·                ╰── here
+ 4 │ 
+   ╰────
+

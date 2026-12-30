@@ -1,0 +1,9 @@
+  × argument 2 of `log` expects `string`, got `boolean`
+   ╭─[variadic_argument_wrong_type.sau:7:10]
+ 6 │ 
+ 7 │ log("a", true)
+   ·          ──┬─
+   ·            ╰── wrong argument type
+   ╰────
+  help: pass a value of type `string` here — check the signature of `log`
+

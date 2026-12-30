@@ -1,0 +1,13 @@
+  × a value cannot be tested against the type parameter `T`
+   ╭─[is_type_parameter.sau:5:9]
+ 4 │ fn holds<T>(v: any) -> boolean
+ 5 │     return v is T
+   ·            ───┬──
+   ·               ╰── `T` is not known when this runs
+ 6 │ end
+   ╰────
+  help: type parameters are erased: when the program runs nothing records
+        which type          `T` stands for, so there is nothing to compare the
+        value with. Test against          a type that exists at run time, or
+        pass the answer in as an argument
+

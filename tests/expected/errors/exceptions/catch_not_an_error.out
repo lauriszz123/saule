@@ -1,0 +1,11 @@
+  × `catch` takes an `Error`, and `string` is not one
+   ╭─[catch_not_an_error.sau:8:5]
+ 7 │       throw Error("boom")
+ 8 │     catch e: string
+   ·     ───┬───
+   ·        ╰── nothing thrown is a `string`
+ 9 │       println(e)
+   ╰────
+  help: only an `Error` is ever thrown: catch `Error`, a class that extends
+        it, or `any`
+

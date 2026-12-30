@@ -1,0 +1,11 @@
+  × expected a pattern, found a string literal
+   ╭─[interpolation_in_pattern.sau:5:8]
+ 4 │ match greeting
+ 5 │   case "hi ${name}" then println("matched")
+   ·        ──────┬─────
+   ·              ╰── has a `${…}` in it
+ 6 │ end
+   ╰────
+  help: a pattern is a constant: compare against a value with `case s when s
+        == "…${x}" then`
+

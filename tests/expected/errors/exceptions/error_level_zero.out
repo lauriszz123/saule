@@ -1,0 +1,10 @@
+  × error level must be 1 or more (1 blames the function calling `error`, 2
+  │ its caller), got 0
+   ╭─[error_level_zero.sau:4:1]
+ 3 │ -- Expected: "error level must be 1 or more … got 0".
+ 4 │ error("unreachable", 0)
+   · ───────────┬───────────
+   ·            ╰── `error` failed here
+   ╰────
+  help: signature: `error(msg: string, level: integer?) -> nil`
+

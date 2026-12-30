@@ -1,0 +1,10 @@
+  × `throw` takes an `Error`, and this is `Problem`
+    ╭─[throw_class_not_an_error.sau:10:11]
+  9 │   static fn main()
+ 10 │     throw Problem()
+    ·           ────┬────
+    ·               ╰── not an `Error`
+ 11 │   end
+    ╰────
+  help: throw `Error("...")`, or an instance of a class that extends `Error`
+

@@ -1,0 +1,5 @@
+sorted: 123
+counted: 4
+result: nil
+status: dead
+error: comparator failed: cannot yield from inside a callback

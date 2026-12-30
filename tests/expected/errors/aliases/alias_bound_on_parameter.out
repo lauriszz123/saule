@@ -1,0 +1,12 @@
+  × expected a plain name for each of the alias's type parameters, found a
+  │ bound
+    ╭─[alias_bound_on_parameter.sau:9:12]
+  8 │ 
+  9 │ type Roster<T: Named> = table<T>
+    ·            ─────┬────
+    ·                 ╰── a type alias's parameters take no bounds
+ 10 │ 
+    ╰────
+  help: an alias only stands for the type on its right; put the bound on the
+        function or class that uses it
+

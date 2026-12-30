@@ -1,0 +1,10 @@
+  × no member `yield` on `Coroutine`
+   ╭─[yield_on_coroutine.sau:7:8]
+ 6 │     end)
+ 7 │     gen.yield(1)
+   ·        ───┬──
+   ·           ╰── unknown member
+ 8 │   end
+   ╰────
+  help: check the spelling, or add `yield` as a field / method to `Coroutine`
+
