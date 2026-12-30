@@ -32,6 +32,15 @@ history.
 
 ### Fixed
 
+- **A class's own static, called by its bare name, has its arguments
+  checked.** `show(view)` inside a class with
+  `static fn show(context: Context, top: float)` passed `saule check` and
+  failed when it ran. The number, names and types of the arguments are now
+  checked as in `Panel.show(…)`, and the call has the type that static
+  returns, also when a function of the same name is imported. A local
+  function is checked by its own parameters as well, not by those of a
+  function it shadows
+  ([#168](https://github.com/lauriszz123/saule/issues/168)).
 - **A name imported by name is the one meant.** After `import shine` and
   `from wm import Node`, `Node` is the project's own class, though Shine
   has a `Node` too and its import comes first. A name a file asks for by

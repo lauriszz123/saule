@@ -1,0 +1,18 @@
+-- A static called by its bare name from inside its class takes the
+-- arguments it declares, whatever a function of the same name outside takes.
+
+fn show(view: string) -> string
+  return view
+end
+
+class Panel
+  static fn show(name: string, middle: float, top: float) -> boolean
+    return middle > top
+  end
+
+  fn body()
+    show("a") -- should be a compile error: `Panel.show` takes three
+  end
+end
+
+Panel().body()
