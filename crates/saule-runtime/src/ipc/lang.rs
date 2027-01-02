@@ -696,7 +696,7 @@ pub fn fds() -> Vec<i64> {
 }
 
 /// The process id of whoever made the call being answered, as the kernel
-/// reports it. `None` outside a call.
+/// reports it. `None` outside a call, and for one that has ended.
 pub fn caller_pid() -> Option<u32> {
     let conn = CALLER.get()?;
     // The looper is lent out to exactly this Saule code, so it is in its

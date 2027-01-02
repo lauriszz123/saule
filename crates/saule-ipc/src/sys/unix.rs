@@ -194,6 +194,8 @@ struct Outgoing {
 pub(crate) struct Channel {
     sock: UnixStream,
     peer: Option<Peer>,
+    /// The process that connected, where the system has a handle on it.
+    process: Process,
     inbuf: Vec<u8>,
     infds: VecDeque<OwnedFd>,
     out: VecDeque<Outgoing>,
@@ -216,10 +218,14 @@ impl Channel {
                 std::mem::size_of::<libc::c_int>() as libc::socklen_t,
             );
         }
+        // The handle first: of a process that ends in between, the number is
+        // then known to be nobody's.
+        let process = process_of(&sock);
         let peer = peer_of(&sock).ok();
         Ok(Channel {
             sock,
             peer,
+            process,
             inbuf: Vec::new(),
             infds: VecDeque::new(),
             out: VecDeque::new(),
@@ -231,8 +237,14 @@ impl Channel {
         self.sock.as_raw_fd()
     }
 
+    /// Who connected. Without a process id once that process has ended: the
+    /// connection may have been handed on, and the number may be another's.
     pub(crate) fn peer(&self) -> Option<Peer> {
-        self.peer
+        let mut peer = self.peer?;
+        if self.process.ended() {
+            peer.pid = None;
+        }
+        Some(peer)
     }
 
     #[cfg(test)]
@@ -446,6 +458,68 @@ fn recv_with_fds(sock: RawFd, buf: &mut [u8], fds: &mut VecDeque<OwnedFd>) -> io
 fn cmsg_space(fds: usize) -> usize {
     // Safety: a pure size computation.
     unsafe { libc::CMSG_SPACE((fds * std::mem::size_of::<RawFd>()) as u32) as usize }
+}
+
+/// What is known of the process at the other end.
+enum Process {
+    /// A descriptor the kernel makes readable once it has ended.
+    #[cfg(target_os = "linux")]
+    Held(OwnedFd),
+    /// It ended before it could be held.
+    #[cfg(target_os = "linux")]
+    Ended,
+    /// The system gives no handle: its number is all there is.
+    Unknown,
+}
+
+impl Process {
+    fn ended(&self) -> bool {
+        match self {
+            #[cfg(target_os = "linux")]
+            Process::Held(fd) => {
+                let mut asked = libc::pollfd {
+                    fd: fd.as_raw_fd(),
+                    events: libc::POLLIN,
+                    revents: 0,
+                };
+                // Safety: one pollfd over a descriptor held open.
+                unsafe { libc::poll(&mut asked, 1, 0) != 0 }
+            }
+            #[cfg(target_os = "linux")]
+            Process::Ended => true,
+            Process::Unknown => false,
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn process_of(sock: &UnixStream) -> Process {
+    let mut fd: RawFd = -1;
+    let mut len = std::mem::size_of::<RawFd>() as libc::socklen_t;
+    // Safety: SO_PEERPIDFD writes one descriptor through the pointer.
+    let got = unsafe {
+        libc::getsockopt(
+            sock.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERPIDFD,
+            (&mut fd as *mut RawFd).cast(),
+            &mut len,
+        )
+    };
+    if got == 0 && fd >= 0 {
+        // Safety: the kernel just made it for this process.
+        return Process::Held(unsafe { OwnedFd::from_raw_fd(fd) });
+    }
+    match io::Error::last_os_error().raw_os_error() {
+        Some(libc::ESRCH) => Process::Ended,
+        // Linux before 6.5, or a sandbox that does not know the option.
+        _ => Process::Unknown,
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn process_of(_: &UnixStream) -> Process {
+    Process::Unknown
 }
 
 #[cfg(target_os = "linux")]

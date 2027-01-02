@@ -10,7 +10,9 @@
 //!     nothing else to do calls this and nothing else.
 //!   * `Looper.stop()` — make `run` return.
 //!   * `Looper.callerPid() -> integer?` — inside a method answering a call,
-//!     the process id of the caller, as the kernel reports it.
+//!     the process id of the caller, as the kernel reports it. `nil` once
+//!     the process that connected has ended (on Linux 6.5 and newer): its
+//!     number may be another program's by then.
 //!   * `Looper.fds() -> table<integer>` — the descriptors a call arrives
 //!     on (the published services' sockets and every connection), for a
 //!     program that waits for something else as well: a window's input
