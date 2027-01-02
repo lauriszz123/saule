@@ -52,6 +52,10 @@ history.
   constant.** The compiler refused one. It is now `GETFXW` or `SETFXW`,
   with the name in an `EXTRAARG`
   ([#170](https://github.com/lauriszz123/saule/issues/170)).
+- **`Looper.callerPid()` is nil once the caller has ended.** A connection
+  can outlive the process that made it, whose number may then be another
+  program's. On Linux 6.5 and newer
+  ([#183](https://github.com/lauriszz123/saule/issues/183)).
 
 ## 26.39
 

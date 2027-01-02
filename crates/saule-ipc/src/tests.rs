@@ -562,3 +562,64 @@ fn a_peer_that_stops_reading_is_cut_off_instead_of_blocking_the_sender() {
     assert!(sent >= 60, "cut off after only {sent} MiB");
     assert!(!looper.is_open(conn));
 }
+
+/// A process connects, and ends: its number is no longer given, whether it
+/// ended before or after the connection was taken.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_peer_that_ended_has_no_process_id() {
+    use std::os::fd::{FromRawFd, IntoRawFd};
+    use std::os::unix::net::UnixStream;
+
+    use crate::sys::Channel;
+
+    for taken_first in [true, false] {
+        // What the child is told to end through.
+        let (ours, its) = UnixStream::pair().unwrap();
+        let its = its.into_raw_fd();
+        let path = std::env::temp_dir().join(format!("saule-ended-{}-{taken_first}", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        // Safety: an all-zero address is a valid one to fill.
+        let mut to: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+        to.sun_family = libc::AF_UNIX as libc::sa_family_t;
+        for (slot, byte) in to.sun_path.iter_mut().zip(path.as_os_str().as_encoded_bytes()) {
+            *slot = *byte as libc::c_char;
+        }
+        let size = std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t;
+        // Safety: the child makes system calls alone, and never returns.
+        let child = unsafe { libc::fork() };
+        if child == 0 {
+            unsafe {
+                let fd = libc::socket(libc::AF_UNIX, libc::SOCK_STREAM, 0);
+                libc::connect(fd, (&to as *const libc::sockaddr_un).cast(), size);
+                // Until the other side says so.
+                let mut byte = 0u8;
+                libc::read(its, (&mut byte as *mut u8).cast(), 1);
+                libc::_exit(0);
+            }
+        }
+        // Safety: this side's copy, which the child has its own of.
+        drop(unsafe { UnixStream::from_raw_fd(its) });
+        let (sock, _) = listener.accept().unwrap();
+        let end = || {
+            std::io::Write::write_all(&mut &ours, b"x").unwrap();
+            // Safety: our own child, waited for once.
+            unsafe { libc::waitpid(child, std::ptr::null_mut(), 0) };
+        };
+        let channel = if taken_first {
+            let channel = Channel::new(sock).unwrap();
+            assert_eq!(channel.peer().unwrap().pid, Some(child as u32));
+            end();
+            channel
+        } else {
+            end();
+            Channel::new(sock).unwrap()
+        };
+        let peer = channel.peer().unwrap();
+        assert_eq!(peer.pid, None, "taken first: {taken_first}");
+        // Its account is still known.
+        assert_eq!(peer.uid, unsafe { libc::getuid() });
+        let _ = std::fs::remove_file(&path);
+    }
+}

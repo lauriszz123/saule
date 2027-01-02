@@ -134,7 +134,6 @@ struct Export {
 
 struct Conn {
     ch: Channel,
-    peer: Option<Peer>,
     /// The service this connection came in on, for accepted ones.
     service: Option<String>,
     exports: HashMap<ObjectId, Export>,
@@ -149,7 +148,6 @@ struct Conn {
 impl Conn {
     fn new(ch: Channel, service: Option<String>) -> Conn {
         Conn {
-            peer: ch.peer(),
             ch,
             service,
             exports: HashMap::new(),
@@ -355,9 +353,11 @@ impl Looper {
         self.conns.get(&conn).is_some_and(|c| c.open)
     }
 
-    /// Who is at the other end of `conn`, as the kernel reports it.
+    /// Who is at the other end of `conn`, as the kernel reports it. The
+    /// process id goes once the process that connected has ended, where the
+    /// system can say so (Linux 6.5 and newer).
     pub fn peer(&self, conn: ConnId) -> Option<Peer> {
-        self.conns.get(&conn).and_then(|c| c.peer)
+        self.conns.get(&conn).and_then(|c| c.ch.peer())
     }
 
     /// The service `conn` connected to us through, for incoming ones.
